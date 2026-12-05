@@ -41,21 +41,28 @@ type Reply = {
 // place: which Vertex location answers. A request to the global one now and then gets no answer at all
 // until its timeout (measured 2026-11-23: about one in three, whatever the recording, and two sent
 // together both hung), so a second try goes to Tokyo, where the app runs, instead of the same door.
+// place "studio": the same model through Google AI Studio (GEMINI_API_KEY) instead of Vertex. On
+// 2026-12-05 two 会話 recordings got no answer from Vertex on any try, global and Tokyo alike, while
+// the same app answered in 1.8 s three minutes later: a door outside Vertex is the last try.
 type Gen = { temperature?: number; maxTokens?: number; place?: string };
+const studio = () => (process.env.GEMINI_API_KEY ? "studio" : null);
 // Given up (and not asked again) if the model isn't served there.
 let tokyo: string | null = "asia-northeast1";
 const urlOf = (project: string, place: string) =>
   `https://${place === "global" ? "" : `${place}-`}aiplatform.googleapis.com/v1/projects/${project}/locations/${place}/publishers/google/models/${MODEL}:generateContent`;
 
 async function ask<T>(parts: object[], schema: object, timeoutMs: number, gen: Gen = {}): Promise<T> {
-  const { project, token } = await vertexAccess();
-  let url = urlOf(project, gen.place ?? "global");
+  const viaStudio = gen.place === "studio";
+  const { project, token } = viaStudio ? { project: "", token: "" } : await vertexAccess();
+  let url = viaStudio
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+    : urlOf(project, gen.place ?? "global");
   const send = (t: object | null) =>
     fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        ...(viaStudio ? { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" } : { Authorization: `Bearer ${token}` }),
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
@@ -70,7 +77,7 @@ async function ask<T>(parts: object[], schema: object, timeoutMs: number, gen: G
       signal: AbortSignal.timeout(timeoutMs),
     });
   let res = await send(thinking);
-  if (gen.place && gen.place !== "global" && !res.ok && res.status !== 429) {
+  if (gen.place && gen.place !== "global" && !viaStudio && !res.ok && res.status !== 429) {
     console.warn(`Gemini hear: ${gen.place} refused (${res.status}), back to global: ${(await res.text()).slice(0, 200)}`);
     tokyo = null;
     url = urlOf(project, "global");
@@ -88,7 +95,7 @@ async function ask<T>(parts: object[], schema: object, timeoutMs: number, gen: G
     thinking = null;
     res = await send(null);
   }
-  if (!res.ok) throw new Error(`Gemini hear ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Gemini hear${viaStudio ? " (studio)" : ""} ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const reply = (await res.json()) as Reply;
   const out = (reply.candidates?.[0]?.content?.parts ?? [])
     .filter((p) => !p.thought && p.text)
@@ -140,11 +147,12 @@ function hedged<T>(go: (n: number) => Promise<T>, after: number, tries = 2): Pro
           over = true;
           clearTimeout(timer);
           if (n) console.warn(`hear: try ${n + 1} answered first, ${Date.now() - t0} ms`);
+          else if (sent > 1) console.warn(`hear: try 1 answered after all, ${Date.now() - t0} ms`);
           ok(v);
         },
         (e) => {
           if (over) return;
-          console.warn("hear, one try failed:", e instanceof Error ? e.message : e);
+          console.warn(`hear, try ${n + 1} failed:`, e instanceof Error ? e.message : e);
           failed++;
           if (sent < tries) start();
           else if (failed === sent) {
@@ -159,10 +167,12 @@ function hedged<T>(go: (n: number) => Promise<T>, after: number, tries = 2): Pro
 }
 
 // timeoutMs: one try's limit; hedgeMs: when another try starts alongside slow ones; maxTokens: room for
-// the answer, when the caller knows how long the clip is; tries: how many in all.
-export function piece(clip: string, mimeType = "audio/mp3", timeoutMs = 25000, hedgeMs = 9000, maxTokens?: number, tries = 2): Promise<{ text: string; kana: string }> {
+// the answer, when the caller knows how long the clip is; tries: how many in all. Try 1 goes to Vertex
+// global, try 2 to Vertex Tokyo, try 3 to AI Studio. only: every try through one door (a check).
+export function piece(clip: string, mimeType = "audio/mp3", timeoutMs = 25000, hedgeMs = 9000, maxTokens?: number, tries = 2, only?: string): Promise<{ text: string; kana: string }> {
   const parts = [{ text: PIECE }, { inlineData: { mimeType, data: clip } }];
-  return hedged((n) => ask(parts, pieceSchema, timeoutMs, { temperature: n ? 0.4 : 0, maxTokens, place: n === 1 && tokyo ? tokyo : "global" }), hedgeMs, tries);
+  const door = (n: number) => only ?? (n === 1 && tokyo ? tokyo : n === 2 && studio() ? "studio" : "global");
+  return hedged((n) => ask(parts, pieceSchema, timeoutMs, { temperature: n ? 0.4 : 0, maxTokens, place: door(n) }), hedgeMs, tries);
 }
 
 const styleOf = (id: string) => {
