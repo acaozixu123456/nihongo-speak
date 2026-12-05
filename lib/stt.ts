@@ -9,7 +9,7 @@ export type { RecognitionResult } from "@/lib/azure";
 // said, word for word, as 三回話す already does. It gives the reading too, which the 型ドリル judge uses
 // where Azure's pronunciation scores used to tell 分かります from わかります. No scores any more: every
 // screen treats them as optional. (Azure is no longer tried after: it only answered 401.)
-// via: outside production only, every try through one door ("studio", "global", "asia-northeast1"), to check it.
+// via: every try through one door ("studio", "global", "asia-northeast1"), to check that door on production.
 export async function recognize(wav: ArrayBuffer, _referenceText?: string, via?: string): Promise<RecognitionResult & { ms?: number }> {
   // Gemini makes up a whole sentence from silence or room noise (2 s of quiet came back as
   // おばあさんと二人で住んでいます), so a recording with no voice in it isn't sent at all.
@@ -22,7 +22,7 @@ export async function recognize(wav: ArrayBuffer, _referenceText?: string, via?:
     // Room for a little thinking plus the words and their reading at a fast talker's pace, and no
     // more: an answer that runs away is cut in a few seconds and tried again, not left until the timeout.
     // (400 + 50/s was too little: the thoughts alone used it up and the answer came back as "{".)
-    const only = via && process.env.VERCEL_ENV !== "production" ? via : undefined;
+    const only = via && ["studio", "global", "asia-northeast1"].includes(via) ? via : undefined;
     const r = await piece(Buffer.from(wav).toString("base64"), "audio/wav", 12000, 2500, Math.min(4096, Math.round(1200 + seconds * 60)), 3, only);
     const text = r.text.trim();
     return { text, ...(text && { kana: r.kana.trim() }), ms: Date.now() - t0 };
