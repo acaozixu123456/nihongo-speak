@@ -1,6 +1,7 @@
 import { people } from "@/content/calls";
 import { retellRead } from "@/lib/claude";
 import { vertexAccess } from "@/lib/vertex-tts";
+import { apiKey, geminiConfigured } from "@/lib/gemini-tts";
 import { helpRules, type HelpCtx } from "@/lib/help-prompt";
 
 // 三回話す's ears: Gemini on Vertex AI (billed to the Google Cloud credit) writes down a telling word
@@ -45,7 +46,7 @@ type Reply = {
 // 2026-12-05 two 会話 recordings got no answer from Vertex on any try, global and Tokyo alike, while
 // the same app answered in 1.8 s three minutes later: a door outside Vertex is the last try.
 type Gen = { temperature?: number; maxTokens?: number; place?: string };
-const studio = () => (process.env.GEMINI_API_KEY ? "studio" : null);
+const studio = () => (geminiConfigured() ? "studio" : null);
 // Given up (and not asked again) if the model isn't served there.
 let tokyo: string | null = "asia-northeast1";
 const urlOf = (project: string, place: string) =>
@@ -62,7 +63,7 @@ async function ask<T>(parts: object[], schema: object, timeoutMs: number, gen: G
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(viaStudio ? { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" } : { Authorization: `Bearer ${token}` }),
+        ...(viaStudio ? { "x-goog-api-key": apiKey() } : { Authorization: `Bearer ${token}` }),
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts }],

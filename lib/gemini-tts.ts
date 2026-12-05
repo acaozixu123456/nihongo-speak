@@ -31,7 +31,10 @@ export function geminiVoice(voiceId: string) {
   return (name && VOICES[name]) || null;
 }
 
-export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
+// The key as stored starts with a byte-order mark (U+FEFF, found 2026-12-05: every AI Studio call
+// failed before it left, "Cannot convert argument to a ByteString"), so it is cleaned before use.
+const storedKey = () => (process.env.GEMINI_API_KEY ?? "").replace(/^\uFEFF/, "").trim();
+export const geminiConfigured = () => Boolean(storedKey());
 
 // Gemini answers with 16-bit mono PCM at 24 kHz, either bare or wrapped in a WAV header.
 function pcm(bytes: Buffer) {
@@ -65,8 +68,8 @@ async function mp3(samples: Int16Array) {
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
-function apiKey() {
-  const key = process.env.GEMINI_API_KEY;
+export function apiKey() {
+  const key = storedKey();
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   return key;
 }
