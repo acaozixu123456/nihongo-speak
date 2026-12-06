@@ -21,39 +21,91 @@ export function setAudioSession(type: "play-and-record" | "playback") {
 
 const RATE = 16000;
 
+// What happened during the last recording, sent to the server log when a recording comes out
+// (almost) empty, so the cause is read there instead of guessed.
+export type RecInfo = {
+  mime: string;
+  // Recorder pieces: more than one when iPhone stopped the recorder by itself and it was restarted.
+  segments: number;
+  chunks: number;
+  bytes: number;
+  // The mic track ended or went mute while recording.
+  ended: boolean;
+  muted: boolean;
+  decodedS: number;
+  decodeFailed: number;
+};
+
 export class Recorder {
   private stream: MediaStream | null = null;
   private rec: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
+  // One list of chunks per MediaRecorder: each is a whole file and is decoded on its own.
+  private segments: Blob[][] = [];
   private stopped: Promise<void> = Promise.resolve();
+  private stopping = false;
   // Stopped while the mic was still opening (the page was left): the mic is shut as soon as it opens.
   private dropped = false;
+  info: RecInfo = blankInfo();
 
   // Resolves once audio is actually being captured, so the caller can say "speak now".
   async start() {
     live = true;
+    this.dropped = false;
+    this.stopping = false;
+    this.segments = [];
+    this.info = blankInfo();
     setAudioSession("play-and-record");
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       if (this.dropped) throw new Error("recorder stopped");
-      const rec = new MediaRecorder(this.stream);
-      this.rec = rec;
-      this.chunks = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size) this.chunks.push(e.data);
-      };
-      this.stopped = new Promise((resolve) => (rec.onstop = () => resolve()));
-      await new Promise<void>((resolve, reject) => {
-        rec.onstart = () => resolve();
-        rec.onerror = () => reject(new Error("recorder failed"));
-        rec.start();
-      });
+      const track = this.stream.getAudioTracks()[0];
+      if (track) {
+        track.onended = () => (this.info.ended = true);
+        track.onmute = () => (this.info.muted = true);
+      }
+      await this.segment();
     } catch (e) {
       this.release();
       throw e;
     }
+  }
+
+  // A MediaRecorder on the open stream. iPhone now and then stops one by itself mid-recording (the
+  // audio session changing under it); while the mic is still open a new one carries on, and the
+  // pieces are joined when decoded, instead of the words after that moment being lost.
+  private segment() {
+    const stream = this.stream!;
+    const rec = new MediaRecorder(stream);
+    this.rec = rec;
+    const chunks: Blob[] = [];
+    this.segments.push(chunks);
+    this.info.segments = this.segments.length;
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    let ended = () => {};
+    this.stopped = new Promise((resolve) => {
+      ended = resolve;
+      rec.onstop = () => {
+        const open = this.stream === stream && stream.getAudioTracks().some((t) => t.readyState === "live");
+        if (!this.stopping && open && this.segments.length < 5) {
+          // stop() waits on the new recorder's end from here on (segment() replaces this.stopped).
+          this.segment().catch(() => {});
+        }
+        resolve();
+      };
+    });
+    return new Promise<void>((resolve, reject) => {
+      rec.onstart = () => resolve();
+      rec.onerror = () => {
+        // A recorder that fails never fires stop: nothing may wait on it.
+        ended();
+        reject(new Error("recorder failed"));
+      };
+      rec.start();
+    });
   }
 
   // The stream as it is being recorded, for a level meter.
@@ -62,15 +114,36 @@ export class Recorder {
   }
 
   async stop(): Promise<Blob> {
+    this.stopping = true;
     const rec = this.rec;
     if (!rec) this.dropped = true;
     if (rec && rec.state !== "inactive") rec.stop();
     await this.stopped;
-    const type = rec?.mimeType || this.chunks[0]?.type || "";
-    const data = new Blob(this.chunks, { type });
-    this.chunks = [];
+    const segments = this.segments;
+    this.segments = [];
+    const type = rec?.mimeType || segments.flat()[0]?.type || "";
+    this.info.mime = type;
+    this.info.chunks = segments.reduce((n, c) => n + c.length, 0);
+    this.info.bytes = segments.reduce((n, c) => n + c.reduce((m, b) => m + b.size, 0), 0);
     this.release();
-    return encodeWav(await decode(data), RATE);
+    const parts: Float32Array[] = [];
+    for (const chunks of segments) {
+      if (!chunks.length) continue;
+      try {
+        parts.push(await decode(new Blob(chunks, { type })));
+      } catch (e) {
+        this.info.decodeFailed++;
+        if (segments.length === 1) throw e;
+      }
+    }
+    const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) {
+      all.set(p, at);
+      at += p.length;
+    }
+    this.info.decodedS = Math.round((all.length / RATE) * 100) / 100;
+    return encodeWav(all, RATE);
   }
 
   private release() {
@@ -82,6 +155,8 @@ export class Recorder {
     setAudioSession("playback");
   }
 }
+
+const blankInfo = (): RecInfo => ({ mime: "", segments: 0, chunks: 0, bytes: 0, ended: false, muted: false, decodedS: 0, decodeFailed: 0 });
 
 // Decodes the recording straight to 16kHz mono; decoding into a 16kHz context resamples it.
 async function decode(data: Blob): Promise<Float32Array> {
