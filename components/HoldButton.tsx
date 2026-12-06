@@ -25,6 +25,13 @@ type Props = {
   onError: (message: string) => void;
 };
 
+// A recording that came out (almost) empty: what the recorder saw, for the server log.
+function report(info: object) {
+  try {
+    navigator.sendBeacon?.("/api/stt/lost", new Blob([JSON.stringify(info)], { type: "application/json" }));
+  } catch {}
+}
+
 // A press shorter than this is a tap: recording keeps going until the next tap.
 const TAP_MS = 400;
 // Stops by itself so a forgotten recording doesn't run on.
@@ -60,6 +67,8 @@ export default function HoldButton({ label = "点一下说话", disabled, compac
     setLatched(false);
     const pending = starting.current;
     starting.current = null;
+    const pressedMs = Date.now() - pressedAt.current;
+    const liveMs = liveAt.current ? Date.now() - liveAt.current : 0;
     try {
       await pending;
     } catch {
@@ -72,9 +81,14 @@ export default function HoldButton({ label = "点一下说话", disabled, compac
       cb.current.onError("录音出错了，再试一次");
       return;
     }
-    // Shorter than ~0.3s is almost always an accidental tap.
-    if (wav.size < 10_000) cb.current.onError("说得太短了，等红点出现再说");
-    else cb.current.onRecorded(wav);
+    // Shorter than ~0.3s is almost always an accidental tap, or a tap before the mic was open. But
+    // after a second or more with the red dot on, the words were said and the recording lost them:
+    // that is not the speaker's fault, and what happened goes to the server log.
+    if (wav.size < 10_000) {
+      const lost = liveMs >= 1000;
+      cb.current.onError(lost ? "这次没录上，请再说一次" : "说得太短了，等红点出现再说");
+      report({ pressedMs, liveMs, wavBytes: wav.size, ...recorder.current!.info, ua: navigator.userAgent.slice(0, 160) });
+    } else cb.current.onRecorded(wav);
   }
 
   function begin() {
