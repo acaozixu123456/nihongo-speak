@@ -14,6 +14,8 @@ export const DAILY = {
   cover: 10, // cover pictures (~$0.07 each)
   scenario: 15, // 重来一次 scenarios
   kokoro: 10, // 心で答える question sets (Opus)
+  mistake: 20, // 错题本: mistakes added by hand (Opus)
+  mistakeAsk: 150, // 错题本: free answers judged and the student's replies (Opus)
 } as const;
 export type Kind = keyof typeof DAILY;
 
