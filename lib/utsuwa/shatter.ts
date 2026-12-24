@@ -1,7 +1,7 @@
 // Breaking a vessel: the surface is divided among points strewn over it, every bit of clay going to the nearest,
 // with the distances shaken a little so that the edges run like real cracks. Inside, outside and the broken faces
 // are made for each shard, all in one geometry; which shard a corner belongs to is written on it.
-import type { P3, Shape } from "./shapes";
+import { faceOn, type P3, type Shape } from "./shapes";
 
 export const MAX_SHARDS = 40;
 export type Broken = {
@@ -14,6 +14,7 @@ export type Broken = {
   pivot: P3[]; // the middle of each shard
   out: P3[]; // the way it flies off
   box: [number, number][]; // its top, and its height
+  half: number[]; // how far it goes to the side from its middle
 };
 
 export function rng(seed: number) {
@@ -41,15 +42,33 @@ export type Extra = { pos: ArrayLike<number>; nor: ArrayLike<number>; index: Arr
 export function shatter(s: Shape, count: number, seed: number, extras: Extra[] = []): Broken {
   const n = Math.min(MAX_SHARDS, count);
   const r = rng(seed);
+  const U = 84;
+  const V = 44;
+  const net: { u: number; v: number; p: P3 }[] = [];
+  for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) net.push({ u: i / U, v: j / V, p: s.at(i === U ? 0 : i / U, j / V) });
+  // No crack runs through the face: both eyes, what is between them and the mouth belong to one shard, the first.
+  const f = faceOn(s);
+  const face = [[-0.205, 0.027], [0, 0.027], [0.205, 0.027], [0, -0.13]].map(([x, y]): P3 => {
+    let best: P3 = [0, 0, 1], d = 9;
+    for (const { p } of net) {
+      const q = s.disc || p[2] > 0 ? Math.hypot(p[0] - x * f.w, p[1] - f.y - y * f.w) : 9;
+      if (q < d) (d = q), (best = p);
+    }
+    return best;
+  });
+  const toFace = (p: P3) => Math.min(...face.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+  const clear = f.w * 0.42;
   // Points spread over the surface, each the farthest of a handful from those already there.
-  const seeds: P3[] = [];
+  const seeds: P3[] = [face[1]];
   const spot = (): P3 => {
     for (;;) {
       const v = r();
-      if (r() * s.wide <= s.r(v)) return s.at(r(), v);
+      if (r() * s.wide > s.r(v)) continue;
+      const p = s.at(r(), v);
+      if (toFace(p) > clear) return p;
     }
   };
-  for (let i = 0; i < n; i++) {
+  for (let i = 1; i < n; i++) {
     let best: P3 = spot();
     let far = -1;
     for (let k = 0; k < 14; k++) {
@@ -62,25 +81,15 @@ export function shatter(s: Shape, count: number, seed: number, extras: Extra[] =
   }
   const dist2 = (p: P3, k: number) => {
     const a = 0.055;
+    const x = p[0] + a * wob(p[0], p[1], p[2], 1);
+    const y = p[1] + a * wob(p[1], p[2], p[0], 2);
+    const z = p[2] + a * wob(p[2], p[0], p[1], 3);
+    if (!k) return toFace([x, y, z]) ** 2;
     const q = seeds[k];
-    const x = p[0] + a * wob(p[0], p[1], p[2], 1) - q[0];
-    const y = p[1] + a * wob(p[1], p[2], p[0], 2) - q[1];
-    const z = p[2] + a * wob(p[2], p[0], p[1], 3) - q[2];
-    return x * x + y * y + z * z;
+    return (x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2;
   };
-  const gap = seeds.map((a) => seeds.map((b) => 2 * Math.max(0.05, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))));
-  const U = 84;
-  const V = 44;
-  const grid: C[] = [];
-  for (let j = 0; j <= V; j++)
-    for (let i = 0; i <= U; i++) {
-      const u = i / U;
-      const v = j / V;
-      const p = s.at(i === U ? 0 : u, v);
-      const f = new Float32Array(n);
-      for (let k = 0; k < n; k++) f[k] = dist2(p, k);
-      grid.push({ u, v, f });
-    }
+  const gap = seeds.map((a) => seeds.map((b) => 2 * Math.max(0.05, a === face[1] ? toFace(b) : b === face[1] ? toFace(a) : Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))));
+  const grid = net.map(({ u, v, p }): C => ({ u, v, f: Float32Array.from({ length: n }, (_, k) => dist2(p, k)) }));
   const near = (f: Float32Array, not = -1) => {
     let b = -1;
     for (let k = 0; k < n; k++) if (k !== not && (b < 0 || f[k] < f[b])) b = k;
@@ -195,6 +204,8 @@ export function shatter(s: Shape, count: number, seed: number, extras: Extra[] =
     box[id][1] = Math.min(box[id][1], pos[i * 3 + 1]);
   }
   const pivot = sum.map((m, i): P3 => (m[3] ? [m[0] / m[3], m[1] / m[3], m[2] / m[3]] : seeds[i]));
+  const half = seeds.map(() => 0);
+  for (let i = 0; i < pos.length / 3; i++) half[tag[i * 4]] = Math.max(half[tag[i * 4]], Math.abs(pos[i * 3] - pivot[tag[i * 4]][0]));
   const out = pivot.map((p): P3 => {
     const q: P3 = s.disc ? [p[0], p[1], 0.5] : [p[0], p[1] * 0.55, p[2]];
     const l = Math.hypot(...q) || 1;
@@ -203,5 +214,6 @@ export function shatter(s: Shape, count: number, seed: number, extras: Extra[] =
   return {
     n, pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), tag: new Float32Array(tag), pivot, out,
     box: box.map(([a, b]) => [a, Math.max(0.05, a - b)]),
+    half,
   };
 }
