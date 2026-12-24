@@ -3,7 +3,7 @@
 import { audioCtx } from "./audio";
 import { encodeWav, setAudioSession } from "./recorder";
 
-// 动词琴's ear for one answer: opens the mic, notices when the voice starts (that moment is what is timed) and
+// The ear of 言灵千羽 and 言灵金缮 for one answer: opens the mic, notices when the voice starts (that moment is what is timed) and
 // when it has stopped, and hands back just the voice as 16 kHz WAV. No button: an answer that has to come at
 // once can't wait for one. The mic is shut before anything is played, so iPhone keeps using its speaker.
 // Runs on the shared Web Audio context, which has to have been started in a tap (renewAudio()).
@@ -37,7 +37,8 @@ export class Ear {
   private age = 0; // seconds heard
 
   // expect: about how long the answer takes to say; a pause before that much was said isn't the end yet.
-  constructor(private expect: number, private on: EarEvents) {}
+  // pause: how long a silence ends it, once enough was said and before that; most: the longest answer.
+  constructor(private expect: number, private on: EarEvents, private pause: [number, number] = [0.45, 0.9], private most = MAX_S) {}
 
   async open() {
     setAudioSession("play-and-record");
@@ -102,7 +103,14 @@ export class Ear {
       this.hush = 0;
     } else this.hush += dur;
     const enough = this.voice >= this.expect * 0.7;
-    if (this.hush >= (enough ? 0.45 : 0.9) || this.have / rate > MAX_S) this.finish(rate);
+    if (this.hush >= this.pause[enough ? 0 : 1] || this.have / rate > this.most) this.finish(rate);
+  }
+
+  // Said by hand that it is all. False if nothing has been heard yet.
+  end() {
+    if (this.closed || !this.from) return false;
+    this.finish(audioCtx().sampleRate);
+    return true;
   }
 
   private finish(rate: number) {

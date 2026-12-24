@@ -2,8 +2,9 @@
 // fade into. The far world is always the colour of the sky behind it, so nothing has an end.
 
 // ---- The way ----
-export const wayX = (z: number) => 13 * Math.sin(z * 0.0141 + 0.4) + 8 * Math.sin(z * 0.0233 + 2.1);
-export const wayD = (z: number) => 0.1833 * Math.cos(z * 0.0141 + 0.4) + 0.1864 * Math.cos(z * 0.0233 + 2.1);
+export const way = { bend: 1 }; // how much it winds; uBend for the shaders
+export const wayX = (z: number) => way.bend * (13 * Math.sin(z * 0.0141 + 0.4) + 8 * Math.sin(z * 0.0233 + 2.1));
+export const wayD = (z: number) => way.bend * (0.1833 * Math.cos(z * 0.0141 + 0.4) + 0.1864 * Math.cos(z * 0.0233 + 2.1));
 
 // Everything about a season's light, as a run of vec4s; two seasons are held at once, one on each side of the doors.
 export const PAL_N = 15;
@@ -11,7 +12,7 @@ export const COMMON = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
 uniform vec4 P[${PAL_N * 2}];
-uniform float uDoor, uT;
+uniform float uDoor, uT, uBend;
 #define ZEN(i) P[i]
 #define MID(i) P[i+1]
 #define LOW(i) P[i+2]
@@ -27,8 +28,8 @@ uniform float uDoor, uT;
 #define LAMP(i) P[i+12]
 #define GRADE(i) P[i+13]
 #define AIR(i) P[i+14]
-float wayX(float z){ return 13.*sin(z*.0141+.4)+8.*sin(z*.0233+2.1); }
-float wayD(float z){ return .1833*cos(z*.0141+.4)+.1864*cos(z*.0233+2.1); }
+float wayX(float z){ return uBend*(13.*sin(z*.0141+.4)+8.*sin(z*.0233+2.1)); }
+float wayD(float z){ return uBend*(.1833*cos(z*.0141+.4)+.1864*cos(z*.0233+2.1)); }
 uniform float uSplit; uniform vec4 uGap[2]; uniform float uGapOn; uniform vec2 uRes;
 #define SD(p,q) ((q.x-p.x)*(f.y-p.y)-(q.y-p.y)*(f.x-p.x))
 bool inGap(vec2 fc){ if(uGapOn<.5) return false; vec2 f=fc/uRes*2.-1.; vec2 a=uGap[0].xy,b=uGap[0].zw,c=uGap[1].xy,e=uGap[1].zw; float s1=SD(a,b),s2=SD(b,c),s3=SD(c,e),s4=SD(e,a); return (s1>0.&&s2>0.&&s3>0.&&s4>0.)||(s1<0.&&s2<0.&&s3<0.&&s4<0.); }
@@ -237,7 +238,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard
 // ---- Water ----
 export const WATER_VERT = /* glsl */ `out vec3 vW; uniform vec3 uCam; void main(){ vec3 p=position; p.xz+=uCam.xz; p.y=0.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const WATER_FRAG = /* glsl */ `
-in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake;
+in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake;
 void main(){
   if(uSplit>.5&&uSplit<1.5&&-vW.z>uDoor) discard;
   int i=-vW.z>uDoor?${PAL_N}:0;
@@ -251,6 +252,9 @@ void main(){
   n*=AIR(i).w;
   float foam=0.;
   for(int k=0;k<10;k++){ vec4 r=uRip[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3; float R=r.z*3.4; float q=(l-R)*2.2; float a=r.w*exp(-q*q*.35)*exp(-r.z*1.15); n+=d/l*sin(q*2.6)*a*.55; foam+=a*max(sin(q*2.6),0.)*.12; }
+  // Under something held up in the air: rings run out from its foot, and the light that holds it lies on them.
+  vec3 held=vec3(0.);
+  for(int k=0;k<3;k++){ vec4 r=uLift[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3,x=l/r.z; if(x>3.4) continue; float g=exp(-x*x*.42)*r.w, ph=l*(9./r.z)-uT*2.1, s=sin(ph); n+=d/l*s*g*smoothstep(0.,.25,x)*.2; float cr=pow(max(s,0.),7.); held+=vec3(1.,.70,.36)*g*(cr*.42*smoothstep(.12,.4,x)+.10*exp(-x*x*3.)); }
   // The line drawn on the water by something flying just over it.
   if(uWake.w>0.){ float bz=vW.z-uWake.y; if(bz>0.&&bz<34.){ float cx=uWake.x+(wayX(vW.z)-wayX(uWake.y)); float x=abs(vW.x-cx); float arm=.25+bz*.21; float g=exp(-pow((x-arm)*(2.6-bz*.05),2.))*exp(-bz*.085)*uWake.w; n.x+=sign(vW.x-cx)*g*sin(bz*2.4-x*3.)*.9; n.y+=g*.4; foam+=g*.14; } }
   vec3 N=normalize(vec3(n.x,1.,n.y));
@@ -269,7 +273,7 @@ void main(){
   vec2 n3=n+(texture(uWaves,p*.71+vec2(-uT*.05,uT*.07)).xy-.5)*AIR(i).w*.8; vec3 H=normalize(L+v); vec3 N2=normalize(vec3(n3.x*1.5,1.,n3.y*1.5)); float sp=pow(max(dot(N2,H),0.),420.); c+=DISC(i).rgb*sp*.17*step(.001,SUN(i).a)*exp(-dist*.004)*smoothstep(4.,16.,dist);
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); c+=uStarC.rgb*uStar.w*.055/(1.+d2*.16)*(1.+n.x*2.);
   e=uBurst.xyz-vW; d2=dot(e,e); c+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.012)*max(0.,1.+(n.x+n.y)*3.);
-  c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02);
+  c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held;
   float a=airOf(i,vec3(vW.x,.0,vW.z),dist);
   c=mix(c,hazeOf(i,-v),a*.96);
   o=vec4(c,1.);
@@ -312,7 +316,7 @@ void main(){ vec3 c=s(vec2(0))*.25; c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1
 export const UP = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uK;
 void main(){ vec3 c=texture(uTex,vUv).rgb*4.; vec2 d=uPx; c+=(texture(uTex,vUv+vec2(-d.x,0)).rgb+texture(uTex,vUv+vec2(d.x,0)).rgb+texture(uTex,vUv+vec2(0,-d.y)).rgb+texture(uTex,vUv+vec2(0,d.y)).rgb)*2.; c+=texture(uTex,vUv+vec2(-d.x,-d.y)).rgb+texture(uTex,vUv+d).rgb+texture(uTex,vUv+vec2(d.x,-d.y)).rgb+texture(uTex,vUv+vec2(-d.x,d.y)).rgb; o=vec4(c/16.*uK,1.); }`;
 export const RAYS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec3 uAt; uniform float uAsp;
-void main(){ vec2 d=(uAt.xy-vUv)*.72/18.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<18;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.24,.03,length(g)); w*=.95; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.05*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
+void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<32;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.24,.03,length(g)); w*=.9716; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.0281*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
 export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp;
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
 void main(){
@@ -322,7 +326,7 @@ void main(){
     c=vec3(0.); float w=0.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float k=uBoost*min(r2*1.8,.5)*.16;
     for(int i=0;i<7;i++){ float t=(float(i)+j)/7.; vec2 q=uv-d*k*t; float ca=k*.12*(t-.5); c+=vec3(texture(uTex,q+d*ca).r,texture(uTex,q).g,texture(uTex,q-d*ca).b); w+=1.; } c/=w;
   } else c=texture(uTex,uv).rgb;
-  c+=texture(uBloom,uv).rgb*uGrade.z; c+=texture(uRays,uv).rgb;
+  c+=texture(uBloom,uv).rgb*uGrade.z; vec2 rp=1.25/vec2(textureSize(uRays,0)); c+=(texture(uRays,uv+rp*vec2(-1.,-.4)).rgb+texture(uRays,uv+rp*vec2(.4,-1.)).rgb+texture(uRays,uv+rp*vec2(1.,.4)).rgb+texture(uRays,uv+rp*vec2(-.4,1.)).rgb)*.25;
   c*=uGrade.x;
   c=film(c);
   float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uGrade.y*(1.-uDull*.75));
