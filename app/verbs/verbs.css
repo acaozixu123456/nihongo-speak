@@ -163,9 +163,10 @@ body:has(.vb) { background: #f6f4ef; }
 .vb-act .vb-text { position: absolute; right: 12px; }
 .vb-act .vb-note { position: absolute; left: 22px; font-size: 14px; color: var(--sub); }
 .vb-act:not(:has(.vb-ear, .vb-dots)) .vb-text { position: static; }
-.vb-ear { --lv: 0; position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #ddd6c9; color: #fff; transition: background 0.15s; }
-.vb-ear.live { background: var(--felt); }
-.vb-ear.voice { background: var(--felt); }
+.vb .vb-ear { --lv: 0; position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #b9b1a3; color: #fff; transition: background 0.15s; }
+.vb .vb-ear.opening { background: #ddd6c9; }
+.vb .vb-ear.live { background: var(--felt); }
+.vb .vb-ear.voice { background: var(--felt); }
 .vb-ear.live::before, .vb-ear.voice::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--felt); opacity: calc(0.3 + var(--lv) * 0.7); transform: scale(calc(1 + var(--lv) * 0.35)); }
 .vb-dots { display: flex; gap: 7px; }
 .vb-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--sub); animation: vb-dot 1s ease-in-out infinite; }

@@ -6,6 +6,7 @@ import { KEYS, play as playKey, rightKey, rightShapes, shape, spoken, tailLabel,
 import { hearVerb, isFast, readMs, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { playPart, thud, type TuneNote } from "@/lib/client/verbs-tunes";
+import { renewAudio } from "@/lib/client/audio";
 import { buzz, verdict } from "@/lib/client/fx";
 import { progress as soundAt } from "@/lib/client/player";
 import { Bits } from "@/components/kintsugi/Ja";
@@ -57,11 +58,12 @@ export default function Stage({ card, voice, notes, onResult, onNext, onNoMic, o
   const [run, setRun] = useState(false); // the clock is on
   const [mic, setMic] = useState<"off" | "opening" | "live" | "voice">("off");
   const [unheard, setUnheard] = useState(0);
+  const [turn, setTurn] = useState(0); // the mic opened once more
   const [shake, setShake] = useState<Key | null>(null);
   const goAt = useRef(0);
   const took = useRef<number | null>(null);
   const gone = useRef(false);
-  const ring = useRef<HTMLSpanElement>(null);
+  const ring = useRef<HTMLButtonElement>(null);
   const ear = useRef<Ear | null>(null);
   const phaseNow = useRef<Phase>("ask");
   const cb = useRef({ onResult, onNext, onNoMic });
@@ -108,9 +110,26 @@ export default function Stage({ card, voice, notes, onResult, onNext, onNoMic, o
     });
     ear.current = e;
     void e.open();
-    return () => e.close();
+    // Away from the page the mic goes dead without a word; it opens again with a tap on it.
+    const hide = () => {
+      if (!document.hidden || phaseNow.current !== "ask") return;
+      e.close();
+      setMic("off");
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      e.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice, unheard]);
+  }, [voice, turn]);
+
+  function reopen() {
+    renewAudio();
+    goAt.current = performance.now();
+    took.current = null;
+    setTurn((n) => n + 1);
+  }
 
   // The sentence is heard whole, then on to the next; a voice that isn't there yet isn't waited for long.
   async function hearIt() {
@@ -144,6 +163,7 @@ export default function Stage({ card, voice, notes, onResult, onNext, onNoMic, o
       goAt.current = performance.now();
       to("ask");
       setUnheard((n) => n + 1);
+      setTurn((n) => n + 1);
       return;
     }
     if (h.ok) return finish(best, took.current, said);
@@ -271,7 +291,7 @@ export default function Stage({ card, voice, notes, onResult, onNext, onNoMic, o
       <div className="vb-foot">
         <div className="vb-act">
           {phase === "ask" && voice && (
-            <span ref={ring} className={`vb-ear ${mic}`} role="status" aria-label={mic === "live" ? "请说" : mic === "voice" ? "在听" : "准备"}><Mic /></span>
+            <button ref={ring} className={`vb-ear ${mic}`} aria-label={mic === "live" ? "请说" : mic === "voice" ? "在听" : "打开麦克风"} onClick={reopen}><Mic /></button>
           )}
           {phase === "judge" && <span className="vb-dots" role="status" aria-label="正在听"><i /><i /><i /></span>}
           {phase === "ask" && unheard > 0 && mic !== "voice" && <small className="vb-note">没听清</small>}
