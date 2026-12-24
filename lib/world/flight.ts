@@ -540,10 +540,19 @@ export class Flight {
     }
     return d < 1.12 ? best : null;
   }
-  // Where a drum is on the screen, for the test and for keyboards.
+  // Where a drum is on the screen: for the hand that points at it, and for what flies out of it.
   spot(k: Key) {
-    const [X, Y, Z] = this.rack.where(k), v = new THREE.Vector3(X, Y, Z).project(this.e.cam);
-    return { x: ((v.x + 1) / 2) * this.W, y: ((1 - v.y) / 2) * this.H };
+    const [X, Y, Z] = this.rack.where(k), v = new THREE.Vector3(X, Y, Z), far = -v.clone().applyMatrix4(this.e.cam.matrixWorldInverse).z;
+    v.project(this.e.cam);
+    return { x: ((v.x + 1) / 2) * this.W, y: ((1 - v.y) / 2) * this.H, r: (SEAT[k].ry * this.H) / 2 / Math.tan((this.e.cam.fov * Math.PI) / 360) / Math.max(1, far) };
+  }
+  // The drums hang still in front of the crane.
+  get hanging() {
+    return this.rack.live && this.mode === "hang";
+  }
+  // This one: it glows.
+  show(k: Key) {
+    this.rack.mark(k, 3);
   }
   get ready() {
     return this.rack.live && this.mode !== "dash";
@@ -576,6 +585,8 @@ export class Flight {
     this.dull = 1;
     this.rack.clear();
     if (key) {
+      // What was said may be on a drum that wasn't hung.
+      if (!this.rack.keys.includes(key)) this.rack.hang([...this.rack.keys, key]);
       this.dash = { t: 0, T: Math.max(0.3, (this.rack.s - this.s) / 90), s0: this.s, x0: this.x, y0: this.y, key, o: { grade: "ok" }, bump: true, done: false };
       this.mode = "dash";
       this.band?.fx("rush", 0.4);

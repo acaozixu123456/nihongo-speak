@@ -16,6 +16,7 @@ export const SEAT: Record<Key, { x: number; y: number; rx: number; ry: number }>
 };
 export const ROWC: Record<Key, RGB> = { a: rgb(0xf2402e), i: rgb(0xf7b52c), u: rgb(0x3fc06a), e: rgb(0x3a8cf0), o: rgb(0x9a5cf0), tsu: rgb(0xe8ecf6), n: rgb(0xff7fb0), ii: rgb(0x46d6e8), ped: rgb(0xff9a5a) };
 const ORDER = Object.keys(SEAT) as Key[];
+const ROWS = [6.75, 3.7, 1.32].map((y) => ORDER.filter((k) => SEAT[k].y === y));
 export type DrumState = 0 | 1 | 2 | 3; // calm, right, wrong, this one
 
 export class Rack {
@@ -32,6 +33,7 @@ export class Rack {
   private cv = document.createElement("canvas");
   private tex: THREE.CanvasTexture;
   private frame: THREE.Mesh;
+  private cords: THREE.Mesh[];
   private off = { value: 0 };
   private front = { value: 0 };
   private rise = 0;
@@ -91,27 +93,34 @@ export class Rack {
     }
     m.color(black).box(13.6, 0.26, 0.24, 0, 8.3, 0).box(12.6, 0.2, 0.2, 0, 5.05, 0);
     for (const s of [1, -1]) m.color(gold).box(0.16, 0.32, 0.3, s * 6.8, 8.27, 0);
-    for (const k of ORDER) {
-      if (k === "ped") continue;
-      const s = SEAT[k], top = s.y > 5 ? 8.3 : 5.05;
-      for (const d of [-0.34, 0.34]) m.color(cord).stick([s.x + d, s.y + s.ry * 0.95, 0], [s.x + d, top, 0], 0.022, 0.022, 3);
-    }
-    // The long one hangs lowest, its cords passing between the others.
-    for (const x of [-1.11, 1.11]) m.color(cord).stick([x, SEAT.ped.y + SEAT.ped.ry * 0.84, 0], [x, 5.05, 0], 0.022, 0.022, 3);
-    const built = m.raw();
-    this.frame = new THREE.Mesh(toGeo(built), e.paper({ uOff: this.off, uFront: this.front, uSpan: { value: 1 } }));
+    const built = m.raw(), paper = e.paper({ uOff: this.off, uFront: this.front, uSpan: { value: 1 } });
+    // The cords of each row by themselves: a row that isn't hung leaves none dangling. The long drum hangs lowest, its
+    // cords passing between the others.
+    this.cords = ROWS.map((row) => {
+      const c = new Mesher(rng(5));
+      c.obj(0, 0, 0, 0, HINGE);
+      c.foot = 0;
+      for (const k of row) {
+        const s = SEAT[k], ped = k === "ped", d = ped ? 1.11 : 0.34;
+        for (const q of [-d, d]) c.color(cord).stick([s.x + q, s.y + s.ry * (ped ? 0.84 : 0.95), 0], [s.x + q, s.y > 5 ? 8.3 : 5.05, 0], 0.022, 0.022, 3);
+      }
+      const mesh = new THREE.Mesh(toGeo(c.raw()), paper);
+      mesh.frustumCulled = false;
+      return mesh;
+    });
+    this.frame = new THREE.Mesh(toGeo(built), paper);
     this.frame.frustumCulled = false;
     const halo = e.halos(built.lamps.filter((l) => l.s > 0), this.off);
     (halo.material as THREE.ShaderMaterial).uniforms.uFront = this.front;
     (halo.material as THREE.ShaderMaterial).uniforms.uSpan = { value: 1 };
-    this.group.add(this.frame, drum, halo);
+    this.group.add(this.frame, ...this.cords, drum, halo);
     this.group.visible = false;
   }
   // labels: what each is, for this verb. keys: the ones hung this time.
   set(s: number, labels: Record<Key, string>, keys: Key[] = ORDER, blank = false) {
     this.s = s;
     this.live = true;
-    this.keys = keys;
+    this.hang(keys);
     this.rise = 0;
     this.fall = 0;
     const z = -s, m = wayD(z), l = 1 / Math.hypot(1, m);
@@ -124,6 +133,10 @@ export class Rack {
     this.state.fill(0);
     this.label(labels, blank);
     this.group.visible = true;
+  }
+  hang(keys: Key[]) {
+    this.keys = keys;
+    this.cords.forEach((c, i) => (c.visible = ROWS[i].some((k) => keys.includes(k))));
   }
   label(labels: Record<Key, string>, blank = false) {
     const g = this.cv.getContext("2d")!, S = 256;

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import {
   FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
-  type Ask, type FormId, type Verb, type VerbsProgress,
+  type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
 import { shuffle } from "./kintsugi";
 import { play, preload, ttsUrl } from "./player";
@@ -88,6 +88,8 @@ export const warmDeck = (cards: Card[]) => preload(cards.flatMap((c) => (c.k ===
 // ---- A sitting ----
 // word: the verb is given (飲む); without it, it has to be found from the Chinese. tail: the ending is given.
 export type Play = { k: "play"; ask: Ask; at: { line?: number; frame?: string }; word: boolean; tail: boolean; part: Part; slot: number; again?: number };
+// Every right answer there ever was is a crane.
+export const cranes = (p: VerbsProgress) => Object.values(p.c).reduce((n, c) => n + c.ok, 0);
 export type Part = "warm" | "story" | "scale" | "mix" | "retell";
 export type Card = Play | { k: "meet"; v: Verb } | { k: "rule"; form: FormId };
 
@@ -158,6 +160,19 @@ export function scaleForm(p: VerbsProgress): FormId {
   return [...forms].sort((a, b) => score(a) - score(b) || ORDER.indexOf(a) - ORDER.indexOf(b))[0] ?? "nai";
 }
 
+// The first flight begins with one ending, 〜ない, on a few common verbs: two that move along the row, one that drops
+// its る, and one more. What has to be done is learned before what is right.
+function firstCards(p: VerbsProgress, used: Map<string, number>, last: { v: string }): Card[] {
+  const from = pool(p).filter((v) => v.known).flatMap((v) => can(v, p)).filter((c) => c.frame && c.form === "nai");
+  const fams = new Set<string>();
+  return (["5", "5", "1", "5"] as const).flatMap((cls) => {
+    const [c] = draw(from.filter((x) => x.v.cls === cls && !fams.has(x.v.fam)), 1, (x) => (x.frame === "nai" ? 3 : 0), used, last);
+    if (c) fams.add(c.v.fam);
+    return c ? [{ ...card(c, p, "warm", true), tail: true }] : [];
+  });
+}
+const NEW = 8; // right answers until it is no longer the first flight
+
 const WARM = 4;
 const SCALE = 6;
 const MIX = 9;
@@ -194,17 +209,18 @@ export function sitting(p: VerbsProgress): Card[] {
   const fresh = due.length > 14 ? null : nextVerb(p);
   const cans = vs.flatMap((v) => can(v, p)).filter((c) => open.includes(c.form));
   const isDue = new Set(due.map((v) => v.id));
-  const warm = draw(cans, WARM, (c) => (isDue.has(c.v.id) ? 6 : 0) + lv(p, c.form, c.v) * 1.2 + (c.v.known ? 1 : 0), used, last);
-  const out: Card[] = warm.map((c) => card(c, p, "warm", isDue.has(c.v.id) ? false : undefined));
+  const first = cranes(p) < NEW || readTaught().n < 3;
+  const warm = first ? [] : draw(cans, WARM, (c) => (isDue.has(c.v.id) ? 6 : 0) + lv(p, c.form, c.v) * 1.2 + (c.v.known ? 1 : 0), used, last);
+  const out: Card[] = first ? firstCards(p, used, last) : warm.map((c) => card(c, p, "warm", isDue.has(c.v.id) ? false : undefined));
   if (fresh) {
     out.push({ k: "meet", v: fresh });
     fresh.story.forEach((_, line) => out.push(card({ v: fresh, form: lineAsk(fresh, line).form, line }, p, "story", true)));
     last.v = fresh.id;
   }
-  const form = scaleForm(p);
+  const form = first ? "te" : scaleForm(p);
   out.push(...scaleCards(p, form, SCALE, used, last));
   const weak = (c: Can) => (3 - lv(p, c.form, c.v)) * 1.3 + (isDue.has(c.v.id) ? 3 : 0) + (c.v.known ? 0 : 1.2) - (c.form === form ? 1.5 : 0) + (c.line !== undefined ? 0.6 : 0);
-  out.push(...draw(cans, MIX, weak, used, last).map((c) => card(c, p, "mix")));
+  out.push(...draw(cans, first ? MIX - 4 : MIX, weak, used, last).map((c) => card(c, p, "mix")));
   if (fresh) {
     const lines = shuffle(fresh.story.map((_, i) => i)).slice(0, 3).sort((a, b) => a - b);
     lines.forEach((line) => out.push({ ...card({ v: fresh, form: lineAsk(fresh, line).form, line }, p, "retell", false), tail: true }));
@@ -244,6 +260,26 @@ export const drilled = (p: VerbsProgress, cards: Card[]): VerbsProgress => {
   const f = cards.find((c): c is Play => c.k === "play" && c.part === "scale")?.ask.form;
   return { ...p, tune: (p.tune ?? 0) + 1, ...(f && { scale: { f, at: Date.now() } }) };
 };
+
+// ---- Knowing how to play ----
+// How many drums were ever touched rightly on this phone, and whether the one without る was: until then a hand shows it.
+const TAUGHT = "nihongo-speak:senba-taught";
+export type Taught = { n: number; ped: boolean };
+export function readTaught(): Taught {
+  try {
+    const t = JSON.parse(localStorage.getItem(TAUGHT) ?? "null") as Taught | null;
+    return { n: t?.n ?? 0, ped: !!t?.ped };
+  } catch {
+    return { n: 0, ped: false };
+  }
+}
+export function learnt(key: Key): Taught {
+  const t = readTaught(), q = { n: Math.min(99, t.n + 1), ped: t.ped || key === "ped" };
+  try {
+    localStorage.setItem(TAUGHT, JSON.stringify(q));
+  } catch {}
+  return q;
+}
 
 // ---- 60 秒快弹 ----
 export type Quick = { v: Verb; tail: string; form: FormId };
