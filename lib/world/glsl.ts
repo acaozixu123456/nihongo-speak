@@ -457,17 +457,18 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v
 // ---- Paper in pieces, light in drops ----
 export const BITS_VERT = /* glsl */ `
 in vec4 p0; in vec4 v0; in vec4 tint; in vec4 how; out vec2 vQ; out vec4 vC; out vec3 vW; flat out float vK; out float vN1;
-// how: born, life, size, kind (0 torn paper, 1 light, 2 drop of water, 3 star)
+// how: born, life, size, kind (0 torn paper, or a feather where tint.w is over 4, 1 light, 2 drop of water, 3 star)
 void main(){ float t=uT-how.x, l=t/how.y; vQ=position.xy; vK=how.w; vC=vec4(0.); vW=vec3(0.); vN1=1.; if(t<0.||l>=1.){ gl_Position=vec4(9.,9.,9.,1.); return; }
   float dr=how.w<.5?2.1:how.w<1.5?1.7:.1; float gv=how.w<.5?-1.7:how.w<1.5?-1.1:how.w<2.5?-9.8:0.; float e=(1.-exp(-dr*t))/dr;
   vec3 p=p0.xyz+v0.xyz*e+vec3(0.,gv,0.)*(how.w>1.5?.5*t*t:(t-e)/dr*1.6); if(how.w<.5) p+=vec3(sin(t*2.+p0.w*50.),0.,cos(t*1.7+p0.w*30.))*.35*min(t,1.); if(how.w<2.5&&how.w>1.5) p.y=max(p.y,-.2);
   vW=p; vec4 v=viewMatrix*vec4(p,1.); float s=how.z;
-  if(how.w<.5){ float a=t*(3.+p0.w*9.)+p0.w*40.,b=t*(2.+v0.w*8.)+v0.w*40.; vec3 q=vec3(position.x*(.5+p0.w),position.y,0.)*s*smoothstep(1.,.75,l); q=vec3(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a),0.); q=vec3(q.x,q.y*cos(b),q.y*sin(b)); v.xyz+=q; vN1=.55+.45*abs(cos(b)); vC=vec4(tint.rgb,1.); if(-v.z<2.6){ gl_Position=vec4(9.,9.,9.,1.); return; } }
+  if(how.w<.5){ float a=t*(3.+p0.w*9.)+p0.w*40.,b=t*(2.+v0.w*8.)+v0.w*40.; vec3 q=vec3(position.x*(.5+p0.w),position.y,0.)*s*smoothstep(1.,.75,l); q=vec3(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a),0.); q=vec3(q.x,q.y*cos(b),q.y*sin(b)); v.xyz+=q; vN1=.55+.45*abs(cos(b)); vC=vec4(tint.rgb,tint.w); if(-v.z<2.6){ gl_Position=vec4(9.,9.,9.,1.); return; } }
   else { float f=how.w>2.5?sin(l*3.1416):pow(max(1.-l,0.),1.4)*(.75+.25*sin(t*(20.+p0.w*30.))); vec2 q=position.xy*s*(how.w>1.5?1.:(.5+.5*(1.-l))); v.xy+=q; vC=vec4(tint.rgb*tint.w*f,0.); }
   gl_Position=projectionMatrix*v; }`;
 export const BITS_FRAG = /* glsl */ `
 in vec2 vQ; in vec4 vC; in vec3 vW; flat in float vK; in float vN1; out vec4 o;
 void main(){ int i=-vW.z>uDoor?${PAL_N}:0; float r=length(vQ);
+  if(vK<.5&&vC.w>4.){ float y=vQ.y*.5+.5, w=.46*sqrt(max(y*(1.-y),0.))*2.*(.55+.6*y)*(.88+.12*step(.35,fract(y*13.-abs(vQ.x)*2.5))), x=abs(vQ.x); if(x>max(w,.045)) discard; vec3 c=mix(vC.rgb,vec3(1.,.72,.24),smoothstep(.35,1.,x/max(w,.05))*.7+.3*y); c=mix(vec3(1.,.9,.66),c,smoothstep(.03,.07,x)); c*=ASKY(i).rgb*1.1+KEY(i).rgb*.7+vec3(1.,.66,.34)*.35; o=vec4(mix(c*vN1,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,distance(vW,uCam))),1.); return; }
   if(vK<.5){ vec2 q=vQ+vec2(sin(vQ.y*5.+vC.r*9.),cos(vQ.x*6.))*.16; if(max(abs(q.x),abs(q.y))>.86) discard; vec3 c=vC.rgb*vC.rgb*(ASKY(i).rgb*1.4+KEY(i).rgb*.7+.16)*vN1; o=vec4(mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,distance(vW,uCam))),1.); return; }
   if(r>1.) discard; float a=pow(max(1.-r,0.),2.4)*.8+pow(max(1.-r*2.6,0.),2.)*2.2; if(vK>2.5){ vec2 q=abs(vQ); a=pow(max(1.-(q.x*q.y*30.+max(q.x,q.y)),0.),1.6)*1.6+pow(max(1.-r,0.),4.); } o=vec4(vC.rgb*a,0.); }`;
 

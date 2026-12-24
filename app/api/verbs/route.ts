@@ -11,6 +11,7 @@ const Body = z.object({
   c: z.record(z.string().max(12), Cell),
   log: z.record(day, z.object({ n: z.number(), ok: z.number(), fast: z.number(), ms: z.number() })),
   best: z.number().optional(),
+  dragons: z.number().optional(),
   tune: z.number().optional(),
   scale: z.object({ f: z.string().max(6), at: z.number() }).optional(),
 });

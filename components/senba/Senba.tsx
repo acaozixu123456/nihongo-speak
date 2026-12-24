@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
-import { FORMS, VERB_LIST, cellKey, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
+import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
   count, cranes, drilled, formSitting, isFast, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Play, type Quick, type Result, type Verbs as Shop,
@@ -18,12 +18,12 @@ import { songFor, type Song } from "@/lib/world/songs";
 import { Cross } from "@/components/kintsugi/Signs";
 import Album, { FormPage, VerbPage, samples } from "./Album";
 import Ask, { gradeOf, type Hand } from "./Ask";
-import Volley, { Missed } from "./Volley";
+import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
 import { FormName, MiniRack, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 type Flown = { key: Key; grade: Grade | null }; // grade null: not right the first time
-type Tally = { flown: Flown[]; ms: number[]; verb: Verb | null; volley: number; lights: [number, number] };
+type Tally = { flown: Flown[]; ms: number[]; verb: Verb | null; dragons: number; lights: [number, number] };
 type View =
   | { v: "home" }
   | { v: "sit"; cards: Card[]; song: Song }
@@ -115,11 +115,13 @@ export default function Senba() {
   // At home the cranes of the verbs learned fly along.
   const flock = useRef<{ id: string; text: string }[]>([]);
   flock.current = pool(p).slice(-9).map((v) => ({ id: v.id, text: v.id }));
+  const dragons = useRef(0);
+  dragons.current = p.dragons ?? 0;
   const quiet = ["home", "album", "form", "verb"].includes(view.v);
   useEffect(() => {
     if (!flight || !quiet) return;
     flight.quietDown();
-    flight.home(flock.current);
+    flight.home(flock.current, dragons.current);
   }, [flight, quiet, ready]);
 
   const last = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -184,7 +186,7 @@ function Home({ p, ready, from, flight, onStart, onRush, onAlbum }: { p: VerbsPr
       </header>
       {how ? <HowTo ready={ready} onStart={onStart} onClose={() => setHow(false)} /> : <h1 className="fw-title"><span>言灵</span><span>千羽</span></h1>}
       <div className="fw-dock" hidden={how}>
-        {n > 0 && <p className="fw-cranes"><Crane /><b>{n}</b> / {Math.max(1000, Math.ceil((n + 1) / 1000) * 1000)}</p>}
+        {n > 0 && <p className="fw-cranes"><Crane /><b>{n}</b> / {Math.max(1000, Math.ceil((n + 1) / 1000) * 1000)}{!!p.dragons && <span className="fw-dragons"><DragonSign /><b>{p.dragons}</b></span>}</p>}
         <button className="fw-go" disabled={!ready} onClick={onStart}>起飞</button>
         <div className="fw-two">
           <button onClick={onRush} disabled={!ready}><b>60 秒连发</b>{!!p.best && <span>最高 {p.best}</span>}</button>
@@ -200,8 +202,11 @@ const Crane = () => (
 
 // ---- A flight ----
 const COUNT_IN = 3; // cards between a miss and its coming back
-const VOLLEY_AT = 6; // right in a row before a 连发
-const VOLLEY_SECS = 12;
+const VOLLEY_AT = 5; // right in a row before a 连发, or
+const VOLLEY_BY = 8; // right in all since the last one: whoever slips now and then sees the dragon too
+const VOLLEY_SECS = 20;
+// The first dragons are soon done; those after them take more.
+const partsOf = (dragons: number) => (dragons < 2 ? 5 : dragons < 6 ? 6 : 8);
 
 function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View, { v: "sit" }>; shop: Shop; flight: Flight; hand: Hand; onClose: () => void; onDone: (t: Tally) => void }) {
   const way = useMemo(() => new Map(route(view.cards).map((c, i) => [view.cards[i], c])), [view.cards]);
@@ -223,7 +228,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const [rush, setRush] = useState<Quick[] | null>(null);
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
   const [last, setLast] = useState(false);
-  const run = useRef({ n: 0, since: 0, volleys: 0, due: false, quick: 0 });
+  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0 });
+  const parts = useRef(5);
   const ms = useRef<number[]>([]);
   const before = useRef<{ p: VerbsProgress; cards: Card[]; flown: (Flown | null)[] } | null>(null);
   const alive = useRef(true);
@@ -264,19 +270,20 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     // The second time round it was just seen: it is right, but its time says nothing.
     if (c.again) r = { ...r, ms: null };
     shop.update((p) => count(p, c, r));
-    s.since++;
     if (r.right) {
       if (r.ms !== null) ms.current.push(r.ms);
       if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms) });
       s.n++;
+      s.run++;
+      s.good++;
       setCombo(s.n);
-      // Above the clouds, every line told again brings the whale up.
-      if (flight.here === "ten") setTimeout(() => alive.current && flight.whaleUp(s.n % 2 ? 1 : 0, s.n % 2 ? 1 : -1), 900);
       // A long enough run opens the 连发, not twice in a row and not so near the end that it would steal it.
-      if (s.n % VOLLEY_AT === 0 && s.since >= 5 && s.volleys < 2 && pos < cs.length - 4) s.due = true;
+      if ((s.run >= VOLLEY_AT || s.good >= VOLLEY_BY) && s.volleys < 2 && pos < cs.length - 4) s.due = true;
+      // Above the clouds, every line told again brings the whale up, unless a dragon is to come.
+      if (flight.here === "ten" && !s.due) setTimeout(() => alive.current && flight.whaleUp(s.n % 2 ? 1 : 0, s.n % 2 ? 1 : -1), 900);
       return;
     }
-    s.n = 0;
+    s.n = s.run = 0;
     setCombo(0);
     mark(c.slot, { key, grade: null });
     // It comes round again a few cards on, with the word given, so the flight doesn't end on a miss.
@@ -311,7 +318,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       const items = volleyDeck(shop.p, s.volleys ? open[Math.floor(Math.random() * open.length)] : scale);
       if (items.length > 5) {
         s.volleys++;
-        s.since = 0;
+        parts.current = partsOf(shop.p.dragons ?? 0);
+        s.run = s.good = 0;
         return setRush(items);
       }
     }
@@ -337,7 +345,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     setLast(true);
     const plays = view.cards.filter((c): c is Play => c.k === "play");
     const word = fresh?.id ?? plays[plays.length - 1]?.ask.v.id ?? "言葉";
-    const done = () => alive.current && onDone({ flown: now.current.map((f) => f ?? { key: "i", grade: null }), ms: ms.current, verb: fresh, volley: run.current.quick, lights: [flight.lights, flight.lightsAll] });
+    const done = () => alive.current && onDone({ flown: now.current.map((f) => f ?? { key: "i", grade: null }), ms: ms.current, verb: fresh, dragons: run.current.dragons, lights: [flight.lights, flight.lightsAll] });
     await flight.door("asa");
     if (!alive.current) return;
     timer.current = setTimeout(done, flight.finale(word) * 1000);
@@ -371,9 +379,25 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       </header>
       {name && <p className="fw-song" lang="ja">♪ {view.song.name}</p>}
       {note && <p className="fw-err">{note}</p>}
-      {combo >= 2 && !rush && !between && ready && card.k === "play" && <div className="fw-combo" key={combo}><b>{combo}</b><span>连</span></div>}
+      {combo >= 2 && !rush && !between && ready && card.k === "play" && <div className="fw-combo" data-rank={rankOf(combo)} key={combo}><b>{combo}</b><span>连</span></div>}
       {rush ? (
-        <Volley deck={rush} secs={VOLLEY_SECS} shop={shop} flight={flight} hand={hand} onDone={(n) => { run.current.quick += n; setRush(null); void step(); }} />
+        <Volley
+          deck={rush}
+          secs={VOLLEY_SECS}
+          parts={parts.current}
+          shop={shop}
+          flight={flight}
+          hand={hand}
+          onDone={(_, __, n) => {
+            const s = run.current;
+            s.dragons += n;
+            // What was right in a row there counts on.
+            s.n = flight.combo;
+            setCombo(s.n);
+            setRush(null);
+            void step();
+          }}
+        />
       ) : between || !ready ? null : (
         <>
           {card.k === "play" && (
@@ -434,7 +458,7 @@ export const starsOf = (flown: Flown[]) => {
   return x >= 0.86 ? 3 : x >= 0.66 ? 2 : 1;
 };
 function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProgress; flight: Flight; onHome: () => void; onRush: () => void }) {
-  const { flown, ms, verb, volley, lights } = tally;
+  const { flown, ms, verb, dragons, lights } = tally;
   const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0;
   const fast = flown.filter((f) => f.grade === "fast").length;
   const stars = starsOf(flown);
@@ -452,7 +476,7 @@ function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProg
           {!!avg && <div className={isFast(avg) ? "fast" : ""}><dt>平均</dt><dd><b>{secs(avg)}</b> 秒</dd></div>}
           <div><dt>瞬</dt><dd><b>{fast}</b> / {flown.length}</dd></div>
           {lights[1] > 0 && <div><dt>光</dt><dd><b>{lights[0]}</b> / {lights[1]}</dd></div>}
-          {!!volley && <div><dt>连发</dt><dd><b>{volley}</b></dd></div>}
+          {!!dragons && <div><dt>龙</dt><dd><b>{dragons}</b></dd></div>}
         </dl>
         {verb && (
           <button className="fw-new" onClick={() => sayText(verb.src)}>
@@ -475,7 +499,7 @@ const Star = ({ on, i }: { on: boolean; i: number }) => (
 // ---- 60 秒连发: down the long row of gates ----
 function Rush({ shop, flight, hand, song, onClose, onAgain }: { shop: Shop; flight: Flight; hand: Hand; song: Song; onClose: () => void; onAgain: () => void }) {
   const [deck] = useState(() => quickDeck(shop.p));
-  const [end, setEnd] = useState<{ score: number; missed: Quick[] } | null>(null);
+  const [end, setEnd] = useState<{ score: number; missed: Quick[]; dragons: number } | null>(null);
   const [on, setOn] = useState(false);
   const best = useRef(shop.p.best ?? 0);
   useEffect(() => {
@@ -491,15 +515,16 @@ function Rush({ shop, flight, hand, song, onClose, onAgain }: { shop: Shop; flig
     <>
       <header className="fw-bar"><button className="fw-x" aria-label="结束" onClick={onClose}><Cross /></button><span /><span /></header>
       {!end ? (
-        on && <Volley deck={deck} secs={60} shop={shop} flight={flight} hand={hand} onDone={(score, missed) => {
+        on && <Volley deck={deck} secs={60} parts={6} record shop={shop} flight={flight} hand={hand} onDone={(score, missed, dragons) => {
           if (score > best.current) shop.update((p) => ({ ...p, best: score }));
           flight.rest();
-          setEnd({ score, missed });
+          setEnd({ score, missed, dragons });
         }} />
       ) : (
         <div className="fw-foot">
           <div className="fw-card done">
             <div className="fw-score"><b>{end.score}</b><span>{top ? "新纪录" : `最高 ${best.current}`}</span></div>
+            {end.dragons > 0 && <p className="fw-tamed">{Array.from({ length: Math.min(8, end.dragons) }, (_, i) => <DragonSign key={i} />)}</p>}
             <Missed list={end.missed} />
           </div>
           <button className="fw-go" onClick={onAgain}>再来一次</button>
