@@ -475,7 +475,7 @@ export function mizu(seed: number, kind: number): Mesher {
     for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) m.color(j === 0 ? pick(R, stone) : pick(R, moss)).quad(at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
     m.jitter = 0.05;
   };
-  const far = (s: number, i: number, r: number) => P.find(r, () => [s * (22 + r + R() * 52), -6 - i * 30 - R() * 26], 24);
+  const far = (s: number, i: number, r: number) => P.find(r, () => [s * (27 + r + R() * 48), -6 - i * 30 - R() * 26], 24);
   for (const s of [-1, 1])
     for (let i = 0; i < 3; i++) {
       const r = 4.2 + R() * 4.6, h = 0.7 + r * 0.12, at = far(s, i, r + 2.5);
@@ -493,7 +493,7 @@ export function mizu(seed: number, kind: number): Mesher {
     }
   // A gate standing in the water, far out.
   if (kind !== 1) {
-    const s = kind ? 1 : -1, at = P.find(6, () => [s * (27 + R() * 10), -30 - R() * 40], 30);
+    const s = kind ? 1 : -1, at = P.find(6, () => [s * (36 + R() * 10), -30 - R() * 40], 30);
     if (at) {
       m.obj(at[0], 0, at[1], -s * 0.35, HINGE);
       T.torii(m, 8.6, 10.4, 0.46, { plaque: true });

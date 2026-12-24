@@ -2,8 +2,9 @@
 // fade into. The far world is always the colour of the sky behind it, so nothing has an end.
 
 // ---- The way ----
-export const wayX = (z: number) => 13 * Math.sin(z * 0.0141 + 0.4) + 8 * Math.sin(z * 0.0233 + 2.1);
-export const wayD = (z: number) => 0.1833 * Math.cos(z * 0.0141 + 0.4) + 0.1864 * Math.cos(z * 0.0233 + 2.1);
+export const way = { bend: 1 }; // how much it winds; uBend for the shaders
+export const wayX = (z: number) => way.bend * (13 * Math.sin(z * 0.0141 + 0.4) + 8 * Math.sin(z * 0.0233 + 2.1));
+export const wayD = (z: number) => way.bend * (0.1833 * Math.cos(z * 0.0141 + 0.4) + 0.1864 * Math.cos(z * 0.0233 + 2.1));
 
 // Everything about a season's light, as a run of vec4s; two seasons are held at once, one on each side of the doors.
 export const PAL_N = 15;
@@ -11,7 +12,7 @@ export const COMMON = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
 uniform vec4 P[${PAL_N * 2}];
-uniform float uDoor, uT;
+uniform float uDoor, uT, uBend;
 #define ZEN(i) P[i]
 #define MID(i) P[i+1]
 #define LOW(i) P[i+2]
@@ -27,8 +28,8 @@ uniform float uDoor, uT;
 #define LAMP(i) P[i+12]
 #define GRADE(i) P[i+13]
 #define AIR(i) P[i+14]
-float wayX(float z){ return 13.*sin(z*.0141+.4)+8.*sin(z*.0233+2.1); }
-float wayD(float z){ return .1833*cos(z*.0141+.4)+.1864*cos(z*.0233+2.1); }
+float wayX(float z){ return uBend*(13.*sin(z*.0141+.4)+8.*sin(z*.0233+2.1)); }
+float wayD(float z){ return uBend*(.1833*cos(z*.0141+.4)+.1864*cos(z*.0233+2.1)); }
 uniform float uSplit; uniform vec4 uGap[2]; uniform float uGapOn; uniform vec2 uRes;
 #define SD(p,q) ((q.x-p.x)*(f.y-p.y)-(q.y-p.y)*(f.x-p.x))
 bool inGap(vec2 fc){ if(uGapOn<.5) return false; vec2 f=fc/uRes*2.-1.; vec2 a=uGap[0].xy,b=uGap[0].zw,c=uGap[1].xy,e=uGap[1].zw; float s1=SD(a,b),s2=SD(b,c),s3=SD(c,e),s4=SD(e,a); return (s1>0.&&s2>0.&&s3>0.&&s4>0.)||(s1<0.&&s2<0.&&s3<0.&&s4<0.); }

@@ -112,11 +112,11 @@ export class Flight {
   protected timers: { at: number; f: () => void }[] = [];
   now = 0;
 
-  constructor(host: HTMLElement, o: { manual?: boolean; samples?: number } = {}) {
+  constructor(host: HTMLElement, o: { manual?: boolean; samples?: number; bend?: number } = {}) {
     const el = document.createElement("canvas");
     el.setAttribute("aria-hidden", "true");
     host.appendChild(el);
-    this.e = new Engine(el);
+    this.e = new Engine(el, o.bend);
     if (o.samples !== undefined) this.e.samples = o.samples;
     const e = this.e;
     this.sheets = new Sheets(e);

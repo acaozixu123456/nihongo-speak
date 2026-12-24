@@ -18,6 +18,7 @@ type Held = Shelf & { pot: Pot; yaw: number; yawTo: number; bob: number; at: THR
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (k: number) => k * k * (3 - 2 * k);
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
+const SLIP = 1.6; // seconds
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 const RIDGE: Record<Season, [number, number, boolean]> = {
@@ -49,6 +50,7 @@ export class Mending extends Flight {
   private lead = 0; // how far the crane is ahead of its usual place
   private leadTo = 0;
   private visit: Visit | null = null;
+  private slip = { t: 9, fresh: false, p: new THREE.Vector3(), l: new THREE.Vector3() }; // a visit begun in the middle of another starts from where we are
   private lamp: PotLight;
   private thread: Trail;
   private f = new THREE.Vector3(0, 0, -1); // the way we look, on the flat
@@ -66,7 +68,8 @@ export class Mending extends Flight {
   private apart = 0; // the others stand back while one is being mended
 
   constructor(el: HTMLElement, o: { manual?: boolean; samples?: number } = {}) {
-    super(el, o);
+    // Over a lake the way hardly winds, so the vessel ahead stays clear of what stands at the sides.
+    super(el, { ...o, bend: 0.22 });
     const e = this.e;
     this.plan = [{ from: -1e9, c: "mizu" }];
     this.place = "mizu";
@@ -376,6 +379,7 @@ export class Mending extends Flight {
     const face = Math.atan2(dir.x, dir.z);
     h.yawTo = Math.abs(dir.y) > 0.92 ? 0 : clamp(-wrap(face), -2.6, 2.6);
     const stay = up ? 1.9 : 1.1;
+    this.slip.fresh = !!this.visit;
     this.visit = { t: 0, in_: T + 0.55, stay, out: 1.15, side: this.side, near: h.size * (this.W > this.H ? 2.7 : up ? 3.75 : 4.1), to: i, done: () => (h.yawTo = 0) };
     this.fly2 = { t: 0, T: T + 0.35, i, h };
     this.band?.fx("whoosh", 0.6, { rate: clamp(0.5 / T, 0.5, 1.6) });
@@ -492,6 +496,7 @@ export class Mending extends Flight {
         this.after(2.2, () => (h.pot.shine = 0.25));
       });
     }
+    this.slip.fresh = !!this.visit;
     this.visit = { t: 0, in_: 2.4, stay: 3.2, out: 2.2, side: this.side, near: this.W > this.H ? 44 : 58, to: null };
     return 7.2;
   }
@@ -512,6 +517,7 @@ export class Mending extends Flight {
     this.swarming(dt);
   }
   protected override camera(dt: number, X: number, Y: number, Z: number) {
+    const last = this.camP.clone();
     // Behind the crane, a little over the water, looking along the way.
     this.lead = near(this.lead, this.leadTo, 1.6, dt);
     const back = 7.6 + this.lead, sc = this.s - back, [cx, , cz] = this.world(sc, this.x * 0.3, 0), [lx, , lz] = this.world(sc + 40, 0, 0);
@@ -539,13 +545,23 @@ export class Mending extends Flight {
       const drift = clamp((v.t - v.in_ * 0.6) / (v.stay + v.in_), 0, 1), ang = v.side * k * (0.5 + 0.55 * drift);
       const r = this.dist + (v.near - this.dist) * k, h = this.front_, c = this.jar, s = Math.sin(ang), q = Math.cos(ang);
       p.set(c.x - (this.f.x * q - this.f.z * s) * r, this.base.y + (c.y + 5 * v.side * (0.5 - drift) - this.base.y) * k, c.z - (this.f.z * q + this.f.x * s) * r);
-      p.y = Math.max(2.6, p.y);
+      // Out to the side stand trees and gates: we pass well over them.
+      const off = ease(clamp((Math.abs(s) * r - 4) / 12, 0, 1));
+      p.y = Math.max(2.6, p.y, p.y + (21 - p.y) * off);
       const t = v.to !== null && h ? this.shardAt(h, v.to).lerp(c, 0.45) : c;
       look.lerp(t, k);
       // As far off as what is looked at, so that the way there turns evenly.
       fov -= k * 6;
       if (v.t > v.in_ + v.stay * 0.92 && v.done) (v.done(), (v.done = undefined));
       if (v.t >= v.in_ + v.stay + v.out) this.visit = null;
+    }
+    const m = this.slip;
+    if (m.fresh) (m.fresh = false), (m.t = 0), m.p.copy(last).sub(p), m.l.copy(this.camL).sub(look);
+    if (m.t < SLIP) {
+      const w = 1 - ease(m.t / SLIP);
+      p.addScaledVector(m.p, w);
+      look.addScaledVector(m.l, w);
+      m.t += dt;
     }
     this.shake = near(this.shake, 0, 5, dt);
     const q = this.shake, t = this.now * 34;

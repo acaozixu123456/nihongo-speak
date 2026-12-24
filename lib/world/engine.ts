@@ -1,6 +1,6 @@
 // The camera, the sky, the water with its mirror, and the lens. What stands in the world is put in from outside.
 import * as THREE from "three";
-import { COMMON, DOWN, DRIFT_FRAG, DRIFT_VERT, FALL_FRAG, FALL_VERT, FULL, HALO_FRAG, HALO_VERT, HAZE, LENS, MIST_FRAG, MIST_VERT, PAL_N, PAPER_FRAG, PAPER_VERT, RAYS, SKY_BAKE, SKY_FRAG, SKY_VERT, UP, WATER_FRAG, WATER_VERT, wayD, wayX } from "./glsl";
+import { COMMON, DOWN, DRIFT_FRAG, DRIFT_VERT, FALL_FRAG, FALL_VERT, FULL, HALO_FRAG, HALO_VERT, HAZE, LENS, MIST_FRAG, MIST_VERT, PAL_N, PAPER_FRAG, PAPER_VERT, RAYS, SKY_BAKE, SKY_FRAG, SKY_VERT, UP, WATER_FRAG, WATER_VERT, way, wayD, wayX } from "./glsl";
 import { rng, type Fall, type Lamp } from "./kit";
 import { LIGHTS, blend, pack, type Light, type Season } from "./light";
 
@@ -19,7 +19,7 @@ export class Engine {
   readonly mirrorCam = new THREE.PerspectiveCamera();
   // Shared by every material.
   readonly u = {
-    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uT: { value: 0 }, uCam: { value: new THREE.Vector3() },
+    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uT: { value: 0 }, uBend: { value: 1 }, uCam: { value: new THREE.Vector3() },
     uSkyA: { value: null as THREE.Texture | null }, uSkyB: { value: null as THREE.Texture | null }, uPaper: { value: null as THREE.Texture | null }, uWaves: { value: null as THREE.Texture | null },
     uClip: { value: 0 }, uFront: { value: 1e9 }, uSpan: { value: 46 }, uWind: { value: 1 }, uWave: { value: new THREE.Vector3() },
     uStar: { value: new THREE.Vector4(0, -99, 0, 0) }, uStarC: { value: new THREE.Vector4(1, 0.8, 0.5, 0) },
@@ -49,7 +49,8 @@ export class Engine {
   private h = 1;
   dpr = 1;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement, bend = 1) {
+    way.bend = this.u.uBend.value = bend;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
     this.gl.toneMapping = THREE.NoToneMapping;
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;

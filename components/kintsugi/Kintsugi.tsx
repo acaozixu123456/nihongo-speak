@@ -18,6 +18,7 @@ import { musicOn } from "@/lib/world/music";
 import { songFor, type Song } from "@/lib/world/songs";
 import { Catch, Core, Heard, Own, PairCard, Same, SayCard, Teach, hear, wait, warm, type Outcome } from "./Cards";
 import CutRun from "./CutRun";
+import { glide } from "./glide";
 import Ja from "./Ja";
 import { Cross, Tick } from "./Signs";
 
@@ -391,7 +392,7 @@ function Sit({ view, shop, flight, onClose, onDone }: { view: Extract<View, { v:
       {combo > 1 && !last && !burst && <p className="kt-combo" key={combo}><b>{combo}</b><span>连对</span></p>}
       {burst && <CutRun flight={flight} deck={burst} onEnd={onward} onAnswer={(ok) => !ok && setCombo(0)} />}
       {ready && !last && !burst && (
-        <div key={`${pos}${card.k}`} className={`kt-stage k-${card.k}`}>
+        <div key={`${pos}${card.k}`} ref={glide} className={`kt-stage k-${card.k}`}>
           {card.k === "heard" && <Heard card={card} item={item!} {...common} />}
           {card.k === "catch" && <Catch card={card} item={item!} {...common} />}
           {card.k === "same" && <Same card={card} items={card.ids.map((i) => byId.get(i)!)} {...common} />}
