@@ -1440,6 +1440,7 @@ button.today-go { width: 100%; border: none; cursor: pointer; }
 .pl:active { background: var(--soft); }
 .pl::after { content: "›"; flex: none; color: var(--faint); font-size: 17px; line-height: 1; }
 .pl b { flex: none; font-family: var(--ja); font-size: 16px; font-weight: 500; }
+.pl b:lang(zh-Hans) { font-family: var(--sans); }
 .pl span { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl em { flex: none; font-style: normal; font-size: 12px; font-weight: 500; line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--text); background: var(--soft); }
 .pl em.new { color: var(--accent); background: var(--accent-soft); }

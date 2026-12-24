@@ -11,10 +11,11 @@ import { retellBlocker, retellList } from "@/lib/client/retell-history";
 import { RetellRow } from "./RetellRows";
 import { nextOnPath, readSeeds } from "@/lib/client/drill";
 import { dueHito, readHito } from "@/lib/client/hitokoto";
+import { dueCount } from "@/lib/client/kintsugi";
 
 // 話す: 型ドリル first (what the learner uses most: the next 型 on its list, one tap to start), then 场景对话
-// (the scene whose next round is due, one tap into its conversation), then 私の一言
-// (sentences from their own day, with the ones due today), then today's 三回話す; everything else (stories
+// (the scene whose next round is due, one tap into its conversation), then 错题本 and
+// 私の一言 (sentences from their own day), each with how many are due today, then today's 三回話す; everything else (stories
 // to tell again, calls, scenes, 瞬間, 予行演習) folded under 更多.
 export default function SpeakTab() {
   const p = useProgress();
@@ -39,6 +40,7 @@ export default function SpeakTab() {
   const kata = hydrated ? nextOnPath(readSeeds()) : null;
   const mine = hydrated ? readHito() : [];
   const due = hydrated ? dueHito(mine).length : 0;
+  const cracks = hydrated ? dueCount() : 0;
   // The scene whose conversation comes next: one whose next round has come due, else a new one.
   const scene = hydrated ? talkNext(p) : null;
 
@@ -79,6 +81,11 @@ export default function SpeakTab() {
       )}
       {hydrated && (
         <div className="pl-grid sp-mine">
+          <Link href="/kintsugi" className="pl">
+            <b lang="zh-Hans">错题本</b>
+            <span />
+            {cracks > 0 && <em className="new">{cracks}</em>}
+          </Link>
           <Link href={due ? "/mine?go=1" : "/mine"} className="pl">
             <b>私の一言</b>
             {mine.length > 0 && <span>{mine[0].ja}</span>}
