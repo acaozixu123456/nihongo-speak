@@ -106,7 +106,7 @@ export default function Kintsugi() {
           <b>⚡ 快闪 45 秒</b>
           {!!progress.rush && <span>最高 {progress.rush}</span>}
         </button>
-        <Link className="kg-flashin" href="/verbs?from=kintsugi"><b>言灵千羽</b></Link>
+        <Link className="kg-flashin" href="/verbs?from=kintsugi"><b>🎹 动词琴</b></Link>
       </div>
     </main>
   );
