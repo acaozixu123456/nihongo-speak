@@ -258,6 +258,21 @@ export function quickDeck(p: VerbsProgress): Quick[] {
   for (const x of shuffle(all)) if (out.at(-1)?.v !== x.v && out.at(-1)?.form !== x.form) out.push(x);
   return out;
 }
+// 连发: one ending, verb after verb.
+export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
+  const from = pool(p).filter((v) => can(v, p).some((c) => c.form === form));
+  const out: Quick[] = [];
+  while (from.length > 1 && out.length < 60) out.push(...shuffle(from).filter((v, i) => i || v !== out.at(-1)?.v).map((v) => ({ v, form, tail: PLAIN[form] })));
+  return out;
+}
+// A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it
+// can make a time better, never settle it.
+export function countQuick(p: VerbsProgress, x: Quick, took: number | null): VerbsProgress {
+  const k = cellKey(x.form, x.v.fam);
+  const c = p.c[k] ?? { ms: 0, n: 0, ok: 0, run: 0, at: 0 };
+  const ms = took === null ? c.ms : c.ms ? Math.round(c.ms + (Math.min(took, 6000) - c.ms) / 6) : Math.round(Math.min(took, 6000));
+  return { ...p, c: { ...p.c, [k]: { ms, n: c.n + 1, ok: c.ok + (took === null ? 0 : 1), run: took === null ? 0 : c.run + (c.run ? 0 : 1), at: Date.now() } } };
+}
 export const quickKey = (x: Quick) => rightKey(x.v, x.form);
 
 // ---- The ear ----

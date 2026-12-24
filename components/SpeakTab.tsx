@@ -84,7 +84,7 @@ export default function SpeakTab() {
       {hydrated && (
         <div className="pl-grid sp-mine">
           <Link href="/verbs" className="pl">
-            <b lang="zh-Hans">动词琴</b>
+            <b lang="zh-Hans">言灵花火</b>
             <span>{speed ? `平均 ${(speed / 1000).toFixed(1)} 秒` : ""}</span>
           </Link>
           <Link href="/kintsugi" className="pl">

@@ -1,12 +1,19 @@
-// The app's icon: a few piano keys, one of them gold. Drawn for next/og, which takes plain SVG in an <img>.
+// The app's icon: a firework over the river at night. Drawn for next/og, which takes plain SVG in an <img>.
+const rays = (n: number, r0: number, r1: number, w: number, c: string, turn = 0) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = ((i + turn) / n) * 2 * Math.PI;
+    const at = (r: number) => `${(90 + Math.cos(a) * r).toFixed(1)} ${(74 + Math.sin(a) * r).toFixed(1)}`;
+    return `<path d="M${at(r0)}L${at(r1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><circle cx="${at(r1).split(" ")[0]}" cy="${at(r1).split(" ")[1]}" r="${w * 0.95}" fill="#fff3cf"/>`;
+  }).join("");
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e2a0"/><stop offset=".5" stop-color="#d6a53a"/><stop offset="1" stop-color="#b8831f"/></linearGradient>
-<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#efeae0"/><stop offset=".25" stop-color="#ffffff"/></linearGradient></defs>
-<rect width="180" height="180" fill="#23201e"/>
-<rect x="0" y="34" width="180" height="7" fill="#9d2f2b"/>
-<g stroke="#23201e" stroke-width="3"><path d="M-10 41H56V160a10 10 0 01-10 10H-10z" fill="url(#w)"/><path d="M58 41H122V160a10 10 0 01-10 10H68a10 10 0 01-10-10z" fill="url(#g)"/><path d="M124 41H190V170H134a10 10 0 01-10-10z" fill="url(#w)"/></g>
-<path d="M36 41H76V112a7 7 0 01-7 7H43a7 7 0 01-7-7z" fill="#23201e"/><path d="M104 41H144V112a7 7 0 01-7 7H111a7 7 0 01-7-7z" fill="#23201e"/>
-<path d="M41 41H71V104a4 4 0 01-4 4H45a4 4 0 01-4-4z" fill="#3b3633"/><path d="M109 41H139V104a4 4 0 01-4 4H113a4 4 0 01-4-4z" fill="#3b3633"/>
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1d46"/><stop offset=".74" stop-color="#2a5a9c"/><stop offset=".76" stop-color="#142c5c"/><stop offset="1" stop-color="#0a1838"/></linearGradient>
+<radialGradient id="g"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs>
+<rect width="180" height="180" fill="url(#s)"/>
+<path d="M52 134L88 104q3-2 6 0t6 0 6 0L142 134z" fill="#dfe9f7" opacity=".9"/>
+<circle cx="90" cy="74" r="72" fill="url(#g)"/>
+${rays(16, 24, 58, 4.6, "#ffc24a")}${rays(8, 8, 27, 4.6, "#ff6a4d", 0.5)}
+<rect y="134" width="180" height="3" fill="#ffcf7a"/>
+<g stroke="#ffcf7a" stroke-width="3" stroke-linecap="round" opacity=".6"><path d="M62 148H118M74 158H106M82 168H98"/></g>
 </svg>`;
 
 export const iconArt = (size: number) => (
