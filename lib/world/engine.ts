@@ -26,6 +26,7 @@ export class Engine {
     uBurst: { value: new THREE.Vector4(0, -99, 0, 0) }, uBurstC: { value: new THREE.Vector4(1, 0.8, 0.5, 0) },
     uMirror: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uWake: { value: new THREE.Vector4() },
     uRip: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 9, 0)) },
+    uLift: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 9, 0)) }, // what hangs over the water, and draws it up: x, z, width, how much
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uSplit: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
   lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1 };
@@ -249,6 +250,8 @@ export class Engine {
 
   private R = new THREE.Matrix4().makeScale(1, -1, 1);
   private v3 = new THREE.Vector3();
+  // For things that have to be turned about to be drawn in the water.
+  onMirror: ((on: boolean) => void) | null = null;
   // Too far off to be missed in the water.
   notMirrored: THREE.Object3D[] = [];
   render() {
@@ -279,7 +282,9 @@ export class Engine {
       this.gap(m);
       gl.setRenderTarget(this.mirror);
       gl.clear();
+      this.onMirror?.(true);
       gl.render(this.scene, m);
+      this.onMirror?.(false);
       this.water.visible = true;
       this.drift.visible = d;
       hid.forEach((o) => (o.visible = true));

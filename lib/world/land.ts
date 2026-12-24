@@ -82,7 +82,7 @@ const low = (g: Ground, x: number, z: number, r: number) => Math.min(g(x, z), g(
 
 // Where in a page something already spans the river, so nothing else is put there.
 export const SPANS: Record<string, [number, number][][]> = {
-  haru: [[[40, 56]], [], []], natsu: [[], [], []], aki: [[[50, 62]], [], []], fuyu: [[[44, 56]], [], [[40, 52]]], ten: [[], [], []], asa: [[], [], []],
+  haru: [[[40, 56]], [], []], natsu: [[], [], []], aki: [[[50, 62]], [], []], fuyu: [[[44, 56]], [], [[40, 52]]], ten: [[], [], []], asa: [[], [], []], mizu: [[], [], []],
 };
 
 // ---- Spring: a town on the water ----
@@ -457,10 +457,68 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
   return m;
 }
 
-export type Country = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa";
+// ---- A lake as still as a mirror: small islands to the sides, lamps and lotus, nothing over the middle ----
+export function mizu(seed: number, kind: number): Mesher {
+  const m = new Mesher(rng(seed)), R = m.rnd, P = plot();
+  const stone = [rgb(0x6a6a86), rgb(0x7c7a90), rgb(0x5a5c7a)], moss = [rgb(0x5f7a66), rgb(0x6f8a6c), rgb(0x55706a)], leaf = [rgb(0xffc9d6), rgb(0xffb0c4), rgb(0xffdfe6), rgb(0xffeef2)], wood = rgb(0x4a3036);
+  // An island: a low folded mound, its foot well under the water. Its height is that of the mound itself.
+  const isle = (x: number, z: number, r: number, h: number) => {
+    const n = 11, t0 = R() * 6.283, k = Array.from({ length: n }, () => 0.82 + R() * 0.3), rows: [number, number][] = [[1.12, -0.9], [1, 0.12], [0.72, h * 0.62], [0.34, h * 0.94], [0, h]];
+    const at = (i: number, j: number): P3 => {
+      const a = t0 + ((i % n) / n) * 6.283, q = rows[j][0] * r * (j < 3 ? k[i % n] : 1);
+      return [Math.cos(a) * q, rows[j][1], Math.sin(a) * q];
+    };
+    // Ground: up before anything that stands on it.
+    m.obj(x, 0, z, 0, LAND);
+    m.foot = 0;
+    m.jitter = 0.07;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) m.color(j === 0 ? pick(R, stone) : pick(R, moss)).quad(at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    m.jitter = 0.05;
+  };
+  const far = (s: number, i: number, r: number) => P.find(r, () => [s * (22 + r + R() * 52), -6 - i * 30 - R() * 26], 24);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 3; i++) {
+      const r = 4.2 + R() * 4.6, h = 0.7 + r * 0.12, at = far(s, i, r + 2.5);
+      if (!at) continue;
+      const [x, z] = at;
+      isle(x, z, r, h);
+      m.obj(x + (R() - 0.5) * r * 0.3, h * 0.9 - 0.12, z, R() * 6, GROW);
+      T.crownTree(m, 5.8 + R() * 2.6, wood, leaf, rgb(0xe88aa6), 6, 90, 0.5);
+      m.obj(x - s * r * 0.55, h * 0.72 - 0.16, z + r * 0.32, R() * 6, GROW);
+      T.stoneLantern(m, 1.15);
+      if (R() < 0.6) {
+        m.obj(x - s * (r * 1.12 + 1.5), 0.02, z + 1, 1.4 + R() * 0.4, GROW);
+        T.boat(m, 5.4, { cabin: false });
+      }
+    }
+  // A gate standing in the water, far out.
+  if (kind !== 1) {
+    const s = kind ? 1 : -1, at = P.find(6, () => [s * (27 + R() * 10), -30 - R() * 40], 30);
+    if (at) {
+      m.obj(at[0], 0, at[1], -s * 0.35, HINGE);
+      T.torii(m, 8.6, 10.4, 0.46, { plaque: true });
+      T.chochin(m, [0, 10.4 * 0.7, 0], 0.62, rgb(0xffb45c), { light: 1.4, reach: 12, halo: 2.4 });
+    }
+  }
+  for (let i = 0; i < 26; i++) {
+    const s = i % 2 ? 1 : -1, close = i < 14, at = P.find(0.9, () => [s * (close ? 3.4 + R() * 11 : 15 + R() * 46), -2 - (i % 14) * 6.6 - R() * 5]);
+    if (!at) continue;
+    m.obj(at[0], 0, at[1], R() * 6, GROW);
+    T.floatLamp(m, close ? 0.85 + R() * 0.4 : 1.3 + R() * 0.7, pick(R, [rgb(0xffb060), rgb(0xffc98a), rgb(0xff8f6a), rgb(0xffd9a8)]));
+  }
+  for (let i = 0; i < 22; i++) {
+    const s = i % 2 ? 1 : -1, at = P.find(2, () => [s * (4.6 + R() * 26), -2 - (i % 11) * 8.4 - R() * 5]);
+    if (!at) continue;
+    m.obj(at[0], 0, at[1], R() * 6, GROW);
+    T.lotus(m, 5 + Math.floor(R() * 4), R() < 0.6);
+  }
+  return m;
+}
+
+export type Country = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "mizu";
 export const KINDS = 3;
 export function page(c: Country, kind: number): Mesher {
-  const seed = { haru: 100, natsu: 200, aki: 300, fuyu: 400, ten: 500, asa: 600 }[c] + kind;
+  const seed = { haru: 100, natsu: 200, aki: 300, fuyu: 400, ten: 500, asa: 600, mizu: 700 }[c] + kind;
   if (c === "ten" || c === "asa") return peaks(seed, kind, c === "asa");
-  return { haru, natsu, aki, fuyu }[c](seed, kind);
+  return { haru, natsu, aki, fuyu, mizu }[c](seed, kind);
 }

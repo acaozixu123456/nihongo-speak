@@ -28,10 +28,11 @@ const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math
 let bank: Promise<Bank> | null = null;
 const bankFor = (ctx: BaseAudioContext) => (bank ??= makeBank(ctx).catch((e) => ((bank = null), Promise.reject(e))));
 
-const AIR: Record<Country, [DriftKind, number, number]> = { haru: ["petal", 420, 1], natsu: ["firefly", 210, 1], aki: ["maple", 300, 1], fuyu: ["snow", 900, 0.9], ten: ["none", 0, 0], asa: ["petal", 200, 1] };
-const RIDGE: Record<Country, [number, number, boolean] | null> = { haru: [0x6a5a9a, 0x7a6aa8, false], natsu: [0x1d4a58, 0x24586a, false], aki: [0x5a3a5a, 0x6a4a72, false], fuyu: [0x5a7ab0, 0x7a98c8, true], ten: null, asa: null };
+const AIR: Record<Country, [DriftKind, number, number]> = { haru: ["petal", 420, 1], natsu: ["firefly", 210, 1], aki: ["maple", 300, 1], fuyu: ["snow", 900, 0.9], ten: ["none", 0, 0], asa: ["petal", 200, 1], mizu: ["petal", 160, 1] };
+const RIDGE: Record<Country, [number, number, boolean] | null> = { haru: [0x6a5a9a, 0x7a6aa8, false], natsu: [0x1d4a58, 0x24586a, false], aki: [0x5a3a5a, 0x6a4a72, false], fuyu: [0x5a7ab0, 0x7a98c8, true], ten: null, asa: null, mizu: null };
 const HIGH = (c: Country) => c === "ten" || c === "asa";
-const countryOf = (s: Season): Country => (s === "yoi" ? "haru" : s);
+// The light a country is seen in.
+const lightOf = (c: Country): Season => (c === "mizu" ? "yoi" : c);
 
 type Kept = { geo: THREE.BufferGeometry; raw: Raw };
 type Leaf = { i: number; c: Country; all: THREE.Object3D[]; mats: THREE.Material[]; extra: THREE.BufferGeometry[] };
@@ -46,69 +47,69 @@ export class Flight {
   lightsAll = 0;
   frames = { n: 0, late: 0, worst: 0 };
   // ---- where ----
-  private s = 0;
-  private x = 0;
-  private y = 3;
-  private vs = 14;
-  private vx = 0;
-  private vy = 0;
-  private want = { x: 0, y: 3 };
-  private mode: Fly = "glide";
-  private cruise = 14;
-  private front = 1e6;
-  private frontTo = 1e6;
-  private camP = new THREE.Vector3(0, 5, 9);
-  private camL = new THREE.Vector3(0, 3, -20);
-  private shake = 0;
-  private boost = 0;
-  private spin = 0;
-  private dull = 0;
-  private hold = 24; // how far before the drums we wait
-  private W = 390;
-  private H = 844;
+  protected s = 0;
+  protected x = 0;
+  protected y = 3;
+  protected vs = 14;
+  protected vx = 0;
+  protected vy = 0;
+  protected want = { x: 0, y: 3 };
+  protected mode: Fly = "glide";
+  protected cruise = 14;
+  protected front = 1e6;
+  protected frontTo = 1e6;
+  protected camP = new THREE.Vector3(0, 5, 9);
+  protected camL = new THREE.Vector3(0, 3, -20);
+  protected shake = 0;
+  protected boost = 0;
+  protected spin = 0;
+  protected dull = 0;
+  protected hold = 24; // how far before the drums we wait
+  protected W = 390;
+  protected H = 844;
 
-  private hero: Cranes;
-  private gift: Cranes;
-  private flock: Cranes;
-  private many: Cranes | null = null;
-  private sheets: Sheets;
-  private heroB = newBird({ size: 0.98, glow: 0.3 });
-  private giftB = newBird({ size: 0 });
-  private birds: (Bird & { text: string; seed: number })[] = [];
-  private cellAt = 0;
-  private giftTex: THREE.CanvasTexture;
-  private heroTex: THREE.CanvasTexture;
-  private bits: Bits;
-  private trail: Trail;
-  private trailL: Trail;
-  private trailR: Trail;
-  private racks: Rack[];
-  private rack: Rack;
-  private doors: Doors;
-  private clouds: Clouds;
-  private whale: Whale;
-  private puffs: { at: THREE.InstancedBufferAttribute; how: THREE.InstancedBufferAttribute; mesh: THREE.Mesh; list: { p: P3; v: P3; t: number; life: number; size: number }[] };
+  protected hero: Cranes;
+  protected gift: Cranes;
+  protected flock: Cranes;
+  protected many: Cranes | null = null;
+  protected sheets: Sheets;
+  protected heroB = newBird({ size: 0.98, glow: 0.3 });
+  protected giftB = newBird({ size: 0 });
+  protected birds: (Bird & { text: string; seed: number })[] = [];
+  protected cellAt = 0;
+  protected giftTex: THREE.CanvasTexture;
+  protected heroTex: THREE.CanvasTexture;
+  protected bits: Bits;
+  protected trail: Trail;
+  protected trailL: Trail;
+  protected trailR: Trail;
+  protected racks: Rack[];
+  protected rack: Rack;
+  protected doors: Doors;
+  protected clouds: Clouds;
+  protected whale: Whale;
+  protected puffs: { at: THREE.InstancedBufferAttribute; how: THREE.InstancedBufferAttribute; mesh: THREE.Mesh; list: { p: P3; v: P3; t: number; life: number; size: number }[] };
 
-  private store = new Map<string, Promise<Kept> | Kept>();
-  private leaves = new Map<number, Leaf>();
-  private plan: { from: number; c: Country }[] = [{ from: -9, c: "haru" }];
-  private backs: Back[] = [];
-  private worker: Worker | null = null;
-  private asked = new Map<number, (r: Raw) => void>();
-  private askN = 0;
-  private place: Country = "haru";
+  protected store = new Map<string, Promise<Kept> | Kept>();
+  protected leaves = new Map<number, Leaf>();
+  protected plan: { from: number; c: Country }[] = [{ from: -9, c: "haru" }];
+  protected backs: Back[] = [];
+  protected worker: Worker | null = null;
+  protected asked = new Map<number, (r: Raw) => void>();
+  protected askN = 0;
+  protected place: Country = "haru";
   get here() {
     return this.going?.c ?? this.place;
   }
-  private lightA: Light = LIGHTS.yoi;
-  private fade: { from: Season; to: Season; t: number; T: number; n: number } | null = null;
+  protected lightA: Light = LIGHTS.yoi;
+  protected fade: { from: Season; to: Season; t: number; T: number; n: number } | null = null;
 
-  private raf = 0;
-  private last = 0;
-  private off: () => void;
-  private dead = false;
-  private slow = 0;
-  private timers: { at: number; f: () => void }[] = [];
+  protected raf = 0;
+  protected last = 0;
+  protected off: () => void;
+  protected dead = false;
+  protected slow = 0;
+  protected timers: { at: number; f: () => void }[] = [];
   now = 0;
 
   constructor(host: HTMLElement, o: { manual?: boolean; samples?: number } = {}) {
@@ -175,7 +176,7 @@ export class Flight {
     document.addEventListener("pointerdown", this.touch);
     if (!o.manual) this.raf = requestAnimationFrame(this.loop);
   }
-  private loop = (t: number) => {
+  protected loop = (t: number) => {
     this.raf = requestAnimationFrame(this.loop);
     const gap = this.last ? t - this.last : 16;
     this.last = t;
@@ -189,7 +190,7 @@ export class Flight {
     this.e.render();
   };
   // A phone that can't keep up gets a smaller picture, never a jerky one.
-  private pace(gap: number) {
+  protected pace(gap: number) {
     this.slow = this.slow * 0.97 + (gap > 23 ? 1 : 0) * 0.03;
     this.mean = this.mean * 0.97 + Math.min(gap, 120) * 0.03;
     if (this.slow < 0.55 || this.e.scale <= 0.5 || this.now < this.settled + 2.5) return;
@@ -207,10 +208,10 @@ export class Flight {
     this.e.fit();
     this.slow = 0;
   }
-  private mean = 16;
-  private before = 0;
-  private settled = 0;
-  private fit = () => {
+  protected mean = 16;
+  protected before = 0;
+  protected settled = 0;
+  protected fit = () => {
     this.W = innerWidth;
     this.H = innerHeight;
     this.e.size(this.W, this.H, Math.min(2, devicePixelRatio || 1));
@@ -223,8 +224,8 @@ export class Flight {
   sheet = 0;
   // On the page of one verb the lower part is covered: what matters is lifted into the upper.
   lift = 0;
-  private lens = { x: 0, y: 0 };
-  private shift(on: boolean, dt: number) {
+  protected lens = { x: 0, y: 0 };
+  protected shift(on: boolean, dt: number) {
     let x = 0, y = 0;
     if (this.W > this.H) x = on ? 0.4 : 0;
     else if (on && this.sheet) {
@@ -239,7 +240,7 @@ export class Flight {
     e[9] += this.lens.y;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
-  private fov = 60;
+  protected fov = 60;
   destroy() {
     this.dead = true;
     cancelAnimationFrame(this.raf);
@@ -252,19 +253,19 @@ export class Flight {
     this.e.destroy();
     this.e.canvas.remove();
   }
-  private after(secs: number, f: () => void) {
+  protected after(secs: number, f: () => void) {
     this.timers.push({ at: this.now + secs, f });
   }
 
   // ---- Sound ----
-  private song: Song | null = null;
-  private lines: ReturnType<typeof phrasesFor> = [];
-  private at = 0;
-  private quiet = false;
-  private touch = () => {
+  protected song: Song | null = null;
+  protected lines: ReturnType<typeof phrasesFor> = [];
+  protected at = 0;
+  protected quiet = false;
+  protected touch = () => {
     if (this.band) setTimeout(() => this.band?.ctx !== currentAudio() && void this.sound(), 0);
   };
-  private hide = () => {
+  protected hide = () => {
     if (document.hidden) this.band?.music(false);
     else if (musicOn()) this.band?.music(true);
     this.last = 0;
@@ -317,23 +318,23 @@ export class Flight {
     this.song = null;
     this.band?.stop(0.8);
   }
-  private get clock() {
+  protected get clock() {
     return this.band?.ctx.currentTime ?? performance.now() / 1000;
   }
   // The next phrase of the song: seconds from now until its first beat.
-  private phrase(last = false): number {
+  protected phrase(last = false): number {
     if (!this.band?.playing) return 0.42;
     const l = last ? this.lines[this.lines.length - 1] : this.lines[Math.min(this.at, this.lines.length - 2)];
     this.at++;
     return Math.max(0.1, this.band.cue(l.p, l.lift, l.first, this.at, last ? 0.8 : undefined, last) - this.clock);
   }
-  private setLevel() {
+  protected setLevel() {
     if (this.band) this.band.level = this.combo >= 11 ? 4 : this.combo >= 7 ? 3 : this.combo >= 4 ? 2 : this.combo >= 2 ? 1 : 0;
   }
 
   // ---- Land ----
-  private waiting = new Set<() => void>();
-  private fold(c: Country, kind: number): Promise<Kept> {
+  protected waiting = new Set<() => void>();
+  protected fold(c: Country, kind: number): Promise<Kept> {
     const key = `${c}${kind}`, was = this.store.get(key);
     if (was) return Promise.resolve(was);
     const p = new Promise<Raw>((done) => {
@@ -361,15 +362,15 @@ export class Flight {
   prepare(...cs: Country[]) {
     for (const c of cs) for (let k = 0; k < KINDS; k++) void this.fold(c, k);
   }
-  private countryAt(i: number): Country {
+  protected countryAt(i: number): Country {
     let c = this.plan[0].c;
     for (const p of this.plan) if (i >= p.from) c = p.c;
     return c;
   }
-  private kindAt(i: number) {
+  protected kindAt(i: number) {
     return ((i % KINDS) + KINDS) % KINDS;
   }
-  private keep() {
+  protected keep() {
     const i0 = Math.floor((this.s - 26) / LONG), n = this.place === "natsu" ? 3 : 4;
     for (let i = i0; i <= i0 + n; i++) {
       const c = this.countryAt(i), was = this.leaves.get(i);
@@ -403,15 +404,15 @@ export class Flight {
     const far = Math.floor(this.s / LONG) + 2;
     this.e.notMirrored = [...this.leaves.values()].filter((l) => l.i >= far).flatMap((l) => l.all);
   }
-  private drop(l: Leaf) {
+  protected drop(l: Leaf) {
     l.all.forEach((q) => this.e.scene.remove(q));
     l.mats.forEach((m) => m.dispose());
     l.extra.forEach((g) => g.dispose());
     this.leaves.delete(l.i);
   }
-  private static fujiG: THREE.BufferGeometry | null = null;
+  protected static fujiG: THREE.BufferGeometry | null = null;
   // side: 1 in the season we are in, 2 seen through the doors.
-  private back(c: Country, side: 1 | 2): Back {
+  protected back(c: Country, side: 1 | 2): Back {
     const g = new THREE.Group(), free: THREE.Vector4[] = [], mats: THREE.ShaderMaterial[] = [], r = RIDGE[c];
     const put = (geo: THREE.BufferGeometry, thin: number) => {
       const f = new THREE.Vector4(0, 0, 0, 1), m = this.e.paper({ uStill: { value: 1 }, uThin: { value: thin }, uSide: { value: side }, uFree: { value: f } }), q = new THREE.Mesh(geo, m);
@@ -428,7 +429,7 @@ export class Flight {
     this.e.scene.add(g);
     return { c, g, free, mats };
   }
-  private dropBack(b: Back) {
+  protected dropBack(b: Back) {
     this.e.scene.remove(b.g);
     b.mats.forEach((m) => m.dispose());
     b.g.children.slice(1).forEach((q) => (q as THREE.Mesh).geometry.dispose());
@@ -450,7 +451,7 @@ export class Flight {
     known.slice(0, 9).forEach((k) => this.join(k.text, seedOf(k.id), true));
   }
   // Straight to another country, without doors.
-  private jump(c: Country) {
+  protected jump(c: Country) {
     this.doors.hide();
     this.e.door = null;
     this.going = null;
@@ -465,19 +466,19 @@ export class Flight {
     this.e.setDrift(k, n, a);
     this.camP.set(this.x * 0.5, 5, 9);
   }
-  private sea() {
+  protected sea() {
     const a = HIGH(this.place), b = this.going ? HIGH(this.going.c) : a;
     this.e.water.visible = !a || !b;
     this.clouds.mesh.visible = a || b;
     this.e.u.uSplit.value = a !== b ? 1 : 0;
   }
-  private toLight(to: Season, T = 2.5) {
+  protected toLight(to: Season, T = 2.5) {
     const from = this.fade ? this.fade.to : this.lit;
     if (from === to) return;
     this.lit = to;
     this.fade = { from, to, t: 0, T, n: 0 };
   }
-  private lit: Season = "yoi";
+  protected lit: Season = "yoi";
 
   // Off we go: the world lies down flat ahead, blank paper again, to be opened sentence by sentence.
   start(c: Country = "haru") {
@@ -485,7 +486,7 @@ export class Flight {
     this.combo = 0;
     this.birds = [];
     if (this.place !== c) this.jump(c);
-    this.toLight(c, 2.2);
+    this.toLight(lightOf(c), 2.2);
     this.front = this.s + 150;
     this.frontTo = this.s + 74;
     this.cruise = 20;
@@ -493,9 +494,9 @@ export class Flight {
     this.nextS = this.frontTo - 14;
     this.dueAt = this.now + 1.4;
   }
-  private nextS = 0;
-  private dueAt = 0;
-  private snap(s: number) {
+  protected nextS = 0;
+  protected dueAt = 0;
+  protected snap(s: number) {
     // Between the gates of a row of torii, and clear of bridges.
     let r = Math.round(s / 8) * 8;
     for (let k = 0; k < 6; k++) {
@@ -518,7 +519,7 @@ export class Flight {
     this.quickly = !!o.quick;
     this.want = { x: 0, y: 2.5 };
   }
-  private quickly = false;
+  protected quickly = false;
   label(labels: Record<Key, string>, blank = false) {
     this.rack.label(labels, blank);
   }
@@ -547,7 +548,7 @@ export class Flight {
     return this.rack.live && this.mode !== "dash";
   }
 
-  private dash: { t: number; T: number; s0: number; x0: number; y0: number; key: Key; o: RightOpts; bump: boolean; done: boolean } | null = null;
+  protected dash: { t: number; T: number; s0: number; x0: number; y0: number; key: Key; o: RightOpts; bump: boolean; done: boolean } | null = null;
   // Right: straight through the paper. Returns the seconds until it tears.
   right(key: Key, o: RightOpts): number {
     this.combo = o.fixed ? 0 : this.combo + 1;
@@ -593,7 +594,7 @@ export class Flight {
     this.weighing = on;
     this.rack.dimmed(on ? 0.45 : 0);
   }
-  private weighing = false;
+  protected weighing = false;
   // The sentence just said, folded into one more crane. secs: about how long until the next is asked.
   said(text: string, seed: number, secs: number) {
     this.dueAt = this.now + secs;
@@ -619,9 +620,9 @@ export class Flight {
     this.said(b.text, b.seed, 3);
     return b.text;
   }
-  private giftT = -1;
-  private giftOf = { text: "", seed: 0 };
-  private join(text: string, seed: number, at = false) {
+  protected giftT = -1;
+  protected giftOf = { text: "", seed: 0 };
+  protected join(text: string, seed: number, at = false) {
     const cell = this.cellAt++ % (CELLS * CELLS);
     this.sheets.put(cell, seed, text);
     const b = { ...newBird({ cell, size: 0.52, glow: 0.12, beat: Math.random() * 6 }), text, seed };
@@ -632,7 +633,7 @@ export class Flight {
   }
 
   // ---- The doors ----
-  private going: { c: Country; done: () => void; open: boolean } | null = null;
+  protected going: { c: Country; done: () => void; open: boolean } | null = null;
   get between() {
     return !!this.going;
   }
@@ -643,8 +644,8 @@ export class Flight {
     const i = Math.ceil((this.s + 92) / LONG);
     this.plan.push({ from: i, c });
     this.racks.forEach((r) => r.live && r.drop());
-    this.e.setLight(LIGHTS[this.lit], LIGHTS[c]);
-    this.lit = c;
+    this.e.setLight(LIGHTS[this.lit], LIGHTS[lightOf(c)]);
+    this.lit = lightOf(c);
     this.doors.put(i * LONG, c as Art);
     this.frontTo = i * LONG - 2;
     this.front = Math.min(this.front, this.frontTo);
@@ -659,7 +660,7 @@ export class Flight {
       this.sea();
     });
   }
-  private doorway(dt: number) {
+  protected doorway(dt: number) {
     const g = this.going, d = this.doors, U = d.u;
     if (!g) return;
     U.uRise.value = Math.min(1, U.uRise.value + dt * 0.85);
@@ -678,7 +679,7 @@ export class Flight {
     this.e.door = d.gap();
     if (camS > d.s + 1.5) {
       // Through: this is the season we are in now.
-      this.e.setLight(LIGHTS[g.c]);
+      this.e.setLight(LIGHTS[lightOf(g.c)]);
       this.e.door = null;
       d.hide();
       this.going = null;
@@ -708,11 +709,11 @@ export class Flight {
       g.done();
     }
   }
-  private seen = new Set<Country>(["haru"]);
+  protected seen = new Set<Country>(["haru"]);
 
   // ---- Lights to catch on the way ----
-  private orbs: { mesh: THREE.Mesh; at: THREE.InstancedBufferAttribute; list: { s: number; x: number; y: number; got: number }[] };
-  private makeOrbs() {
+  protected orbs: { mesh: THREE.Mesh; at: THREE.InstancedBufferAttribute; list: { s: number; x: number; y: number; got: number }[] };
+  protected makeOrbs() {
     const N = 40, g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -725,15 +726,15 @@ export class Flight {
     mesh.renderOrder = 73;
     return { mesh, at, list: [] as { s: number; x: number; y: number; got: number }[] };
   }
-  private weave = 0;
-  private orbsTo(end: number) {
+  protected weave = 0;
+  protected orbsTo(end: number) {
     const from = this.s + 24, n = Math.min(13, Math.floor((end - from) / 5.2));
     if (n < 3) return;
     const a = this.weave++ * 2.4, w = this.W > this.H ? 3.6 : 2.3;
     for (let i = 0; i < n; i++) this.orbs.list.push({ s: from + i * 5.2, x: Math.sin(a + i * 0.46) * w, y: 2.9 + Math.sin(a * 1.7 + i * 0.33) * 1.5, got: 0 });
     this.lightsAll += n;
   }
-  private catching(dt: number) {
+  protected catching(dt: number) {
     const L = this.orbs.list;
     for (const o of L) {
       if (o.got > 0) {
@@ -766,7 +767,7 @@ export class Flight {
     this.orbs.at.needsUpdate = true;
     g.instanceCount = Math.min(40, this.orbs.list.length);
   }
-  private run = 0;
+  protected run = 0;
   // A finger moving on the glass moves the crane as far.
   steer(dx: number, dy: number) {
     if (this.mode !== "glide") return;
@@ -776,7 +777,7 @@ export class Flight {
   }
 
   // ---- The whale ----
-  private leap: { t: number; T: number; s: number; side: number; big: number } | null = null;
+  protected leap: { t: number; T: number; s: number; side: number; big: number } | null = null;
   // big: 0 its back only, 1 out of the clouds, 2 right over us, 3 all of it, from one side of the sky to the other.
   whaleUp(big: 0 | 1 | 2 | 3, side = 1) {
     // Not on the way to the doors: it would swim through the paper.
@@ -785,7 +786,7 @@ export class Flight {
     this.whale.lit.value = [0.35, 0.7, 1.05, 0.8][big];
     this.after(0.8, () => (this.band?.fx("whale", 0.8), this.band?.fx("boomL", 0.36, { rate: 0.7 })));
   }
-  private whaling(dt: number) {
+  protected whaling(dt: number) {
     const L = this.leap, w = this.whale;
     w.mesh.visible = !!L;
     if (!L) return void (this.clouds.hole.value.w = near(this.clouds.hole.value.w, 0, 2, dt));
@@ -810,10 +811,10 @@ export class Flight {
       this.bits.burst([x + Math.cos(a) * r * 0.6, 2, z + Math.sin(a) * r * 0.6], 5, 9, [0.7, 0.8, 1], { life: 2.4, size: 0.5, k: 1.6, v: [0, 10, -10], kind: 3 });
     }
   }
-  private puff(p: P3, v: P3, life: number, size: number) {
+  protected puff(p: P3, v: P3, life: number, size: number) {
     if (this.puffs.list.length < 44) this.puffs.list.push({ p, v, t: 0, life, size });
   }
-  private puffing(dt: number) {
+  protected puffing(dt: number) {
     const { list, at, how, mesh } = this.puffs;
     this.puffs.list = list.filter((q) => (q.t += dt) < q.life);
     this.puffs.list.forEach((q, i) => {
@@ -828,7 +829,7 @@ export class Flight {
   }
 
   // ---- The end of the night: a thousand cranes write the word on the morning ----
-  private sign: { t: number; up: number; to: P3[]; birds: (Bird & { d: number; p0: P3; f: P3 })[] } | null = null;
+  protected sign: { t: number; up: number; to: P3[]; birds: (Bird & { d: number; p0: P3; f: P3 })[] } | null = null;
   finale(word: string): number {
     const wait = this.phrase(true);
     this.mode = "glide";
@@ -840,7 +841,7 @@ export class Flight {
     this.after(wait, () => this.band?.fx("boomL", 0.6));
     return 13.5;
   }
-  private write(word: string) {
+  protected write(word: string) {
     const S = 220, c = document.createElement("canvas");
     const n0 = [...word].length;
     c.width = S * n0;
@@ -880,7 +881,7 @@ export class Flight {
     this.band?.fx("gold", 0.6);
     this.boost = 0.4;
   }
-  private signing(dt: number) {
+  protected signing(dt: number) {
     const S = this.sign;
     if (!S || !this.many) return;
     S.t += dt;
@@ -926,11 +927,11 @@ export class Flight {
     this.quickly = on;
   }
 
-  private world(s: number, x: number, y: number): P3 {
+  protected world(s: number, x: number, y: number): P3 {
     const z = -s, m = wayD(z), l = 1 / Math.hypot(1, m);
     return [wayX(z) + x * l, y, z - x * m * l];
   }
-  private speedy = 95;
+  protected speedy = 95;
 
   // ---- One moment ----
   step(dt: number) {
@@ -1046,16 +1047,16 @@ export class Flight {
     e.lens.boost = near(e.lens.boost, Math.min(1, fast * 0.8 + this.boost * 0.7), 9, dt);
     e.tick(dt);
   }
-  private dullNow = 0;
-  private wave = 0;
-  private waveC: RGB = [1, 0.62, 0.25];
-  private steered = -9;
+  protected dullNow = 0;
+  protected wave = 0;
+  protected waveC: RGB = [1, 0.62, 0.25];
+  protected steered = -9;
   loud = 0; // the voice, 0 to 1
   touched() {
     this.steered = this.now;
   }
 
-  private dashing(dt: number) {
+  protected dashing(dt: number) {
     const d = this.dash!, r = this.rack, seat = SEAT[d.key];
     d.t += dt;
     const k = Math.min(1, d.t / d.T), sE = r.s - (d.bump ? 1.1 : 0);
@@ -1120,7 +1121,7 @@ export class Flight {
     this.orbsTo(this.nextS - 50);
   }
 
-  private gifting(dt: number) {
+  protected gifting(dt: number) {
     const b = this.giftB;
     if (this.giftT < 0) return void this.gift.draw([]);
     this.giftT += dt;
@@ -1151,7 +1152,7 @@ export class Flight {
     }
   }
 
-  private flocking(dt: number) {
+  protected flocking(dt: number) {
     const hang = this.mode !== "glide", n = this.birds.length, wide = this.W > this.H ? 1.7 : 1;
     this.birds.forEach((b, i) => {
       // Two loose strands winding round the way ahead; while we wait they settle low, to the sides.
@@ -1178,8 +1179,8 @@ export class Flight {
     this.flock.draw(this.sign ? [] : this.birds);
   }
 
-  private hoop: { s: number; x: number; y: number; w: number; past: boolean } | null = null;
-  private camera(dt: number, X: number, Y: number, Z: number) {
+  protected hoop: { s: number; x: number; y: number; w: number; past: boolean } | null = null;
+  protected camera(dt: number, X: number, Y: number, Z: number) {
     const hang = this.mode === "seek" || this.mode === "hang" || this.mode === "bump" || (this.mode === "dash" && !!this.dash);
     const back = 7.6 + this.boost * 1.6;
     // Behind and a little above; while the drums are ahead, squarely before them.

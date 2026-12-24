@@ -1,43 +1,106 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROOT, ROOT_LIST } from "@/content/kintsugi-roots";
-import { GOLD, answerOf, levelOf, type Item, type Progress, type RootId } from "@/lib/kintsugi-model";
+import { GOLD, answerOf, jstToday, levelOf, type Item, type Progress, type RootId } from "@/lib/kintsugi-model";
 import {
   askAdd, countDay, countMet, countProduced, countRoot, flashDeck, goldIn, inRoot, isDue, sitting, todaysRoot, useShop,
   type Card, type Flash, type Shop,
 } from "@/lib/client/kintsugi";
-import { confetti, sfx, verdict } from "@/lib/client/fx";
+import { renewAudio } from "@/lib/client/audio";
+import { sfx, verdict } from "@/lib/client/fx";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
 import { readSilent, writeSilent } from "@/lib/client/silent";
-import { Catch, Core, Heard, Own, PairCard, Same, SayCard, Teach, hear, warm, type Outcome, type Piece } from "./Cards";
+import type { Season } from "@/lib/world/light";
+import type { Mending, Shelf } from "@/lib/world/mending";
+import { musicOn } from "@/lib/world/music";
+import { songFor, type Song } from "@/lib/world/songs";
+import { Catch, Core, Heard, Own, PairCard, Same, SayCard, Teach, hear, wait, warm, type Outcome } from "./Cards";
+import CutRun from "./CutRun";
 import Ja from "./Ja";
-import { Cross, Ring, Tick } from "./Signs";
-import Vessel from "./Vessel";
+import { Cross, Tick } from "./Signs";
 
-type View = { v: "home" } | { v: "root"; root: RootId } | { v: "sit"; root: RootId; cards: Card[]; from: Record<string, number> } | { v: "done"; root: RootId; from: Record<string, number>; ids: string[] } | { v: "flash" } | { v: "add" };
+type View =
+  | { v: "home" }
+  | { v: "root"; root: RootId }
+  | { v: "sit"; root: RootId; cards: Card[]; from: Record<string, number>; song: Song }
+  | { v: "done"; root: RootId; from: Record<string, number>; ids: string[] }
+  | { v: "flash"; n: number }
+  | { v: "add" };
 
+// The hour each cause has its lake in.
+const LIGHT: Record<RootId, Season> = { nide: "haru", gawo: "aki", hawa: "natsu", mod: "fuyu", clause: "yoi", form: "haru", mada: "ten", view: "aki", tone: "fuyu", word: "natsu", sound: "ten" };
 const levels = (items: Item[], p: Progress) => items.map((i) => levelOf(p.m[i.id]));
 
-// 错题本: every mistake is a crack in a piece of pottery, every piece one cause. A sitting works on one
-// cause; what was said right in a new sentence is mended, and after three such days the crack is gold.
+// A song a sitting, one after the other.
+const TUNE = "kintsugi:tune";
+function nextSong(): Song {
+  let n = 1;
+  try {
+    n = Number(localStorage.getItem(TUNE) ?? 1);
+    localStorage.setItem(TUNE, String(n + 1));
+  } catch {}
+  return songFor(n, jstToday());
+}
+
+// 言灵金缮: every cause of mistakes is one great broken vessel over a lake at night, every mistake some of its
+// shards. Said right in a new sentence the shards fly home; after three such days the cracks are gold.
 export default function Kintsugi() {
   const shop = useShop();
   const { items, progress, ready, error } = shop;
   const [view, setView] = useState<View>({ v: "home" });
+  const [flight, setFlight] = useState<Mending | null>(null);
+  const [fail, setFail] = useState(false);
+  const [front, setFront] = useState<RootId | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let f: Mending | null = null, off = false;
+    void import("@/lib/world/mending")
+      .then(({ Mending }) => {
+        if (off || !host.current) return;
+        f = new Mending(host.current);
+        (window as unknown as { __flight?: Mending }).__flight = f;
+        setFlight(f);
+      })
+      .catch(() => setFail(true));
+    return () => {
+      off = true;
+      f?.destroy();
+    };
+  }, []);
+
+  // With the keyboard up, the page ends where it begins.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const kb = innerHeight - vv.height > 120 ? innerHeight - vv.height : 0;
+      page.current?.style.setProperty("--kb", `${kb}px`);
+      page.current?.classList.toggle("typing", kb > 0);
+      if (kb) window.scrollTo(0, 0);
+    };
+    vv.addEventListener("resize", fit);
+    return () => vv.removeEventListener("resize", fit);
+  }, []);
 
   // The phone's back button goes home from any of the inner screens instead of leaving.
   const go = (v: View) => {
     if (view.v === "home" && v.v !== "home") history.pushState({ kg: 1 }, "");
     stopAudio();
     setView(v);
-    window.scrollTo(0, 0);
   };
   const home = () => (view.v === "home" ? undefined : history.back());
+  const now = useRef({ items, progress, view });
+  now.current = { items, progress, view };
   useEffect(() => {
     const back = () => {
       stopAudio();
+      // After a sitting the next cause comes to the front.
+      const { items, progress, view } = now.current;
+      if (view.v === "done" || view.v === "sit") setFront(todaysRoot(items, progress));
       setView({ v: "home" });
     };
     window.addEventListener("popstate", back);
@@ -47,141 +110,193 @@ export default function Kintsugi() {
     };
   }, []);
 
-  const start = (root: RootId) => {
+  const here = useMemo(() => ROOT_LIST.filter((r) => items.some((i) => i.root === r.id)), [items]);
+  const at = front && here.some((r) => r.id === front) ? front : ready ? todaysRoot(items, progress) : null;
+  const quiet = view.v === "home" || view.v === "root" || view.v === "add";
+  useEffect(() => {
+    if (!flight || !quiet || !at) return;
+    flight.shelf(here.map((r): Shelf => ({ id: r.id, kind: r.vessel, levels: levels(inRoot(items, r.id), progress), light: LIGHT[r.id] })), at);
+    flight.face(at);
+  }, [flight, quiet, here, items, progress, at]);
+  useEffect(() => {
+    if (!flight || !quiet) return;
+    flight.quietDown();
+    flight.homeward();
+  }, [flight, quiet]);
+  useEffect(() => {
+    if (flight && (view.v === "root" || view.v === "home")) flight.view(view.v === "root" ? 1 : 0);
+  }, [flight, view.v]);
+
+  const wake = () => {
     unlock();
-    const cards = sitting(items, progress, root);
-    go({ v: "sit", root, cards, from: Object.fromEntries(items.map((i) => [i.id, levelOf(progress.m[i.id])])) });
+    renewAudio();
+  };
+  const start = (root: RootId) => {
+    wake();
+    setFront(root);
+    go({ v: "sit", root, cards: sitting(items, progress, root), from: Object.fromEntries(items.map((i) => [i.id, levelOf(progress.m[i.id])])), song: nextSong() });
+  };
+  const flash = () => {
+    wake();
+    go({ v: "flash", n: Date.now() });
   };
 
-  if (!ready) return <main className="kg"><div className="kg-load"><Vessel kind="teabowl" glaze={10} levels={[0, 0, 0]} size={120} /></div></main>;
-  if (!items.length)
-    return (
-      <main className="kg">
-        <div className="kg-load">
-          <Vessel kind="teabowl" glaze={10} levels={[]} size={150} />
-          <button className="kg-go" onClick={error ? shop.reload : () => go({ v: "add" })}>{error || "加一句说错的话"}</button>
-        </div>
-      </main>
-    );
+  // At home the ring turns under the finger, and a vessel touched comes to the front or opens.
+  const drag = useRef<{ id: number; x: number; x0: number; y0: number } | null>(null);
+  const down = (e: React.PointerEvent) => {
+    if (view.v === "home") drag.current = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId || !flight) return;
+    flight.swing(e.clientX - d.x);
+    d.x = e.clientX;
+  };
+  const up = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !flight || view.v !== "home") return;
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 9) return setFront(flight.swung() as RootId);
+    flight.swung();
+    const id = flight.touchPot(e.clientX, e.clientY) as RootId | null;
+    if (!id) return;
+    if (id === at) go({ v: "root", root: id });
+    else setFront(id);
+  };
+  const step = (d: 1 | -1) => at && setFront(here[(here.findIndex((r) => r.id === at) + d + here.length) % here.length].id);
 
-  if (view.v === "sit") return <Sit key={view.root + view.cards.length} view={view} shop={shop} onClose={home} onDone={(ids) => setView({ v: "done", root: view.root, from: view.from, ids })} />;
-  if (view.v === "done") return <Done view={view} shop={shop} onHome={home} onFlash={() => setView({ v: "flash" })} />;
-  if (view.v === "flash") return <FlashRound shop={shop} onClose={home} />;
-  if (view.v === "add") return <Add shop={shop} onClose={home} onRoot={(root) => setView({ v: "root", root })} />;
-  if (view.v === "root") return <RootPage root={view.root} shop={shop} onClose={home} onStart={() => start(view.root)} />;
-
-  const today = todaysRoot(items, progress)!;
-  const r = ROOT[today];
-  const mine = inRoot(items, today);
   return (
-    <main className="kg kg-home">
-      <header className="kg-head">
-        <Link href="/speak" className="kg-back" aria-label="日语练习">←</Link>
-        <h1>错题本</h1>
-        <button className="kg-plus" aria-label="加一句说错的话" onClick={() => go({ v: "add" })}>＋</button>
-      </header>
-      <section className="kg-hero">
-        <button className="kg-piece" onClick={() => go({ v: "root", root: today })} aria-label={`${r.name}，${mine.length} 处错`}>
-          <Vessel kind={r.vessel} glaze={r.glaze} levels={levels(mine, progress)} size={248} />
-          <b lang={/[ぁ-ん動]/.test(r.name) ? "ja" : "zh-Hans"}>{r.name}</b>
-          <Count items={mine} p={progress} />
-        </button>
-        <button className="kg-go" onClick={() => start(today)}>开始</button>
-      </section>
-      <section className="kg-shelf">
-        {ROOT_LIST.filter((x) => x.id !== today && items.some((i) => i.root === x.id)).map((x) => {
-          const its = inRoot(items, x.id);
-          const due = its.some((i) => isDue(progress, i.id));
-          return (
-            <button key={x.id} onClick={() => go({ v: "root", root: x.id })}>
-              <Vessel kind={x.vessel} glaze={x.glaze} levels={levels(its, progress)} size={96} />
-              <b>{x.name}{due && <i className="kg-due" aria-label="该复习了" />}</b>
-              <Count items={its} p={progress} />
-            </button>
-          );
-        })}
-      </section>
-      <div className="kg-more">
-        <button className="kg-flashin" onClick={() => { unlock(); go({ v: "flash" }); }}>
-          <b>⚡ 快闪 45 秒</b>
-          {!!progress.rush && <span>最高 {progress.rush}</span>}
-        </button>
-        <Link className="kg-flashin" href="/verbs?from=kintsugi"><b>🎹 动词琴</b></Link>
-      </div>
+    <main ref={page} className={`kt at-${view.v}`}>
+      <div ref={host} className={`kt-scene${flight && (!ready || at || !items.length) ? " on" : ""}`} />
+      <div className="kt-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { flight?.swung(); drag.current = null; }} />
+      {fail && <p className="kt-err">画面没能打开，请刷新一次</p>}
+      {view.v === "home" && (
+        <Home
+          flight={flight} at={at} n={here.length} items={items} p={progress} ready={ready && !!flight} error={error}
+          onReload={shop.reload} onStep={step} onOpen={() => at && go({ v: "root", root: at })} onStart={() => at && start(at)} onFlash={flash} onAdd={() => go({ v: "add" })}
+        />
+      )}
+      {view.v === "root" && <RootPage root={view.root} shop={shop} onClose={home} onStart={() => start(view.root)} />}
+      {view.v === "add" && <Add shop={shop} onClose={home} onRoot={(root) => { setFront(root); setView({ v: "root", root }); }} />}
+      {view.v === "sit" && flight && <Sit key={view.song.id + view.root + view.cards.length} view={view} shop={shop} flight={flight} onClose={home} onDone={(ids) => setView({ v: "done", root: view.root, from: view.from, ids })} />}
+      {view.v === "done" && <Done view={view} shop={shop} onHome={home} onFlash={() => { wake(); setView({ v: "flash", n: Date.now() }); }} />}
+      {view.v === "flash" && flight && <FlashRound key={view.n} shop={shop} flight={flight} onClose={home} onAgain={() => { wake(); setView({ v: "flash", n: Date.now() }); }} />}
     </main>
   );
 }
 
 // How many of its cracks are gold.
 const Count = ({ items, p }: { items: Item[]; p: Progress }) => (
-  <span className="kg-count" aria-label={`补好 ${goldIn(items, p)}，共 ${items.length}`}>
-    <i className={goldIn(items, p) ? "on" : ""} />
-    {goldIn(items, p)} / {items.length}
-  </span>
+  <span className="kt-count" aria-label={`补好 ${goldIn(items, p)}，共 ${items.length}`}><i />{goldIn(items, p)} / {items.length}</span>
 );
-
 // Lacquer once, twice, gold: one step for each day it was said right.
-const Coats = ({ level }: { level: number }) => (
-  <span className="kg-coats" aria-label={level >= GOLD ? "补好了" : `${level} / ${GOLD}`}>
-    {[1, 2, 3].map((k) => <i key={k} className={level >= GOLD ? "gold" : level >= k ? "on" : ""} />)}
+const Coats = ({ level, was = level }: { level: number; was?: number }) => (
+  <span className="kt-coats" aria-label={level >= GOLD ? "补好了" : `${level} / ${GOLD}`}>
+    {[1, 2, 3].map((k) => <i key={k} className={`${level >= GOLD ? "gold" : level >= k ? "on" : ""}${level >= k && was < k ? " new" : ""}`} />)}
   </span>
 );
+const Name = ({ root }: { root: RootId }) => <b lang={/[ぁ-ん]/.test(ROOT[root].name) ? "ja" : "zh-Hans"}>{ROOT[root].name}</b>;
+
+function Home({ flight, at, n, items, p, ready, error, onReload, onStep, onOpen, onStart, onFlash, onAdd }: {
+  flight: Mending | null; at: RootId | null; n: number; items: Item[]; p: Progress; ready: boolean; error: string;
+  onReload: () => void; onStep: (d: 1 | -1) => void; onOpen: () => void; onStart: () => void; onFlash: () => void; onAdd: () => void;
+}) {
+  const [music, setMusic] = useState(true);
+  useEffect(() => setMusic(musicOn()), []);
+  const mine = at ? inRoot(items, at) : [], due = mine.some((i) => isDue(p, i.id));
+  return (
+    <>
+      <header className="kt-bar">
+        <Link href="/speak" className="kt-ico" aria-label="返回">←</Link>
+        <h1 className="kt-title">言灵金缮</h1>
+        <button className={`kt-ico tune${music ? "" : " off"}`} aria-pressed={music} aria-label="音乐" onClick={() => { renewAudio(); void flight?.sound(); flight?.setMusic(!music); setMusic(!music); }}>♪</button>
+      </header>
+      <div className="kt-dock">
+        {at && (
+          <div className="kt-name">
+            {n > 1 && <button aria-label="前一件" onClick={() => onStep(-1)}>‹</button>}
+            <button className="it" onClick={onOpen}><Name root={at} />{due && <i className="due" aria-label="该复习了" />}<Count items={mine} p={p} /></button>
+            {n > 1 && <button aria-label="后一件" onClick={() => onStep(1)}>›</button>}
+          </div>
+        )}
+        {items.length || !ready ? <button className="kt-go" disabled={!ready || !at} onClick={onStart}>开始</button> : <button className="kt-go" onClick={error ? onReload : onAdd}>{error || "加一句说错的话"}</button>}
+        <div className="kt-three">
+          <button onClick={onFlash} disabled={!ready || !items.length}><b>连斩 45 秒</b>{!!p.rush && <span>最高 {p.rush}</span>}</button>
+          <Link href="/verbs?from=kintsugi"><b>言灵千羽</b></Link>
+          <button onClick={onAdd} disabled={!ready} aria-label="加一句说错的话"><b className="plus">＋</b></button>
+        </div>
+      </div>
+    </>
+  );
+}
 
 // ---- One cause: its image, its mistakes ----
 function RootPage({ root, shop, onClose, onStart }: { root: RootId; shop: Shop; onClose: () => void; onStart: () => void }) {
   const { items, progress } = shop;
-  const r = ROOT[root];
   const mine = inRoot(items, root);
-  const met = !!progress.roots[root]?.met;
   const [open, setOpen] = useState("");
   return (
-    <main className="kg kg-rootpage">
-      <header className="kg-head">
-        <button className="kg-back" aria-label="返回" onClick={onClose}>←</button>
-        <h1>{r.name}</h1>
-      </header>
-      {met ? <div className="kg-imgcard"><Core root={root} /></div> : <div className="kg-center"><Vessel kind={r.vessel} glaze={r.glaze} levels={levels(mine, progress)} size={190} /></div>}
-      <div className="kg-list">
-        {mine.map((i) => (
-          <button key={i.id} className={open === i.id ? "open" : ""} onClick={() => { unlock(); setOpen(open === i.id ? "" : i.id); if (open !== i.id) hear(i.right); }}>
-            <Ja src={answerOf(i.said)} tone="bad" />
-            <Ja src={answerOf(i.right)} tone="ok" />
-            {open === i.id && <><p className="kg-zh" lang="zh-Hans">{i.zh}</p><p className="kg-why" lang="zh-Hans">{i.why}</p></>}
-            <Coats level={levelOf(progress.m[i.id])} />
-          </button>
-        ))}
+    <div className="kt-page half">
+      <button className="kt-ico away" aria-label="返回" onClick={onClose}>←</button>
+      <div className="kt-gap" onClick={onClose} />
+      <div className="kt-leaf">
+        <h2><Name root={root} /><Count items={mine} p={progress} /></h2>
+        {!!progress.roots[root]?.met && <Core root={root} />}
+        <Mistakes list={mine.map((i) => ({ i, level: levelOf(progress.m[i.id]) }))} open={open} onOpen={setOpen} />
+        <div className="kt-stick"><button className="kt-go" onClick={onStart}>开始</button></div>
       </div>
-      <div className="kg-dock stick"><button className="kg-go" onClick={onStart}>练这个</button></div>
-    </main>
+    </div>
+  );
+}
+function Mistakes({ list, open, onOpen, all }: { list: { i: Item; level: number; was?: number }[]; open: string; onOpen: (id: string) => void; all?: boolean }) {
+  return (
+    <div className="kt-list">
+      {list.map(({ i, level, was }) => (
+        <button key={i.id} aria-expanded={open === i.id} onClick={() => { unlock(); onOpen(open === i.id ? "" : i.id); if (open !== i.id) void hear(i.right); }}>
+          <span>
+            {!all && <Ja src={answerOf(i.said)} tone="bad" />}
+            <Ja src={answerOf(i.right)} tone="ok" />
+            {open === i.id && <><span className="kt-zh" lang="zh-Hans">{i.zh}</span><span className="kt-why" lang="zh-Hans">{i.why}</span></>}
+          </span>
+          <Coats level={level} was={was} />
+        </button>
+      ))}
+    </div>
   );
 }
 
 // ---- A sitting ----
-function Sit({ view, shop, onClose, onDone }: { view: Extract<View, { v: "sit" }>; shop: Shop; onClose: () => void; onDone: (ids: string[]) => void }) {
+const RUN_AT = 4; // right in a row before the vessel throws a few at us
+function Sit({ view, shop, flight, onClose, onDone }: { view: Extract<View, { v: "sit" }>; shop: Shop; flight: Mending; onClose: () => void; onDone: (ids: string[]) => void }) {
   const { items, update } = shop;
   const [cards, setCards] = useState(view.cards);
   const [pos, setPos] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [last, setLast] = useState(false);
   const [silent, setSilent] = useState(false);
+  const [combo, setCombo] = useState(0);
+  const [burst, setBurst] = useState<Flash[] | null>(null);
+  const burstBy = useRef(false);
   const made = useRef<string[]>([]); // produced this sitting, first go counted
   const counted = useRef(-1);
-  const [was, setWas] = useState<{ pos: number; level: number } | null>(null); // the crack before this card
+  const before = useRef<{ p: Progress; cards: Card[]; made: string[] } | null>(null);
+  const alive = useRef(true);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const card = cards[pos];
+  const card = cards[pos], item = "id" in card ? byId.get(card.id)! : undefined;
 
-  useEffect(() => setSilent(readSilent()), []);
-  // With the keyboard up, the card fits in what's left above it, so the sentence to say stays in sight.
-  const [room, setRoom] = useState<number | null>(null);
   useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const fit = () => {
-      const keys = window.innerHeight - vv.height > 120;
-      setRoom(keys ? vv.height : null);
-      if (keys) window.scrollTo(0, 0);
+    alive.current = true;
+    setSilent(readSilent());
+    flight.begin(view.root);
+    void flight.play(view.song, view.cards.length + 1);
+    const t = setTimeout(() => setReady(true), 1500);
+    return () => {
+      alive.current = false;
+      clearTimeout(t);
+      flight.bear(null);
     };
-    vv.addEventListener("resize", fit);
-    return () => vv.removeEventListener("resize", fit);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flight]);
   // The next cards' voices, fetched while this one is being thought about.
   useEffect(() => {
     warm(
@@ -195,235 +310,194 @@ function Sit({ view, shop, onClose, onDone }: { view: Extract<View, { v: "sit" }
     );
   }, [pos, cards, byId]);
 
-  function done(o: Outcome) {
-    if (counted.current === pos) return;
+  function done(o: Outcome): number {
+    if (counted.current === pos) return 0;
     counted.current = pos;
-    if ("id" in card) setWas({ pos, level: levelOf(shop.progress.m[card.id]) });
-    update((p) => {
+    before.current = { p: shop.progress, cards, made: [...made.current] };
+    const was = item ? levelOf(shop.progress.m[item.id]) : 0;
+    const p = update((p) => {
       let q = countDay(p, { cards: 1, right: o.right ? 1 : 0 });
       if (card.k === "catch") q = countMet(q, card.id);
       if (card.k === "same") q = countRoot(q, card.root);
-      if (o.produced && "id" in card) {
-        const before = levelOf(q.m[card.id]);
-        q = countProduced(q, card.id, o.right, !made.current.includes(card.id));
-        if (levelOf(q.m[card.id]) >= GOLD && before < GOLD) q = countDay(q, { gold: 1 });
+      if (o.produced && item) {
+        q = countProduced(q, item.id, o.right, !made.current.includes(item.id));
+        if (levelOf(q.m[item.id]) >= GOLD && was < GOLD) q = countDay(q, { gold: 1 });
       }
       return q;
     });
-    if (o.produced && "id" in card) {
-      const id = card.id;
-      const it = byId.get(id)!;
-      if (!made.current.includes(id)) made.current.push(id);
+    setCombo((c) => (o.right ? c + 1 : 0));
+    if (o.produced && item) {
+      if (!made.current.includes(item.id)) made.current.push(item.id);
+      const m = inRoot(items, item.root).findIndex((i) => i.id === item.id), now = levelOf(p.m[item.id]);
+      if (o.right) return flight.mend(m, now);
+      flight.no();
+      if (now < was) flight.loosen(m, now);
       // Missed: the same point comes back at the end in another sentence, so the sitting ends on a right one.
-      if (!o.right && it.says.length > 1 && !cards.some((c) => c.k === "say" && c.id === id && c.again)) {
-        const i = card.k === "say" ? (card.i + 1) % it.says.length : 0;
-        setCards((cs) => [...cs, { k: "say", id, i, again: true }]);
+      if (item.says.length > 1 && !cards.some((c) => c.k === "say" && c.id === item.id && c.again)) {
+        const i = card.k === "say" ? (card.i + 1) % item.says.length : 0;
+        setCards((cs) => [...cs, { k: "say", id: item.id, i, again: true }]);
       }
+      return 0;
     }
+    if (o.show === "nod" || (o.right && !o.show)) return flight.nod();
+    if (!o.show) flight.no();
+    return 0;
   }
-  function next() {
-    stopAudio();
-    window.scrollTo(0, 0);
-    if (pos + 1 < cards.length) return setPos(pos + 1);
-    update((p) => countRoot(p, view.root));
-    onDone(made.current);
+  function redo() {
+    const b = before.current;
+    if (!b) return;
+    update(() => b.p);
+    setCards(b.cards);
+    made.current = b.made;
+    counted.current = -1;
+    flight.clear();
   }
 
-  const common = { silent, done, next };
-  const item = "id" in card ? byId.get(card.id)! : undefined;
-  const near = item ? inRoot(items, item.root) : [];
-  const now = levels(near, shop.progress);
-  const focus = near.findIndex((i) => i.id === item?.id);
-  const piece: Piece | undefined = item && { root: item.root, focus, levels: now, from: now.map((l, k) => (k === focus && was?.pos === pos ? was.level : l)) };
+  function next() {
+    stopAudio();
+    flight.clear();
+    // On a good run, once in a sitting: a handful to cut in the air.
+    if (!burstBy.current && combo >= RUN_AT && pos + 1 < cards.length) {
+      const known = items.filter((i) => shop.progress.roots[i.root]?.met || shop.progress.m[i.id]?.met);
+      if (known.length >= 3) {
+        burstBy.current = true;
+        return setBurst(flashDeck(known, shop.progress).slice(0, 6));
+      }
+    }
+    onward();
+  }
+  function onward() {
+    setBurst(null);
+    if (pos + 1 < cards.length) {
+      const c = cards[pos + 1];
+      flight.turnTowards("id" in c ? byId.get(c.id)!.root : view.root);
+      return setPos(pos + 1);
+    }
+    const p = update((p) => countRoot(p, view.root));
+    setLast(true);
+    flight.turnTowards(view.root);
+    const secs = flight.dawn(made.current.some((id) => levelOf(p.m[id]) >= GOLD && (view.from[id] ?? 0) < GOLD));
+    void wait(secs * 1000).then(() => alive.current && onDone(made.current));
+  }
+
+  const common = { flight, silent, done, redo, next };
   return (
-    <main className={`kg kg-sit${room ? " tight" : ""}`} style={room ? { height: room, minHeight: 0 } : undefined}>
-      <header className="kg-bar">
-        <button className="kg-x" aria-label="结束" onClick={onClose}><Cross /></button>
-        <CrackBar at={(pos + (counted.current === pos ? 1 : 0)) / cards.length} />
-        <button className={`kg-silent${silent ? " on" : ""}`} aria-pressed={silent} onClick={() => { writeSilent(!silent); setSilent(!silent); }}>
-          {silent ? "不出声" : "出声"}
-        </button>
+    <>
+      <header className={`kt-bar${last ? " off" : ""}`}>
+        <button className="kt-ico" aria-label="结束" onClick={onClose}><Cross /></button>
+        <Crack at={(pos + (counted.current === pos ? 1 : 0)) / cards.length} />
+        <button className={`kt-voice${silent ? "" : " on"}`} aria-pressed={!silent} onClick={() => { writeSilent(!silent); setSilent(!silent); }}>{silent ? "不出声" : "出声"}</button>
       </header>
-      <div className={`kg-card k-${card.k}`} key={pos}>
-        {card.k === "heard" && <Heard card={card} item={item!} {...common} />}
-        {card.k === "catch" && <Catch card={card} item={item!} {...common} />}
-        {card.k === "same" && <Same card={card} items={card.ids.map((i) => byId.get(i)!)} {...common} />}
-        {card.k === "pair" && <PairCard card={card} {...common} />}
-        {card.k === "say" && <SayCard card={card} item={item!} piece={piece} {...common} />}
-        {card.k === "own" && <Own card={card} item={item!} piece={piece} {...common} />}
-        {card.k === "teach" && <Teach card={card} item={item!} {...common} />}
-      </div>
-    </main>
+      {combo > 1 && !last && !burst && <p className="kt-combo" key={combo}><b>{combo}</b><span>连对</span></p>}
+      {burst && <CutRun flight={flight} deck={burst} onEnd={onward} onAnswer={(ok) => !ok && setCombo(0)} />}
+      {ready && !last && !burst && (
+        <div key={`${pos}${card.k}`} className={`kt-stage k-${card.k}`}>
+          {card.k === "heard" && <Heard card={card} item={item!} {...common} />}
+          {card.k === "catch" && <Catch card={card} item={item!} {...common} />}
+          {card.k === "same" && <Same card={card} items={card.ids.map((i) => byId.get(i)!)} {...common} />}
+          {card.k === "pair" && <PairCard card={card} {...common} />}
+          {card.k === "say" && <SayCard card={card} item={item!} {...common} />}
+          {card.k === "own" && <Own card={card} item={item!} {...common} />}
+          {card.k === "teach" && <Teach card={card} item={item!} {...common} />}
+        </div>
+      )}
+    </>
   );
 }
 
 // How far along, as one crack filling with gold.
-function CrackBar({ at }: { at: number }) {
+function Crack({ at }: { at: number }) {
   const d = "M2 13L24 8L41 15L66 9L84 14L103 6L126 15L149 10L170 16L193 8L214 14L238 9L258 15L282 8L298 12";
   return (
-    <svg className="kg-crackbar" viewBox="0 0 300 22" preserveAspectRatio="none" role="progressbar" aria-valuenow={Math.round(at * 100)} aria-label="进度">
-      <path d={d} fill="none" stroke="#c3ccd4" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      <path d={d} pathLength={1} fill="none" stroke="#c48f22" strokeWidth="4" strokeLinejoin="round" strokeDasharray="1 1" style={{ strokeDashoffset: 1 - at }} />
+    <svg className="kt-crack" viewBox="0 0 300 22" preserveAspectRatio="none" role="progressbar" aria-valuenow={Math.round(at * 100)} aria-label="进度">
+      <path d={d} vectorEffect="non-scaling-stroke" />
+      <path className="on" d={d} pathLength={1} strokeDasharray="1 1" style={{ strokeDashoffset: 1 - at }} />
     </svg>
   );
 }
 
-// ---- The end: today's cracks being filled ----
+// ---- The end: morning, and what was mended ----
 function Done({ view, shop, onHome, onFlash }: { view: Extract<View, { v: "done" }>; shop: Shop; onHome: () => void; onFlash: () => void }) {
   const { items, progress } = shop;
-  const r = ROOT[view.root];
-  const mine = inRoot(items, view.root);
+  const [open, setOpen] = useState("");
   const made = view.ids.map((id) => items.find((i) => i.id === id)!).filter(Boolean);
-  const up = made.filter((i) => levelOf(progress.m[i.id]) > (view.from[i.id] ?? 0));
-  const gold = up.filter((i) => levelOf(progress.m[i.id]) >= GOLD).length;
-  useEffect(() => {
-    if (up.length) setTimeout(() => sfx("win"), 500);
-    if (gold) setTimeout(() => confetti(70), 900);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const list = made.map((i) => ({ i, level: levelOf(progress.m[i.id]), was: view.from[i.id] ?? 0 }));
+  const up = list.filter((x) => x.level > x.was).length, gold = list.filter((x) => x.level >= GOLD && x.was < GOLD).length;
   return (
-    <main className="kg kg-done">
-      <div className="kg-center">
-        <Vessel kind={r.vessel} glaze={r.glaze} levels={levels(mine, progress)} from={mine.map((i) => view.from[i.id] ?? 0)} size={250} />
-        <h1>{gold ? `金缮 ${gold} 处` : up.length ? `今天补了 ${up.length} 处` : "明天再补"}</h1>
+    <div className="kt-low done">
+      <div className="kt-card end">
+        <h2>{gold ? <>金缮 <b>{gold}</b> 处</> : up ? <>今天补了 <b>{up}</b> 处</> : "明天再补"}</h2>
+        <Mistakes list={list} open={open} onOpen={setOpen} all />
       </div>
-      <div className="kg-list">
-        {made.map((i) => (
-          <button key={i.id} onClick={() => hear(i.right)}>
-            <Ja src={answerOf(i.right)} tone="ok" />
-            <Coats level={levelOf(progress.m[i.id])} />
-          </button>
-        ))}
-      </div>
-      <div className="kg-dock stick">
-        <button className="kg-go" onClick={onHome}>完成</button>
-        <div className="kg-alt"><button onClick={onFlash}>⚡ 快闪 45 秒</button></div>
-      </div>
-    </main>
+      <button className="kt-go" onClick={onHome}>完成</button>
+      <button className="kt-text" onClick={onFlash}>连斩 45 秒</button>
+    </div>
   );
 }
 
-// ---- 快闪: right or not? ----
+// ---- 连斩, 45 seconds of it ----
 const FLASH_MS = 45_000;
-function FlashRound({ shop, onClose }: { shop: Shop; onClose: () => void }) {
-  const [deck, setDeck] = useState<Flash[]>(() => flashDeck(shop.items, shop.progress));
-  const [k, setK] = useState(0);
+function FlashRound({ shop, flight, onClose, onAgain }: { shop: Shop; flight: Mending; onClose: () => void; onAgain: () => void }) {
+  const [deck] = useState<Flash[]>(() => flashDeck(shop.items, shop.progress));
+  const [left, setLeft] = useState(FLASH_MS + 1100);
   const [score, setScore] = useState(0);
-  const [left, setLeft] = useState(FLASH_MS);
-  const [slip, setSlip] = useState<Flash | null>(null);
   const [missed, setMissed] = useState<Flash[]>([]);
-  const [dx, setDx] = useState(0);
-  const from = useRef<number | null>(null);
-  const over = left <= 0 || k >= deck.length;
+  const [stop, setStop] = useState(false); // while a slip is looked at
+  const [over, setOver] = useState(false);
   const best = useRef(shop.progress.rush ?? 0);
-
-  // The clock stops while a slip is being looked at.
+  const end = useCallback(() => setOver(true), []);
   useEffect(() => {
-    if (over || slip) return;
+    flight.begin(flight.facing);
+    void flight.play(nextSong(), 12);
+  }, [flight]);
+  useEffect(() => {
+    if (over || stop) return;
     const t = setInterval(() => setLeft((l) => l - 100), 100);
     return () => clearInterval(t);
-  }, [over, slip]);
+  }, [over, stop]);
+  useEffect(() => {
+    if (left <= 0) setOver(true);
+  }, [left]);
   useEffect(() => {
     if (!over) return;
-    if (score > best.current) {
-      sfx("win");
-      confetti(60);
-      shop.update((p) => ({ ...p, rush: score }));
-    } else sfx("stamp");
+    flight.mood("happy");
+    flight.fx(score > best.current ? "gold" : "wood", 0.7);
+    if (score > best.current) shop.update((p) => ({ ...p, rush: score }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
-
-  function answer(ok: boolean) {
-    if (over || slip) return;
-    setDx(0);
-    const f = deck[k];
-    if (ok === f.ok) {
-      verdict("right", true, false);
-      sfx("tick");
-      setScore((s) => s + 1);
-      setK(k + 1);
-    } else {
-      verdict("wrong", false, false);
-      setMissed((m) => [...m, f]);
-      setSlip(f);
-    }
-  }
-  function again() {
-    best.current = Math.max(best.current, score);
-    setDeck(flashDeck(shop.items, shop.progress));
-    setK(0);
-    setScore(0);
-    setMissed([]);
-    setSlip(null);
-    setLeft(FLASH_MS);
-  }
-
+  const [open, setOpen] = useState(-1);
   if (over)
     return (
-      <main className="kg kg-done">
-        <div className="kg-center kg-score">
-          <b>{score}</b>
-          <span>最高 {Math.max(best.current, score)}</span>
-        </div>
-        <div className="kg-list">
-          {missed.map((f, i) => (
-            <button key={i} onClick={() => hear(f.right)}>
-              {!f.ok && <Ja src={answerOf(f.src)} tone="bad" />}
-              <Ja src={answerOf(f.right)} tone="ok" />
-            </button>
-          ))}
-        </div>
-        <div className="kg-dock stick">
-          <button className="kg-go" onClick={again}>再来一次</button>
-          <div className="kg-alt"><button onClick={onClose}>完成</button></div>
-        </div>
-      </main>
-    );
-  const f = deck[k];
-  return (
-    <main className="kg kg-sit kg-flash">
-      <header className="kg-bar">
-        <button className="kg-x" aria-label="结束" onClick={onClose}><Cross /></button>
-        <div className="kg-time" role="timer"><i style={{ width: `${(left / FLASH_MS) * 100}%` }} /></div>
-        <b className="kg-pts">{score}</b>
-      </header>
-      <div className="kg-card">
-        <div className="kg-mid">
-          <h2 className="kg-q">这句对吗？</h2>
-          <div
-            key={k}
-            className={`kg-flip${slip ? " slip" : ""}`}
-            style={dx ? { transform: `translateX(${dx}px) rotate(${dx / 22}deg)`, transition: "none" } : undefined}
-            onPointerDown={(e) => { if (!slip) { from.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); } }}
-            onPointerMove={(e) => from.current !== null && setDx(e.clientX - from.current)}
-            onPointerUp={() => { if (from.current !== null) { from.current = null; if (Math.abs(dx) > 70) answer(dx > 0); else setDx(0); } }}
-            onPointerCancel={() => { from.current = null; setDx(0); }}
-          >
-            {dx > 30 && <em className="o"><Ring /></em>}
-            {dx < -30 && <em className="x"><Cross /></em>}
-            {slip && !slip.ok ? (
-              <>
-                <Ja src={answerOf(slip.src)} tone="bad" className="was" />
-                <Ja src={answerOf(slip.right)} tone="ok" className="big center" />
-              </>
-            ) : (
-              <Ja src={answerOf(f.src)} tone={slip ? "ok" : undefined} className="big center" />
-            )}
-            <p className="kg-zh" lang="zh-Hans">{f.zh}</p>
-          </div>
-        </div>
-        <div className="kg-dock">
-          {slip ? (
-            <button className="kg-go" onClick={() => { setSlip(null); setK(k + 1); }}>继续</button>
-          ) : (
-            <div className="kg-ox">
-              <button className="x" aria-label="不对" onClick={() => answer(false)}><Cross /></button>
-              <button className="o" aria-label="对" onClick={() => answer(true)}><Ring /></button>
+      <div className="kt-low done">
+        <div className="kt-card end">
+          <p className="kt-score"><b>{score}</b><span>最高 {Math.max(best.current, score)}</span></p>
+          {missed.length > 0 && (
+            <div className="kt-list">
+              {missed.map((f, i) => (
+                <button key={i} aria-expanded={open === i} onClick={() => { setOpen(open === i ? -1 : i); void hear(f.right); }}>
+                  <span>
+                    {!f.ok && <Ja src={answerOf(f.src)} tone="bad" />}
+                    <Ja src={answerOf(f.right)} tone="ok" />
+                    {open === i && <span className="kt-zh" lang="zh-Hans">{f.zh}</span>}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>
+        <button className="kt-go" onClick={onAgain}>再来一次</button>
+        <button className="kt-text" onClick={onClose}>完成</button>
       </div>
-    </main>
+    );
+  return (
+    <>
+      <header className="kt-bar">
+        <button className="kt-ico" aria-label="结束" onClick={onClose}><Cross /></button>
+        <div className="kt-time" role="timer"><i style={{ width: `${Math.min(100, (left / FLASH_MS) * 100)}%` }} /></div>
+        <b className="kt-pts" key={score}>{score}</b>
+      </header>
+      <CutRun flight={flight} deck={deck} running={!stop} onPause={setStop} onEnd={end} onAnswer={(ok, f) => (ok ? setScore((s) => s + 1) : setMissed((m) => [...m, f]))} />
+    </>
   );
 }
 
@@ -434,6 +508,7 @@ function Add({ shop, onClose, onRoot }: { shop: Shop; onClose: () => void; onRoo
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [made, setMade] = useState<Item[]>([]);
+  const [open, setOpen] = useState("");
   async function add() {
     setBusy(true);
     setError("");
@@ -447,6 +522,7 @@ function Add({ shop, onClose, onRoot }: { shop: Shop; onClose: () => void; onRoo
         sfx("stamp");
         shop.addItems(r.items);
         setMade(r.items);
+        setOpen(r.items[0]?.id ?? "");
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "没连上，再试一次");
@@ -454,48 +530,22 @@ function Add({ shop, onClose, onRoot }: { shop: Shop; onClose: () => void; onRoo
       setBusy(false);
     }
   }
-  const first = made[0];
-  if (first) {
-    const r = ROOT[first.root];
-    const its = inRoot(shop.items, first.root);
-    return (
-      <main className="kg kg-done">
-        <div className="kg-center">
-          <Vessel kind={r.vessel} glaze={r.glaze} levels={levels(its, shop.progress)} size={210} />
-          <h1>{r.name}</h1>
-        </div>
-        <div className="kg-list">
-          {made.map((i) => (
-            <button key={i.id} className="open" onClick={() => hear(i.right)}>
-              <Ja src={answerOf(i.said)} tone="bad" />
-              <Ja src={answerOf(i.right)} tone="ok" />
-              <p className="kg-why" lang="zh-Hans">{i.why}</p>
-            </button>
-          ))}
-        </div>
-        <div className="kg-dock stick">
-          <button className="kg-go" onClick={() => onRoot(first.root)}>去练</button>
-          <div className="kg-alt"><button onClick={onClose}>完成</button></div>
-        </div>
-      </main>
-    );
-  }
   return (
-    <main className="kg">
-      <header className="kg-head">
-        <button className="kg-back" aria-label="返回" onClick={onClose}>←</button>
-        <h1>加一句</h1>
-      </header>
-      <textarea className="kg-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="说错的那句日语" aria-label="说错的那句日语" maxLength={400} rows={4} disabled={busy} />
-      {error && <p className="kg-err">{error}</p>}
-      {ok && <p className="kg-okline" lang="zh-Hans"><Tick /> {ok}</p>}
-      <div className="kg-dock stick">
-        {busy ? (
-          <div className="kg-wait" role="status" aria-label="正在看"><i /><i /><i /></div>
-        ) : (
-          <button className="kg-go" disabled={!text.trim()} onClick={add}>加入</button>
-        )}
-      </div>
-    </main>
+    <div className="kt-page">
+      <header className="kt-top"><button className="kt-ico" aria-label="返回" onClick={onClose}>←</button><h2>{made[0] ? <Name root={made[0].root} /> : "加一句"}</h2></header>
+      {made[0] ? (
+        <>
+          <Mistakes list={made.map((i) => ({ i, level: 0 }))} open={open} onOpen={setOpen} />
+          <div className="kt-stick"><button className="kt-go" onClick={() => onRoot(made[0].root)}>去练</button></div>
+        </>
+      ) : (
+        <>
+          <textarea className="kt-write" value={text} onChange={(e) => setText(e.target.value)} placeholder="说错的那句日语" aria-label="说错的那句日语" maxLength={400} rows={4} disabled={busy} />
+          {error && <p className="kt-bad" role="alert">{error}</p>}
+          {ok && <p className="kt-good" lang="zh-Hans"><Tick /> {ok}</p>}
+          <div className="kt-stick">{busy ? <span className="kt-dots" role="status" aria-label="正在看"><i /><i /><i /></span> : <button className="kt-go" disabled={!text.trim()} onClick={add}>加入</button>}</div>
+        </>
+      )}
+    </div>
   );
 }

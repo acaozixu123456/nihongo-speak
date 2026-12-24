@@ -15,7 +15,7 @@ import { dueCount } from "@/lib/client/kintsugi";
 import { verbSpeed } from "@/lib/client/verbs-peek";
 
 // 話す: 型ドリル first (what the learner uses most: the next 型 on its list, one tap to start), then 场景对话
-// (the scene whose next round is due, one tap into its conversation), then 动词琴, 错题本 and
+// (the scene whose next round is due, one tap into its conversation), then 言灵千羽, 言灵金缮 and
 // 私の一言 (sentences from their own day), each with how many are due today, then today's 三回話す; everything else (stories
 // to tell again, calls, scenes, 瞬間, 予行演習) folded under 更多.
 export default function SpeakTab() {
@@ -88,7 +88,7 @@ export default function SpeakTab() {
             <span>{speed ? `平均 ${(speed / 1000).toFixed(1)} 秒` : ""}</span>
           </Link>
           <Link href="/kintsugi" className="pl">
-            <b lang="zh-Hans">错题本</b>
+            <b lang="zh-Hans">言灵金缮</b>
             <span />
             {cracks > 0 && <em className="new">{cracks}</em>}
           </Link>

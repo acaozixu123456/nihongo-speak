@@ -18,7 +18,7 @@ const MS: Record<string, Record<string, number>> = {
   drum: { taikoL: 1500, taikoH: 700, kick: 320, snare: 280, rim: 90, hat: 90, ohat: 380, shaker: 130, clave: 160, wood: 200, clap: 260, crash: 1900, tri: 1100, jingle: 260, tom: 520 },
   fx: {
     boom: 1500, boomL: 2900, tear: 520, shard: 900, unfold: 1700, whoosh: 1300, rush: 900, gold: 1900, thud: 420, fizz: 700, wood: 260, crackle: 1800,
-    slide: 2300, whale: 5200, fold: 1100, flap: 260, splash: 700, tick: 60, gust: 2600,
+    slide: 2300, whale: 5200, fold: 1100, flap: 260, splash: 700, tick: 60, gust: 2600, slash: 620, clang: 1500,
   },
 };
 export const SPEC: Record<string, Record<string, [number, number]>> = {};
@@ -260,6 +260,9 @@ const FX: Record<string, (w: Wave) => Wave> = {
   rush: (w) => wind(w, (t) => 320 + 2900 * hill(t, 0.13, 0.09, 0.3), (t) => hill(t, 0.13, 0.07, 0.24), 1.1),
   gust: (w) => wind(w, (t) => 210 + 520 * hill(t, 1.1, 0.7, 0.9), (t) => hill(t, 1.1, 0.6, 0.7), 1.3),
   gold: (w) => [0, 4, 7, 12, 16, 19, 24].reduce((v, s, i) => struck(v, [{ f: hz(76 + s), a: 0.5 - i * 0.035, d: 0.42 }, { f: hz(76 + s) * 2.76, a: 0.14, d: 0.12 }, { f: hz(76 + s) * 2.004, a: 0.16, d: 0.26 }], Math.floor(i * 0.047 * RATE)), w),
+  // A blade: the air it parts, and the steel singing after it.
+  slash: (w) => struck(wind(w, (t) => 1500 + 5200 * hill(t, 0.07, 0.05, 0.09), (t) => 1.2 * hill(t, 0.07, 0.045, 0.07), 1.3), [{ f: 3180, a: 0.05, d: 0.16 }, { f: 4730, a: 0.035, d: 0.12 }, { f: 7010, a: 0.02, d: 0.07 }], Math.floor(0.05 * RATE)),
+  clang: (w) => struck(hiss(w, "high", 3600, 0.9, 0.7, 0.012), [{ f: 1870, a: 0.5, d: 0.36 }, { f: 2794, a: 0.42, d: 0.28 }, { f: 4210, a: 0.3, d: 0.2 }, { f: 5930, a: 0.18, d: 0.12 }, { f: 1883, a: 0.3, d: 0.4 }]),
   thud: (w) => hiss(struck(w, [{ f: 170, to: 84, drop: 0.02, a: 1, d: 0.07 }, { f: 232, a: 0.4, d: 0.04 }]), "low", 1300, 0.8, 0.9, 0.02),
   fizz: (w) => wind(w, (t) => 900 + 2600 * Math.exp(-t / 0.2), (t) => Math.exp(-t / 0.16) * Math.min(1, t / 0.02), 0.8),
   wood: (w) => struck(struck(w, [{ f: 690, a: 1, d: 0.03 }, { f: 1130, a: 0.5, d: 0.02 }]), [{ f: 610, a: 0.6, d: 0.034 }, { f: 1010, a: 0.3, d: 0.02 }], Math.floor(0.085 * RATE)),
@@ -290,7 +293,7 @@ const FX: Record<string, (w: Wave) => Wave> = {
 };
 const LOUD: Record<string, [number, number]> = {
   boom: [0.29, 0.92], boomL: [0.37, 0.9], tear: [0.13, 0.8], shard: [0.05, 0.5], unfold: [0.12, 0.7], whoosh: [0.14, 0.6], rush: [0.14, 0.7], gold: [0.13, 0.5], thud: [0.15, 0.66], fizz: [0.06, 0.38], wood: [0.07, 0.57], crackle: [0.03, 0.46],
-  slide: [0.16, 0.7], whale: [0.1, 0.5], fold: [0.07, 0.6], flap: [0.05, 0.3], splash: [0.1, 0.6], tick: [0.03, 0.4], gust: [0.05, 0.4],
+  slide: [0.16, 0.7], whale: [0.1, 0.5], fold: [0.07, 0.6], flap: [0.05, 0.3], splash: [0.1, 0.6], tick: [0.03, 0.4], gust: [0.05, 0.4], slash: [0.12, 0.6], clang: [0.07, 0.5],
 };
 
 function make(inst: string, name: string, ms: number): Wave {
