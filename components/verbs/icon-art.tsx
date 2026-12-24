@@ -1,19 +1,16 @@
-// The app's icon: a firework over the river at night. Drawn for next/og, which takes plain SVG in an <img>.
-const rays = (n: number, r0: number, r1: number, w: number, c: string, turn = 0) =>
-  Array.from({ length: n }, (_, i) => {
-    const a = ((i + turn) / n) * 2 * Math.PI;
-    const at = (r: number) => `${(90 + Math.cos(a) * r).toFixed(1)} ${(74 + Math.sin(a) * r).toFixed(1)}`;
-    return `<path d="M${at(r0)}L${at(r1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><circle cx="${at(r1).split(" ")[0]}" cy="${at(r1).split(" ")[1]}" r="${w * 0.95}" fill="#fff3cf"/>`;
-  }).join("");
+// The app's icon: a folded crane over a river at the blue hour. Drawn for next/og, which takes plain SVG in an <img>.
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1d46"/><stop offset=".74" stop-color="#2a5a9c"/><stop offset=".76" stop-color="#142c5c"/><stop offset="1" stop-color="#0a1838"/></linearGradient>
-<radialGradient id="g"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs>
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3f78"/><stop offset=".42" stop-color="#7d86b8"/><stop offset=".7" stop-color="#ffc79c"/></linearGradient>
+<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3a889"/><stop offset="1" stop-color="#2c3f78"/></linearGradient></defs>
 <rect width="180" height="180" fill="url(#s)"/>
-<path d="M52 134L88 104q3-2 6 0t6 0 6 0L142 134z" fill="#dfe9f7" opacity=".9"/>
-<circle cx="90" cy="74" r="72" fill="url(#g)"/>
-${rays(16, 24, 58, 4.6, "#ffc24a")}${rays(8, 8, 27, 4.6, "#ff6a4d", 0.5)}
-<rect y="134" width="180" height="3" fill="#ffcf7a"/>
-<g stroke="#ffcf7a" stroke-width="3" stroke-linecap="round" opacity=".6"><path d="M62 148H118M74 158H106M82 168H98"/></g>
+<circle cx="90" cy="112" r="25" fill="#fff0c4"/>
+<path d="M0 130L22 106 40 122 62 98 78 130z" fill="#6f7bb0"/><path d="M180 130L160 100 142 120 124 104 108 130z" fill="#6f7bb0"/>
+<rect y="130" width="180" height="50" fill="url(#w)"/>
+<g stroke="#fff0c4" stroke-width="3.4" stroke-linecap="round" opacity=".85"><path d="M68 137H112M76 147H104M83 157H97"/></g>
+<path d="M88 104L14 30l50 20z" fill="#ffffff"/><path d="M88 104L64 50l18 22z" fill="#dfe4f4"/>
+<path d="M92 104L166 24l-52 24z" fill="#fff6e6"/><path d="M92 104L114 48l-18 24z" fill="#f3cda4"/>
+<path d="M90 70L74 88l16 34 16-34z" fill="#ffffff"/><path d="M90 70l16 18-16 34z" fill="#f6dcb8"/>
+<path d="M90 70l-6-26 8-14 4 4-5 12 5 28z" fill="#ffffff"/><path d="M92 30l4 4-1.500 4-7-1z" fill="#d8402c"/><path d="M92 30l12-3-8 7z" fill="#3a3348"/>
 </svg>`;
 
 export const iconArt = (size: number) => (
