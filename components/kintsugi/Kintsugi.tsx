@@ -128,6 +128,14 @@ export default function Kintsugi() {
     if (flight && (view.v === "root" || view.v === "home")) flight.view(view.v === "root" ? 1 : 0);
   }, [flight, view.v]);
 
+  useEffect(() => {
+    if (!flight) return;
+    const fit = () => flight.above(page.current?.querySelector(".kt-dock .it")?.getBoundingClientRect().top ?? null);
+    fit();
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, [flight, view.v, at]);
+
   const wake = () => {
     unlock();
     renewAudio();

@@ -47,6 +47,9 @@ export type Shape = {
   y: (v: number) => number;
 };
 
+// The sheet with the face on it, as it lies over the front: how high its middle is, and how wide it is.
+export const faceOn = (s: Shape) => ({ y: s.disc ? 0.06 : s.y(s.face.v), w: s.disc ? 1.2 : Math.min(1.34, s.face.r * 1.52) });
+
 const made = new Map<VesselKind, Shape>();
 export function shapeOf(kind: VesselKind): Shape {
   const old = made.get(kind);

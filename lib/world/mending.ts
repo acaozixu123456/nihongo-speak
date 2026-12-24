@@ -19,6 +19,7 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (k: number) => k * k * (3 - 2 * k);
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const SLIP = 1.6; // seconds
+const FAR = 94; // the one in front never hangs further off than this
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 const RIDGE: Record<Season, [number, number, boolean]> = {
@@ -66,6 +67,7 @@ export class Mending extends Flight {
   private drag = 0;
   private aside = 0;
   private apart = 0; // the others stand back while one is being mended
+  private wide = 1.26; // how far the ring goes out to the sides
 
   constructor(el: HTMLElement, o: { manual?: boolean; samples?: number } = {}) {
     // Over a lake the way hardly winds, so the vessel ahead stays clear of what stands at the sides.
@@ -501,8 +503,16 @@ export class Mending extends Flight {
     return 7.2;
   }
 
+  // What is written on the page at home begins here: the crane keeps above it.
+  above(px: number | null) {
+    this.line = px;
+  }
+  private line: number | null = null;
+
   // ---- One moment ----
   override step(dt: number) {
+    const tan = Math.tan((this.fov * Math.PI) / 360), up = this.line === null ? 0 : Math.atan((1 - ((this.line - 10) / this.H) * 2) * tan) + this.pitch;
+    this.idle = this.stage === "home" && this.line !== null && this.W < this.H ? { y: clamp(4.3 + (7.6 + this.lead) * Math.tan(up) + 0.95, 2.8, 5), by: 0.25 } : { y: 3, by: 0.5 };
     if (this.hour) {
       const q = this.hour;
       q.t += dt;
@@ -528,9 +538,8 @@ export class Mending extends Flight {
     this.f.lerp(d, 1 - Math.exp(-2.4 * dt)).normalize();
     this.pitch = near(this.pitch, this.pitchTo, 2, dt);
     // Far enough off for all of it to be seen, up to the shard that hangs highest.
-    const one = this.front_, tall = one ? ((one.pot.highest - one.pot.lowest) * one.size + 2.5) / 2 / Math.tan((this.fov * Math.PI) / 360) : 0;
-    const broad = one ? (one.pot.broadest * one.size) / Math.tan((this.fov * Math.PI) / 360) / Math.min(1, this.W / this.H) : 0;
-    this.dist = near(this.dist, Math.max(this.distTo, this.distTo > 60 ? Math.min(94, Math.max(tall / 0.47, broad)) : 0), 2, dt);
+    const one = this.front_;
+    this.dist = near(this.dist, Math.max(this.distTo, one && this.distTo > 60 ? Math.min(FAR, this.needs(one, this.size)) : 0), 2, dt);
     this.high = near(this.high, this.highTo, 2, dt);
     this.lamp.aim(this.f);
     this.hang(dt);
@@ -582,6 +591,11 @@ export class Mending extends Flight {
     this.threading(dt);
     void [X, Y, Z];
   }
+  // How far off a vessel of this size has to be to be seen whole, with some air to its sides.
+  private needs(h: Held, size: number) {
+    const tan = Math.tan((this.fov * Math.PI) / 360), tall = ((h.pot.highest - h.pot.lowest) * size + 2.5) / 2 / tan;
+    return Math.max(tall / 0.47, (h.pot.broadest * size) / tan / Math.min(1, this.W / this.H) / 0.9);
+  }
   // Where every vessel hangs: round a wide ring over the lake, the one in front nearest.
   private hang(dt: number) {
     this.apart = near(this.apart, this.stage === "home" ? 0 : 1, 1.6, dt);
@@ -590,15 +604,22 @@ export class Mending extends Flight {
     const u = new THREE.Vector3(), lifts = this.e.u.uLift.value;
     lifts.forEach((q) => (q.w = 0));
     let up = 0;
+    // The ring is as wide as the one in front asks for: its neighbours come into view beside its shards, never behind them.
+    const one = this.front_, side = (Math.PI * 2) / n;
+    if (one && n > 3) {
+      const z = this.dist + R * (1 - Math.cos(side)) * (1.5 + this.apart), edge = (one.pot.broadest * one.size * 1.08) / (this.dist - one.size * 0.6);
+      const most = Math.max(...[1, -1].map((d) => this.held.find((h) => h.id === this.order[(this.order.indexOf(one.id) + d + n) % n])).map((h) => (h ? h.pot.broadest * h.size : 0)));
+      this.wide = near(this.wide, clamp((edge * z + most) / (Math.sin(side) * R), 1.26 + this.apart * 0.5, 2.6), 2, dt);
+    }
     for (const h of this.held) {
       const i = this.order.indexOf(h.id), a = wrap(((i - this.turn - this.drag) / n) * Math.PI * 2), front = Math.cos(a) * 0.5 + 0.5;
       const out = R * (1 - Math.cos(a)), away = this.dist + out * (1.5 + this.apart), lift = 1 - front;
-      h.at.copy(this.base).addScaledVector(this.f, away).addScaledVector(r, Math.sin(a) * R * (1.26 + this.apart * 0.5));
+      h.at.copy(this.base).addScaledVector(this.f, away).addScaledVector(r, Math.sin(a) * R * this.wide);
       h.pot.spread = 1 + 0.5 * clamp((front - 0.9) * 10, 0, 1);
-      h.size = near(h.size, this.size, 3, dt);
+      h.size = near(h.size, this.size * clamp(FAR / this.needs(h, this.size), 0.6, 1), 3, dt);
       // Never into the lake, however far its shards hang down.
       // Those to the side go over the trees and the gates, and come down only over open water.
-      const over = Math.abs(Math.sin(a)) * R * 1.26, foot = 1.5 - h.pot.lowest * h.size + (front < 0.5 ? 15 : 15 * ease(clamp((over - 5) / 20, 0, 1)));
+      const over = Math.abs(Math.sin(a)) * R * this.wide, foot = 1.5 - h.pot.lowest * h.size + (front < 0.5 ? 15 : 15 * ease(clamp((over - 5) / 20, 0, 1)));
       h.foot = h.foot ? near(h.foot, foot, foot > h.foot ? 10 : 2.4, dt) : foot;
       h.at.y = Math.max(this.high + lift * (9 + 7 * Math.sin(h.bob * 5)), h.foot) + (1 + Math.sin(this.now * 0.5 + h.bob)) * 0.7;
       const g = h.pot.group;
@@ -610,7 +631,7 @@ export class Mending extends Flight {
       h.pot.body.rotation.x = 0.06 + Math.sin(this.now * 0.33 + h.bob * 2) * 0.025;
       const d = u.copy(h.at).sub(this.camP).length(), close = this.visit && this.visit.to !== null && front > 0.98 ? clamp((h.size * 5.6 - d) / (h.size * 1.4), 0, 1) : 0;
       if (close || h.pot.way.lengthSq()) h.pot.way.copy(this.camP).sub(h.at).normalize().applyQuaternion(h.pot.body.getWorldQuaternion(new THREE.Quaternion()).invert()).multiplyScalar(close);
-      h.pot.haze.set(this.lamp.haze.r, this.lamp.haze.g, this.lamp.haze.b, clamp(1 - Math.exp(-Math.max(0, d - Math.max(52, this.dist - 4)) * 0.0062), 0, 0.72));
+      h.pot.haze.set(this.lamp.haze.r, this.lamp.haze.g, this.lamp.haze.b, clamp(1 - Math.exp(-Math.max(0, d - Math.max(52, this.dist - 4)) * 0.0062), 0, 0.72 + 0.16 * clamp((0.5 - front) * 4, 0, 1)));
       h.pot.outlined(d < 95);
       h.pot.update(dt);
       g.updateMatrixWorld();

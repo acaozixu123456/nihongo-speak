@@ -54,6 +54,7 @@ export class Flight {
   protected vx = 0;
   protected vy = 0;
   protected want = { x: 0, y: 3 };
+  protected idle = { y: 3, by: 0.5 }; // how high it glides, left to itself
   protected mode: Fly = "glide";
   protected cruise = 14;
   protected front = 1e6;
@@ -966,7 +967,7 @@ export class Flight {
         if (this.frontTo < 1e5) v = clamp(left / t, 7, 46);
       }
       const free = this.now - this.steered > 2.2;
-      if (free && !this.going) this.want.y = near(this.want.y, 3 + Math.sin(this.now * 0.5) * 0.5, 0.5, dt);
+      if (free && !this.going) this.want.y = near(this.want.y, this.idle.y + Math.sin(this.now * 0.5) * this.idle.by, 0.5, dt);
       if (free) this.want.x = near(this.want.x, this.going ? 0 : Math.sin(this.now * 0.33) * 1.1, 0.5, dt);
       this.vs = near(this.vs, v, 1.8, dt);
       this.s += this.vs * dt;

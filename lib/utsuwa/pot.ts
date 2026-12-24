@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { VesselKind } from "@/content/kintsugi-roots";
 import { FACE_H, FACE_W, drawFace, type Look, type Mood } from "./face";
 import { paintSkin } from "./glaze";
-import { shapeOf, type P3 } from "./shapes";
+import { faceOn, shapeOf, type P3 } from "./shapes";
 import { MAX_SHARDS, rng, shatter, type Broken, type Extra } from "./shatter";
 
 const N = MAX_SHARDS;
@@ -53,7 +53,8 @@ float n31(vec3 x) {
 vec2 coat(vec4 l, float t, float n) {
   float at = t * 0.8 + n * 0.25;
   float in_ = smoothstep(at - 0.03, at + 0.01, l.z * 1.12);
-  float front = exp(-pow((l.z * 1.12 - at) * 14.0, 2.0)) * step(l.z, 0.999) * step(0.001, l.z);
+  float off = (l.z * 1.12 - at) * 14.0;
+  float front = exp(-off * off) * step(l.z, 0.999) * step(0.001, l.z);
   return vec2(mix(l.x, l.y, in_), front);
 }
 float gSlope;
@@ -119,7 +120,7 @@ const FRAG_COLOR = /* glsl */ `
   }
   float heat = max(vA.w * home, vA.w * 0.6);
   gGlow += vec3(1.0, 0.70, 0.30) * heat * (kind > 1.5 && kind < 2.5 ? 1.2 : 0.35 * exp(-e * 9.0) + 0.08);
-  gGlow += uShine * (col * vec3(0.62, 0.52, 0.36) + vec3(1.0, 0.84, 0.52) * 0.55 * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6));
+  gGlow += uShine * (col * vec3(0.62, 0.52, 0.36) + vec3(1.0, 0.84, 0.52) * 0.55 * pow(max(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0), 2.6));
   diffuseColor.rgb = col;
 }
 `;
@@ -168,7 +169,7 @@ function extras(kind: VesselKind): Extra[] {
 
 type Fly = { t0: number; dur: number; from: THREE.Vector3; turn: number; axis: THREE.Vector3; done: boolean; on?: () => void };
 const skins = new Map<VesselKind, { tex: THREE.CanvasTexture; skin: ReturnType<typeof paintSkin>["skin"] }>();
-const bases = new Map<string, { broken: Broken; geo: THREE.BufferGeometry }>();
+const bases = new Map<string, { broken: Broken; geo: THREE.BufferGeometry; room?: THREE.Vector3[] }>();
 const lin = (c: string) => new THREE.Color(c);
 
 export class Pot {
@@ -254,8 +255,8 @@ export class Pot {
       this.fly.push(null);
       this.seedR.push(r());
     }
-    const fw = s.disc ? 1.2 : Math.min(1.34, s.face.r * 1.52);
-    const fy = s.disc ? 0.06 : s.y(s.face.v);
+    this.room = b.room ??= this.makeRoom();
+    const { y: fy, w: fw } = faceOn(s);
     this.u = {
       uPos: { value: this.pos }, uRot: { value: this.rot }, uLv: { value: this.lv },
       uPiv: { value: Array.from({ length: N }, (_, i) => (i < this.n ? new THREE.Vector4(...this.broken.pivot[i], this.broken.box[i][0]) : new THREE.Vector4())) },
@@ -289,7 +290,7 @@ vT = vec3((uPiv[id].w - position.y) / uBoxH[id], (uPiv[nb].w - position.y) / uBo
   vec3 r1 = cross(py, normal); vec3 r2 = cross(normal, px);
   float det = dot(px, r1) * faceDirection;
   vec3 gr = sign(det) * (hx * r1 + hy * r2);
-  normal = normalize(abs(det) * normal - gr);
+  if (abs(det) > 1e-9) normal = normalize(abs(det) * normal - gr);
 }`)
         // A dark glaze keeps its colour: of the sky only what is bright shows in it.
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\nfloat dark = 1.0 - smoothstep(0.04, 0.4, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));\nirradiance = mix(vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.0, 0.98, 0.97), irradiance, 0.4 * (1.0 - 0.8 * dark)) * (1.0 + 1.3 * dark);\nfloat lit = dot(radiance, vec3(0.2126, 0.7152, 0.0722)); radiance *= lit / (lit + 1.2 * dark + 1e-4);")
@@ -355,7 +356,7 @@ vec3 transformed = spin(uRot[id], position + normal * grow - uPiv[id].xyz) + uPi
   // How far to the side.
   get broadest() {
     let x = 0;
-    for (let i = 0; i < this.n; i++) x = Math.max(x, Math.abs(this.broken.pivot[i][0] + this.p[i].x) + this.broken.box[i][1] * 0.32);
+    for (let i = 0; i < this.n; i++) x = Math.max(x, Math.abs(this.broken.pivot[i][0] + this.p[i].x) + this.broken.half[i]);
     return x;
   }
   get flying() {
@@ -451,13 +452,54 @@ vec3 transformed = spin(uRot[id], position + normal * grow - uPiv[id].xyz) + uPi
     this.look.talk = k;
   }
   readonly way = new THREE.Vector3(); // from the vessel to whoever is close by, as long as they are close: 0 to 1
+  // How far out a shard hangs, and how it is tilted there.
+  private outward(i: number, spread: number) {
+    const o = this.broken.out[i], k = (0.3 + 0.34 * this.seedR[i]) * spread;
+    // There is water under it: what breaks off below goes out to the side instead of down.
+    const low = o[1] < 0;
+    return new THREE.Vector3(o[0] * k * (low ? 1.3 : 1.1), o[1] * k * (low ? 0.4 : 1) + 0.06 * k, o[2] * k * 0.8);
+  }
+  private tilt(i: number, w: number) {
+    const r = this.seedR[i] - 0.5;
+    return new THREE.Euler(r * w * 2, r * w, -r * w * 1.7);
+  }
+  // Two that would hang into each other move apart: how far each one makes room.
+  private room: THREE.Vector3[];
+  private makeRoom() {
+    const { pos, tag, pivot } = this.broken, all: number[][] = pivot.map(() => []), GAP = 0.1;
+    for (let i = 0; i < pos.length / 3; i++) if (tag[i * 4 + 3] < 2) all[tag[i * 4]].push(i * 3);
+    const pts = all.map((l, i) => {
+      const e = this.tilt(i, 0.3), step = Math.max(1, Math.floor((l.length * pivot.length) / 1500));
+      return l.filter((_, k) => k % step === 0).map((a) => new THREE.Vector3(pos[a] - pivot[i][0], pos[a + 1] - pivot[i][1], pos[a + 2] - pivot[i][2]).applyEuler(e));
+    });
+    const wide = pts.map((l) => Math.max(0, ...l.map((p) => p.length())));
+    const at = pivot.map((p, i) => new THREE.Vector3(...p).add(this.outward(i, 1))), room = pivot.map(() => new THREE.Vector3());
+    const d = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let turn = 0; turn < 24; turn++) {
+      let still = true;
+      for (let i = 0; i < pivot.length; i++)
+        for (let j = i + 1; j < pivot.length; j++) {
+          d.copy(at[i]).sub(at[j]);
+          if (d.length() > wide[i] + wide[j] + GAP) continue;
+          let m = GAP * GAP;
+          for (const a of pts[i]) {
+            q.copy(a).add(d);
+            for (const b of pts[j]) m = Math.min(m, q.distanceToSquared(b));
+          }
+          if (m >= GAP * GAP) continue;
+          still = false;
+          d.setLength((GAP - Math.sqrt(m)) * 0.5 + 0.008);
+          for (const [k, s] of [[i, 1], [j, -1]]) at[k].addScaledVector(d, s), room[k].addScaledVector(d, s);
+        }
+      if (still) break;
+    }
+    return room;
+  }
   // Where a shard hangs while it is away.
   private rest(i: number) {
     const o = this.broken.out[i];
     const r = this.seedR[i];
-    const k = (0.3 + 0.34 * r) * this.spread * this.away[i];
-    // There is water under it: what breaks off below goes out to the side instead of down.
-    const low = o[1] < 0, at = new THREE.Vector3(o[0] * k * (low ? 1.3 : 1.1), o[1] * k * (low ? 0.4 : 1) + 0.06 * k, o[2] * k * 0.8);
+    const at = this.outward(i, this.spread).add(this.room[i]).multiplyScalar(this.away[i]);
     // Whoever comes close is let through: what hangs in between goes aside.
     const open = this.way.length() * this.away[i];
     if (open > 0.01) {
@@ -522,7 +564,9 @@ vec3 transformed = spin(uRot[id], position + normal * grow - uPiv[id].xyz) + uPi
         this.vel[i].z += ((h.z - this.p[i].z) * stiff - this.vel[i].z * damp) * dt;
         this.p[i].addScaledVector(this.vel[i], dt);
         const w = a * 0.3 + Math.min(0.9, this.vel[i].length() * 0.12);
-        e.set((r - 0.5) * w * 2 + Math.sin(t * 0.7 + r * 30) * 0.07 * a, Math.sin(t * 0.5 + r * 17) * 0.16 * a + (r - 0.5) * w, (0.5 - r) * w * 1.7);
+        e.copy(this.tilt(i, w));
+        e.x += Math.sin(t * 0.7 + r * 30) * 0.07 * a;
+        e.y += Math.sin(t * 0.5 + r * 17) * 0.16 * a;
         this.q[i].slerp(goal.setFromEuler(e), Math.min(1, dt * 7));
       }
       this.pos[i].set(this.p[i].x, this.p[i].y, this.p[i].z, 0);

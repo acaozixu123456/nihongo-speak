@@ -8,6 +8,9 @@ export const wayD = (z: number) => way.bend * (0.1833 * Math.cos(z * 0.0141 + 0.
 
 // Everything about a season's light, as a run of vec4s; two seasons are held at once, one on each side of the doors.
 export const PAL_N = 15;
+// A sum that has no answer (the root of less than nothing) leaves one pixel that is no number, and the glow would
+// spread it into a great black square. Told by its bits, which no compiler reasons away.
+const SOUND = /* glsl */ `vec3 sound(vec3 c){ uvec3 b=floatBitsToUint(c)&0x7fffffffu; return min(any(greaterThan(b,uvec3(0x7f800000u)))?vec3(0.):c,vec3(6e4)); }`;
 export const COMMON = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
@@ -33,6 +36,7 @@ float wayD(float z){ return uBend*(.1833*cos(z*.0141+.4)+.1864*cos(z*.0233+2.1))
 uniform float uSplit; uniform vec4 uGap[2]; uniform float uGapOn; uniform vec2 uRes;
 #define SD(p,q) ((q.x-p.x)*(f.y-p.y)-(q.y-p.y)*(f.x-p.x))
 bool inGap(vec2 fc){ if(uGapOn<.5) return false; vec2 f=fc/uRes*2.-1.; vec2 a=uGap[0].xy,b=uGap[0].zw,c=uGap[1].xy,e=uGap[1].zw; float s1=SD(a,b),s2=SD(b,c),s3=SD(c,e),s4=SD(e,a); return (s1>0.&&s2>0.&&s3>0.&&s4>0.)||(s1<0.&&s2<0.&&s3<0.&&s4<0.); }
+float sq(float x){ return x*x; }
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
@@ -52,7 +56,7 @@ float airOf(int i, vec3 w, float dist){
   float den=ASKY(i).a, hf=AIR(i).x;
   float y0=max(uCam.y,0.), y1=max(w.y,0.);
   float m=(exp(-y0*hf)+exp(-y1*hf)+2.*exp(-(y0+y1)*.5*hf))*.25;
-  return 1.-exp(-pow(dist*den*m,1.25));
+  return 1.-exp(-pow(max(dist*den*m,0.),1.25));
 }
 vec3 hazed(vec3 c, vec3 w){ int i=-w.z>uDoor?${PAL_N}:0; vec3 v=w-uCam; float d=length(v); float a=airOf(i,w,d); return mix(c,hazeOf(i,v/d),a); }
 `;
@@ -82,10 +86,10 @@ void main(){
     vec3 ax=normalize(vec3(.62,.38,.68)); float q=dot(d,ax);
     vec2 p=vec2(dot(d,normalize(cross(ax,vec3(0,1,0)))),dot(d,cross(ax,normalize(cross(ax,vec3(0,1,0))))));
     float n=fbm(p*3.2+3.), m=fbm(p*8.+9.);
-    float band=exp(-pow(q*3.4+(n-.5)*.7,2.));
+    float band=exp(-sq(q*3.4+(n-.5)*.7));
     float dust=smoothstep(.42,.72,fbm(p*5.+n*2.)+.18*exp(-q*q*60.));
     vec3 g=mix(vec3(.22,.30,.62),vec3(.95,.62,.72),smoothstep(.35,.75,n))*band*(.35+m);
-    g+=vec3(1.,.82,.62)*exp(-pow(q*7.,2.))*band*.55*m;
+    g+=vec3(1.,.82,.62)*exp(-sq(q*7.))*band*.55*m;
     c+=g*(1.-dust*.82)*mw*smoothstep(.02,.35,h);
   }
   // Clouds: long bands low down, broken ones above, lit from where the light is.
@@ -128,7 +132,7 @@ float disc(vec3 d, int i, inout vec3 c){
 }
 float stars(vec3 d, float amt){
   if(amt<=0.||d.y<0.) return 0.; float s=0.;
-  vec2 uv=vec2(atan(d.x,-d.z)*cos(asin(d.y)*.8),asin(d.y));
+  vec2 uv=vec2(atan(d.x,-d.z)*cos(asin(min(d.y,1.))*.8),asin(min(d.y,1.)));
   for(int k=0;k<3;k++){ float f=26.+float(k)*31.; vec2 g=uv*f+float(k)*17.; vec2 id=floor(g); vec2 r=h22(id+float(k)*9.);
     if(r.x<.42){ vec2 q=fract(g)-(.2+.6*h22(id+5.)); float m=pow(r.y,5.)*1.6+.12; float tw=.65+.35*sin(uT*(1.5+r.y*4.)+r.x*40.); float px=fwidth(g.x); s+=m*tw*smoothstep(px*(1.3+m),0.,length(q))*(1.2-float(k)*.3); } }
   return s*amt*smoothstep(.03,.3,d.y);
@@ -214,7 +218,7 @@ void main(){
   c+=base*uStarC.rgb*uStar.w/(1.+d2*.055)*(leaf?.75:.35+.65*max(dot(n,e/sd),0.));
   e=uBurst.xyz-vW; d2=dot(e,e); sd=sqrt(d2);
   c+=base*uBurstC.rgb*uBurst.w/(1.+d2*.008)*(leaf?.75:.3+.7*max(dot(n,e/sd),0.));
-  float fr=pow(1.-abs(dot(n,v)),4.); 
+  float fr=pow(max(1.-abs(dot(n,v)),0.),4.); 
   if(!leaf) c+=hazeOf(i,reflect(-v,n))*fr*KEY(i).a*(.35+.65*up)*.6;
   // The wave of light that opens the world runs along the ground.
   float wv=exp(-abs(vS-9.)*.14)*step(uStill,.5); c+=uWave*wv*(.25+base*2.2+edge*.9);
@@ -232,12 +236,13 @@ void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=way
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;
-void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard; float a=pow(1.-r,2.6)*.5+pow(max(1.-r*3.2,0.),2.)*.7;
+void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard; float a=pow(max(1.-r,0.),2.6)*.5+pow(max(1.-r*3.2,0.),2.)*.7;
   int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d)*.75; o=vec4(vC*a*AIR(i).z,0.); }`;
 
 // ---- Water ----
 export const WATER_VERT = /* glsl */ `out vec3 vW; uniform vec3 uCam; void main(){ vec3 p=position; p.xz+=uCam.xz; p.y=0.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const WATER_FRAG = /* glsl */ `
+${SOUND}
 in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake;
 void main(){
   if(uSplit>.5&&uSplit<1.5&&-vW.z>uDoor) discard;
@@ -256,15 +261,15 @@ void main(){
   vec3 held=vec3(0.);
   for(int k=0;k<3;k++){ vec4 r=uLift[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3,x=l/r.z; if(x>3.4) continue; float g=exp(-x*x*.42)*r.w, ph=l*(9./r.z)-uT*2.1, s=sin(ph); n+=d/l*s*g*smoothstep(0.,.25,x)*.2; float cr=pow(max(s,0.),7.); held+=vec3(1.,.70,.36)*g*(cr*.42*smoothstep(.12,.4,x)+.10*exp(-x*x*3.)); }
   // The line drawn on the water by something flying just over it.
-  if(uWake.w>0.){ float bz=vW.z-uWake.y; if(bz>0.&&bz<34.){ float cx=uWake.x+(wayX(vW.z)-wayX(uWake.y)); float x=abs(vW.x-cx); float arm=.25+bz*.21; float g=exp(-pow((x-arm)*(2.6-bz*.05),2.))*exp(-bz*.085)*uWake.w; n.x+=sign(vW.x-cx)*g*sin(bz*2.4-x*3.)*.9; n.y+=g*.4; foam+=g*.14; } }
+  if(uWake.w>0.){ float bz=vW.z-uWake.y; if(bz>0.&&bz<34.){ float cx=uWake.x+(wayX(vW.z)-wayX(uWake.y)); float x=abs(vW.x-cx); float arm=.25+bz*.21; float g=exp(-sq((x-arm)*(2.6-bz*.05)))*exp(-bz*.085)*uWake.w; n.x+=sign(vW.x-cx)*g*sin(bz*2.4-x*3.)*.9; n.y+=g*.4; foam+=g*.14; } }
   vec3 N=normalize(vec3(n.x,1.,n.y));
   float cosv=max(v.y,.02);
-  float fres=mix(DEEP(i).a,1.,pow(1.-cosv,3.2));
+  float fres=mix(DEEP(i).a,1.,pow(max(1.-cosv,0.),3.2));
   vec2 uv=gl_FragCoord.xy/uRes; float sc=1./(1.+dist*.05);
   vec2 off=vec2(n.x*.10,n.y*.13)*(sc*.9+.10);
   // Lights on water are drawn out towards you.
   vec3 m=vec3(0.); float st=(.012+.03*sc)*AIR(i).w; float tw=0.;
-  for(int k=0;k<5;k++){ float t=float(k)-2.; float ww=exp(-t*t*.22); m+=min(textureLod(uMirror,clamp(uv+off+vec2(n.x*.006*t,t*st*.55),vec2(.002),vec2(.998)),0.).rgb,vec3(14.))*ww; tw+=ww; }
+  for(int k=0;k<5;k++){ float t=float(k)-2.; float ww=exp(-t*t*.22); m+=min(sound(textureLod(uMirror,clamp(uv+off+vec2(n.x*.006*t,t*st*.55),vec2(.002),vec2(.998)),0.).rgb),vec3(14.))*ww; tw+=ww; }
   m/=tw;
   vec3 deep=DEEP(i).rgb;
   vec3 L=SUN(i).xyz;
@@ -310,14 +315,14 @@ void main(){
 
 // ---- The lens ----
 export const FULL = /* glsl */ `out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
-export const DOWN = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst;
-vec3 s(vec2 d){ vec3 c=textureLod(uTex,vUv+d*uPx,0.).rgb; if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c=min(c,vec3(24.)); c*=smoothstep(.55,1.5,l)*.9+.1; c/=1.+l*.06; } return c; }
+export const DOWN = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst; ${SOUND}
+vec3 s(vec2 d){ vec3 c=sound(textureLod(uTex,vUv+d*uPx,0.).rgb); if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c=min(c,vec3(24.)); c*=smoothstep(.55,1.5,l)*.9+.1; c/=1.+l*.06; } return c; }
 void main(){ vec3 c=s(vec2(0))*.25; c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125; c+=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625; o=vec4(c,1.); }`;
 export const UP = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uK;
 void main(){ vec3 c=texture(uTex,vUv).rgb*4.; vec2 d=uPx; c+=(texture(uTex,vUv+vec2(-d.x,0)).rgb+texture(uTex,vUv+vec2(d.x,0)).rgb+texture(uTex,vUv+vec2(0,-d.y)).rgb+texture(uTex,vUv+vec2(0,d.y)).rgb)*2.; c+=texture(uTex,vUv+vec2(-d.x,-d.y)).rgb+texture(uTex,vUv+d).rgb+texture(uTex,vUv+vec2(d.x,-d.y)).rgb+texture(uTex,vUv+vec2(-d.x,d.y)).rgb; o=vec4(c/16.*uK,1.); }`;
 export const RAYS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec3 uAt; uniform float uAsp;
 void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<32;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.24,.03,length(g)); w*=.9716; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.0281*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
-export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp;
+export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp; ${SOUND}
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
 void main(){
   vec2 uv=vUv; vec2 d=uv-uCentre; float r2=dot(d*vec2(uAsp,1.),d*vec2(uAsp,1.));
@@ -326,6 +331,7 @@ void main(){
     c=vec3(0.); float w=0.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float k=uBoost*min(r2*1.8,.5)*.16;
     for(int i=0;i<7;i++){ float t=(float(i)+j)/7.; vec2 q=uv-d*k*t; float ca=k*.12*(t-.5); c+=vec3(texture(uTex,q+d*ca).r,texture(uTex,q).g,texture(uTex,q-d*ca).b); w+=1.; } c/=w;
   } else c=texture(uTex,uv).rgb;
+  c=sound(c);
   c+=texture(uBloom,uv).rgb*uGrade.z; vec2 rp=1.25/vec2(textureSize(uRays,0)); c+=(texture(uRays,uv+rp*vec2(-1.,-.4)).rgb+texture(uRays,uv+rp*vec2(.4,-1.)).rgb+texture(uRays,uv+rp*vec2(1.,.4)).rgb+texture(uRays,uv+rp*vec2(-.4,1.)).rgb)*.25;
   c*=uGrade.x;
   c=film(c);
@@ -350,7 +356,7 @@ void main(){ vec3 q=at; q.z+=uOff; float s=-q.z; float on=smoothstep(0.,uSpan*.8
 export const FALL_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in vec2 vS; out vec4 o; uniform float uClip;
 void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float H=vS.x;
-  float y=(1.-vQ.y)*H; float t=uT*7.5; float fallen=sqrt(y+.4)*2.6;
+  float y=(1.-vQ.y)*H; float t=uT*7.5; float fallen=sqrt(max(y+.4,0.))*2.6;
   float n=vn(vec2(vQ.x*7.+vS.y*9.,fallen*1.6-t*.42))*.55+vn(vec2(vQ.x*19.+3.,fallen*3.4-t*.8))*.45;
   float str=smoothstep(.28,.85,n); float ed=smoothstep(1.,.72,abs(vQ.x)+(.5-n)*.24);
   float a=ed*(.62+.38*str)*smoothstep(0.,.05,y+.2);
@@ -415,7 +421,7 @@ void main(){ int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v);
   float lt=max(dot(n,SUN(i).xyz),0.); g*=.75+lt*.6; g+=KEY(i).rgb*lt*.05;
   float ed; vec2 e=vA.xy*255.; if(e.x<127.){ vec2 u=e/110.; vec2 fw=fwidth(u)+1e-5; vec2 m=min(u,1.-u)/fw; ed=min(m.x,m.y);} else { vec2 u=(e-145.)/110.; float w=1.-u.x-u.y; ed=min(min(u.x/(fwidth(u.x)+1e-5),u.y/(fwidth(u.y)+1e-5)),w/(fwidth(w)+1e-5)); }
   float line=1.-smoothstep(.2,1.4,ed); g+=vec3(.40,.55,1.25)*line*(.10+uLit*.32)*exp(-dist*.006);
-  float fr=pow(1.-abs(dot(n,v)),3.); g+=vec3(.35,.5,1.25)*fr*(.8+uLit);
+  float fr=pow(max(1.-abs(dot(n,v)),0.),3.); g+=vec3(.35,.5,1.25)*fr*(.8+uLit);
   g+=vC.a*vec3(3.,2.3,1.2)*(.4+uLit);
   vec3 r=uBurst.xyz-vW; float d2=dot(r,r); g+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.002);
   float air=airOf(i,vW,dist*.55); o=vec4(mix(g,hazeOf(i,-v),air),1.); }`;
@@ -445,7 +451,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v
   vec3 c=base*(amb*1.25+KEY(i).rgb*(smoothstep(-.2,1.,nl)+.55*smoothstep(.0,1.,-nl))+LAMP(i).rgb*.05);
   c+=base*vT.rgb*vH.z*(.55+.45*abs(dot(n,v)));
   vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.5+vT.rgb*.12*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
-  float fr=pow(1.-abs(dot(n,v)),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
+  float fr=pow(max(1.-abs(dot(n,v)),0.),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
   float sg=step(1.5,vT.w); c=mix(c,(vec3(1.,.93,.80)*(.85+.5*abs(dot(n,v)))+pat*.2)*1.6,sg*.85); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*(1.-sg)); o=vec4(c,1.); }`;
 
 // ---- Paper in pieces, light in drops ----
@@ -457,17 +463,17 @@ void main(){ float t=uT-how.x, l=t/how.y; vQ=position.xy; vK=how.w; vC=vec4(0.);
   vec3 p=p0.xyz+v0.xyz*e+vec3(0.,gv,0.)*(how.w>1.5?.5*t*t:(t-e)/dr*1.6); if(how.w<.5) p+=vec3(sin(t*2.+p0.w*50.),0.,cos(t*1.7+p0.w*30.))*.35*min(t,1.); if(how.w<2.5&&how.w>1.5) p.y=max(p.y,-.2);
   vW=p; vec4 v=viewMatrix*vec4(p,1.); float s=how.z;
   if(how.w<.5){ float a=t*(3.+p0.w*9.)+p0.w*40.,b=t*(2.+v0.w*8.)+v0.w*40.; vec3 q=vec3(position.x*(.5+p0.w),position.y,0.)*s*smoothstep(1.,.75,l); q=vec3(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a),0.); q=vec3(q.x,q.y*cos(b),q.y*sin(b)); v.xyz+=q; vN1=.55+.45*abs(cos(b)); vC=vec4(tint.rgb,1.); if(-v.z<2.6){ gl_Position=vec4(9.,9.,9.,1.); return; } }
-  else { float f=how.w>2.5?sin(l*3.1416):pow(1.-l,1.4)*(.75+.25*sin(t*(20.+p0.w*30.))); vec2 q=position.xy*s*(how.w>1.5?1.:(.5+.5*(1.-l))); v.xy+=q; vC=vec4(tint.rgb*tint.w*f,0.); }
+  else { float f=how.w>2.5?sin(l*3.1416):pow(max(1.-l,0.),1.4)*(.75+.25*sin(t*(20.+p0.w*30.))); vec2 q=position.xy*s*(how.w>1.5?1.:(.5+.5*(1.-l))); v.xy+=q; vC=vec4(tint.rgb*tint.w*f,0.); }
   gl_Position=projectionMatrix*v; }`;
 export const BITS_FRAG = /* glsl */ `
 in vec2 vQ; in vec4 vC; in vec3 vW; flat in float vK; in float vN1; out vec4 o;
 void main(){ int i=-vW.z>uDoor?${PAL_N}:0; float r=length(vQ);
   if(vK<.5){ vec2 q=vQ+vec2(sin(vQ.y*5.+vC.r*9.),cos(vQ.x*6.))*.16; if(max(abs(q.x),abs(q.y))>.86) discard; vec3 c=vC.rgb*vC.rgb*(ASKY(i).rgb*1.4+KEY(i).rgb*.7+.16)*vN1; o=vec4(mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,distance(vW,uCam))),1.); return; }
-  if(r>1.) discard; float a=pow(1.-r,2.4)*.8+pow(max(1.-r*2.6,0.),2.)*2.2; if(vK>2.5){ vec2 q=abs(vQ); a=pow(max(1.-(q.x*q.y*30.+max(q.x,q.y)),0.),1.6)*1.6+pow(1.-r,4.); } o=vec4(vC.rgb*a,0.); }`;
+  if(r>1.) discard; float a=pow(max(1.-r,0.),2.4)*.8+pow(max(1.-r*2.6,0.),2.)*2.2; if(vK>2.5){ vec2 q=abs(vQ); a=pow(max(1.-(q.x*q.y*30.+max(q.x,q.y)),0.),1.6)*1.6+pow(max(1.-r,0.),4.); } o=vec4(vC.rgb*a,0.); }`;
 
 // ---- The ribbon of light behind the crane ----
 export const TRAIL_VERT = /* glsl */ `in vec4 p; uniform vec4 uTint; out vec2 vQ; out float vA2; out vec3 vW; void main(){ vQ=position.xy; vA2=p.w; vW=p.xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p.xyz,1.); }`;
-export const TRAIL_FRAG = /* glsl */ `in vec2 vQ; in float vA2; in vec3 vW; out vec4 o; uniform vec4 uTint; void main(){ float e=1.-abs(vQ.x); float a=(pow(e,2.)*.5+pow(e,12.)*1.2)*vA2*smoothstep(1.2,5.,distance(vW,uCam)); o=vec4(uTint.rgb*uTint.w*a,0.); }`;
+export const TRAIL_FRAG = /* glsl */ `in vec2 vQ; in float vA2; in vec3 vW; out vec4 o; uniform vec4 uTint; void main(){ float e=max(1.-abs(vQ.x),0.); float a=(pow(e,2.)*.5+pow(e,12.)*1.2)*vA2*smoothstep(1.2,5.,distance(vW,uCam)); o=vec4(uTint.rgb*uTint.w*a,0.); }`;
 
 // ---- Paper drums with a sound written on each ----
 export const DRUM_VERT = /* glsl */ `
@@ -506,4 +512,4 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=0; vec3 v=uCam-vW; float dist=
 
 // ---- Lights to catch: small folded stars ----
 export const ORB_VERT = /* glsl */ `in vec4 at; out vec2 vQ; out float vK; out vec3 vW; void main(){ vQ=position.xy; vK=at.w; vW=at.xyz+vec3(0.,sin(uT*2.+at.z*.3)*.12,0.); vec4 v=viewMatrix*vec4(vW,1.); v.xy+=position.xy*.95*(.4+.6*at.w); gl_Position=projectionMatrix*v; }`;
-export const ORB_FRAG = /* glsl */ `in vec2 vQ; in float vK; in vec3 vW; out vec4 o; void main(){ float r=length(vQ); if(r>1.||vK<=0.) discard; float t=uT*1.4+vW.z; vec2 q=mat2(cos(t),sin(t),-sin(t),cos(t))*vQ; float a=atan(q.y,q.x), seg=1.25664; float b=mod(a+seg*.5,seg)-seg*.5; float star=r*cos(b)/(.30*(1.-.34*abs(b)/.628)); float in1=1.-smoothstep(.94,1.02,star); float fac=.72+.5*step(0.,b)*in1; vec3 c=vec3(1.,.72,.28)*(in1*2.1*fac+pow(1.-r,3.)*.75); float d=distance(vW,uCam); o=vec4(c*vK*smoothstep(1.5,5.,d)*exp(-d*.006),in1*vK*.9); }`;
+export const ORB_FRAG = /* glsl */ `in vec2 vQ; in float vK; in vec3 vW; out vec4 o; void main(){ float r=length(vQ); if(r>1.||vK<=0.) discard; float t=uT*1.4+vW.z; vec2 q=mat2(cos(t),sin(t),-sin(t),cos(t))*vQ; float a=atan(q.y,q.x), seg=1.25664; float b=mod(a+seg*.5,seg)-seg*.5; float star=r*cos(b)/(.30*(1.-.34*abs(b)/.628)); float in1=1.-smoothstep(.94,1.02,star); float fac=.72+.5*step(0.,b)*in1; vec3 c=vec3(1.,.72,.28)*(in1*2.1*fac+pow(max(1.-r,0.),3.)*.75); float d=distance(vW,uCam); o=vec4(c*vK*smoothstep(1.5,5.,d)*exp(-d*.006),in1*vK*.9); }`;
