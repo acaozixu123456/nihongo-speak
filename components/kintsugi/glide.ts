@@ -17,9 +17,9 @@ export function glide(stage: HTMLElement | null) {
       if (!cord) shift.set(el, old.y - y);
       // A strip goes along with its cord, so only its own part of the way counts.
       let dx = old.x - x, dy = old.y - y - ((cord && shift.get(cord)) || 0);
-      if (Math.abs(dx) + Math.abs(dy) < 2) continue;
       if (old.el !== el) for (const a of el.getAnimations()) (a as CSSAnimation).animationName === "kt-hang" && a.finish();
-      else {
+      if (Math.abs(dx) + Math.abs(dy) < 2) continue;
+      if (old.el === el) {
         const [sx = 0, sy = 0] = slip(el);
         dx += sx;
         dy += sy;

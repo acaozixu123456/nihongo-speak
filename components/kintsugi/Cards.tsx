@@ -161,7 +161,15 @@ export function Catch({ item, flight, done, next }: P<"catch">) {
   const [no, setNo] = useState<string[]>([]);
   const opts = useMemo(() => shuffle(item.opts), [item]);
   const s = useSlash(answerOf(item.said), flight, () => setTimeout(() => setPhase("pick"), 620));
-  const fixed = useMemo(() => rich(answerOf(item.right)).map((tile, id): Strip => ({ id: 100 + id, tile, tone: "ok", fresh: tile.on })), [item]);
+  // A strip that was right all along stays the same strip.
+  const fixed = useMemo(() => {
+    const old = rich(answerOf(item.said)), taken = new Set<number>();
+    return rich(answerOf(item.right)).map((tile, i): Strip => {
+      const same = tile.on ? -1 : old.findIndex((o, k) => !o.on && o.ja === tile.ja && !taken.has(k));
+      taken.add(same);
+      return { id: same < 0 ? 100 + i : same, tile, tone: "ok", fresh: tile.on };
+    });
+  }, [item]);
   const holed = useMemo(() => s.strips.map((x): Strip => (x.tile.on ? { ...x, gap: true } : { ...x, mark: undefined })), [s.strips]);
   function choose(o: string, el: HTMLElement) {
     const r = el.getBoundingClientRect();
