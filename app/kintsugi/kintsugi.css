@@ -71,7 +71,8 @@ body:has(.kg) { background: #f5f7f7; }
 .kg-shelf .kg-count { font-size: 12.5px; margin-top: 1px; gap: 5px; }
 .kg-shelf .kg-count i { width: 7px; height: 7px; border-width: 1.3px; }
 .kg-due { position: absolute; top: 2px; right: -11px; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
-.kg .kg-flashin { margin-top: 26px; min-height: 54px; border-radius: 16px; background: var(--paper); border: 1px solid var(--hair); display: flex; align-items: center; justify-content: space-between; padding: 0 18px; }
+.kg-more { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-top: 26px; }
+.kg .kg-flashin { color: var(--ink); text-decoration: none; min-height: 54px; border-radius: 16px; background: var(--paper); border: 1px solid var(--hair); display: flex; align-items: center; justify-content: space-between; padding: 0 18px; }
 .kg-flashin b { font-size: 16px; }
 .kg-flashin span { font-size: 14px; color: var(--sub); }
 

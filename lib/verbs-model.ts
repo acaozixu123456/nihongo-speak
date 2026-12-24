@@ -52,6 +52,18 @@ export function formOf(tail: string): FormId {
   return f;
 }
 
+// How an ending is asked for: 〜なければ as it is, and by name where it changes with the verb (飲める, 食べられる).
+export function tailLabel(tail: string): string {
+  const t = flat(tail.replace(/[、。]/g, ""));
+  const form = formOf(tail);
+  if (form === "pot") return `可能 〜${/^え[なまたて]/.test(t) ? t.slice(1) : t}`;
+  if (form === "vol") return "意向 〜う";
+  if (form === "imp") return "命令";
+  if (form === "pass") return `被动 〜${t}`;
+  if (form === "caus") return `使役 〜${t}`;
+  return form === "dic" ? "原形" : `〜${t}`;
+}
+
 // ---- A verb ----
 export type Line = { before: Src; tail: string; after: Src; zh: string };
 export type FrameUse = { id: string; zh: string };
@@ -82,6 +94,9 @@ export const columnOf = (v: Verb) => (v.cls === "s" ? ROWS["す"] : v.cls === "k
 
 // The part that never changes, with its reading: 飲{の}, 食{た}べ, and for 来る the 来 whose reading does change.
 export const stemOf = (v: Verb): Src => (v.cls === "k" ? "来" : v.src.slice(0, -1).replace(v.cls === "s" ? /す$/ : /$^/, ""));
+
+// The same without readings, for the pedal: 食べ. する and 来る leave す and く behind.
+export const plainStem = (v: Verb) => plain(v.src).slice(0, -1);
 
 export type Shape = { key: Key; hit: string; tail: string; src: Src; ja: string; kana: string };
 const voiced = (t: string) => t.replace(/^て/, "で").replace(/^た/, "だ").replace(/^ちゃ/, "じゃ");
@@ -241,10 +256,10 @@ export function accepted(a: Ask): string[] {
   const ends = /^[。！？」]?$/.test(plain(a.after).slice(0, 1)) || /^(ば|たら|なければ)/.test(a.tail);
   return [a.tail, ...(ends ? TWINS.filter(([re]) => re.test(a.tail)).flatMap(([, t]) => t) : [])];
 }
-// Which keys are right for this, and what each of them makes.
-export function rightShapes(a: Ask): Shape[] {
+// Which keys are right for this, and what each of them makes. open: the ending wasn't given, so its twins count.
+export function rightShapes(a: Ask, open = true): Shape[] {
   const out: Shape[] = [];
-  for (const t of accepted(a)) {
+  for (const t of open ? accepted(a) : [a.tail]) {
     const s = shape(a.v, t);
     if (!out.some((x) => x.key === s.key)) out.push(s);
   }
@@ -283,7 +298,7 @@ export function whyWrong(v: Verb, tail: string, key: Key | null): string {
   const right = rightKey(v, form);
   const col = columnOf(v);
   const last = v.id.at(-1)!;
-  if (v.cls === "1") return right === "ped" ? `${v.id}：去掉「る」就行` : right === "e" ? `${v.id}：る 变 れ` : right === "o" ? `${v.id}：る 变 ろ` : `${v.id}：原样不变`;
+  if (v.cls === "1") return right === "ped" ? `${v.id}：去掉『る』，加「${shape(v, tail).tail.replace(/[、。]/g, "")}」` : right === "e" ? `${v.id}：る 变 れ` : right === "o" ? `${v.id}：る 变 ろ` : `${v.id}：原样不变`;
   if (v.cls === "s") return `する 是特别的：${plain(shape(v, tail).src)}`;
   if (v.cls === "k") return `来る 是特别的：读「${shape(v, tail).hit}」`;
   if (key === "ped" && last === "る") return `${v.id} 是五段，る 也要变：${col.join(" ")}`;
@@ -297,7 +312,9 @@ export function whyWrong(v: Verb, tail: string, key: Key | null): string {
     return `す 结尾，变「し${t}」`;
   }
   const row = { a: "あ", i: "い", u: "う", e: "え", o: "お" }[right as "a"];
-  return `“${FORMS[form].zh}”用「${row}」段：${col[WHITE.indexOf(right)]}`;
+  if (form === "dic") return `${v.id}：原样不变`;
+  const [name, more] = tailLabel(tail).split(" ");
+  return `${name} ${more || !name.startsWith("〜") ? "用" : "接"}「${row}」段：${col[WHITE.indexOf(right)]}`;
 }
 
 // ---- Progress ----
@@ -309,7 +326,8 @@ export type Cell = { ms: number; n: number; ok: number; run: number; at: number 
 // A verb: the days it came out right from its meaning alone, and when it is asked again.
 export type VerbState = { days: number; last: string; due: string; n: number; miss: number; story?: boolean; at: number };
 export type VerbsDay = { n: number; ok: number; fast: number; ms: number };
-export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; tune?: number };
+// scale: the ending drilled last time, so the next sitting takes another; tune: how many tunes were played.
+export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; tune?: number; scale?: { f: string; at: number } };
 export const emptyVerbs = (): VerbsProgress => ({ v: {}, c: {}, log: {} });
 export const cellKey = (form: FormId, fam: string) => `${form}:${fam}`;
 
@@ -330,6 +348,14 @@ export function playedVerb(s: VerbState | undefined, right: boolean, day: string
   return { ...o, n: o.n + 1, days: o.days + 1, last: day, due: addDay(day, GAPS[Math.min(o.days, GAPS.length - 1)]), at };
 }
 
+export function addVerbDay(p: VerbsProgress, day: string, right: boolean, ms: number | null): VerbsProgress {
+  const t = p.log[day] ?? { n: 0, ok: 0, fast: 0, ms: 0 };
+  const old = addDay(day, -120);
+  const log = Object.fromEntries(Object.entries(p.log).filter(([k]) => k > old));
+  const took = right && ms !== null ? Math.min(ms, 9000) : 0;
+  return { ...p, log: { ...log, [day]: { n: t.n + 1, ok: t.ok + (right ? 1 : 0), fast: t.fast + (took && took <= GOAL_MS ? 1 : 0), ms: t.ms + took } } };
+}
+
 export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   const newer = <T extends { at: number }>(x: Record<string, T>, y: Record<string, T>) => {
     const out = { ...x };
@@ -338,7 +364,7 @@ export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   };
   const log = { ...a.log };
   for (const [k, v] of Object.entries(b.log)) if (!log[k] || v.n > log[k].n) log[k] = v;
-  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined };
+  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale };
 }
 
 // The time it takes now, over everything played: the one number that should fall.

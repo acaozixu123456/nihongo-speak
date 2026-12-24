@@ -1,0 +1,275 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { jstToday, plain } from "@/lib/kintsugi-model";
+import {
+  FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
+  type Ask, type FormId, type Verb, type VerbsProgress,
+} from "@/lib/verbs-model";
+import { shuffle } from "./kintsugi";
+import { play, preload, ttsUrl } from "./player";
+import type { HeardVerb } from "@/app/api/verbs/hear/route";
+
+// ---- What the phone keeps ----
+const PROG = "verbs:progress";
+function kept(): VerbsProgress {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROG) ?? "null") as VerbsProgress | null;
+    return p ? mergeVerbs(emptyVerbs(), p) : emptyVerbs();
+  } catch {
+    return emptyVerbs();
+  }
+}
+
+export type Verbs = { p: VerbsProgress; ready: boolean; update: (f: (p: VerbsProgress) => VerbsProgress) => VerbsProgress };
+
+// Shown from the phone at once, then brought in line with the server; saved there a moment after the last answer.
+export function useVerbs(): Verbs {
+  const [p, setP] = useState<VerbsProgress>(emptyVerbs());
+  const [ready, setReady] = useState(false);
+  const now = useRef(p);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const put = useCallback((q: VerbsProgress) => {
+    now.current = q;
+    try {
+      localStorage.setItem(PROG, JSON.stringify(q));
+    } catch {}
+    setP(q);
+  }, []);
+  const push = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    fetch("/api/verbs", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(now.current), keepalive: true })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((q: VerbsProgress | null) => q && put(mergeVerbs(q, now.current)))
+      .catch(() => {});
+  }, [put]);
+  useEffect(() => {
+    put(kept());
+    const slow = setTimeout(() => setReady(true), 1500);
+    // A phone that has played before starts from its own copy without waiting.
+    if (Object.keys(now.current.c).length) setReady(true);
+    fetch("/api/verbs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((q: VerbsProgress | null) => q && put(mergeVerbs(q, now.current)))
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(slow);
+        setReady(true);
+      });
+    const hide = () => document.hidden && timer.current && push();
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearTimeout(slow);
+      document.removeEventListener("visibilitychange", hide);
+      if (timer.current) push();
+    };
+  }, [put, push]);
+  const update = useCallback(
+    (f: (p: VerbsProgress) => VerbsProgress) => {
+      const q = f(now.current);
+      put(q);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(push, 3000);
+      return q;
+    },
+    [put, push],
+  );
+  return { p, ready, update };
+}
+
+// ---- Sound ----
+const VOICE = "ja-JP-Nanami:DragonHDLatestNeural|ja-JP-NanamiNeural";
+const url = (text: string) => ttsUrl(text, VOICE);
+export const sayAsk = (a: Ask) => play(url(spoken(a))).catch(() => {});
+export const sayText = (src: string) => play(url(plain(src))).catch(() => {});
+export const warmDeck = (cards: Card[]) => preload(cards.flatMap((c) => (c.k === "play" ? [url(spoken(c.ask))] : c.k === "meet" ? [url(c.v.id)] : [])));
+
+// ---- A sitting ----
+// word: the verb is given (飲む); without it, it has to be found from the Chinese. tail: the ending is given.
+export type Play = { k: "play"; ask: Ask; at: { line?: number; frame?: string }; word: boolean; tail: boolean; part: Part; slot: number; again?: number };
+export type Part = "warm" | "story" | "scale" | "mix" | "retell";
+export type Card = Play | { k: "meet"; v: Verb } | { k: "rule"; form: FormId };
+
+const lv = (p: VerbsProgress, f: FormId, v: Verb) => cellLevel(p.c[cellKey(f, v.fam)]);
+export const started = (p: VerbsProgress, v: Verb) => v.known || !!p.v[v.id];
+export const pool = (p: VerbsProgress) => VERB_LIST.filter((v) => started(p, v));
+export const dueVerbs = (p: VerbsProgress, day = jstToday()) => VERB_LIST.filter((v) => p.v[v.id]?.due && p.v[v.id].due <= day);
+export const nextVerb = (p: VerbsProgress) => VERB_LIST.find((v) => !started(p, v)) ?? null;
+
+// The endings in the order they come in. Six to begin with, all of which an N4 learner has met; one more each
+// time those so far have been said right a few times.
+const ORDER: FormId[] = ["nai", "te", "masu", "ta", "tai", "dic", "pot", "ba", "ren", "vol", "imp", "pass", "caus"];
+const okOf = (p: VerbsProgress, f: FormId) => Object.entries(p.c).reduce((n, [k, c]) => (k.startsWith(`${f}:`) ? n + c.ok : n), 0);
+export function openForms(p: VerbsProgress): FormId[] {
+  let k = 6;
+  while (k < ORDER.length && ORDER.slice(0, k).filter((f) => okOf(p, f) < 4).length <= 1) k++;
+  return ORDER.slice(0, k);
+}
+
+// Everything that can be asked of a verb: its sentence patterns, and the lines of its story once that was told.
+type Can = { v: Verb; form: FormId; line?: number; frame?: string };
+function can(v: Verb, p: VerbsProgress): Can[] {
+  const frames = v.frames.map((f): Can => ({ v, form: formOf(FRAMES[f.id].tail), frame: f.id }));
+  const told = p.v[v.id]?.story || v.known;
+  return told ? [...frames, ...v.story.map((l, line): Can => ({ v, form: formOf(l.tail), line }))] : frames;
+}
+
+const askOf = (c: Can): Ask => (c.frame ? frameAsk(c.v, c.frame) : lineAsk(c.v, c.line!));
+const at = (c: Can) => (c.frame ? { frame: c.frame } : { line: c.line });
+// The ending is no longer given once it comes at once for verbs like this; the word, once it is known.
+function card(c: Can, p: VerbsProgress, part: Part, word?: boolean): Play {
+  const l = lv(p, c.form, c.v);
+  const s = p.v[c.v.id];
+  const knows = c.v.known ? l >= 2 || (s?.days ?? 0) > 0 : (s?.days ?? 0) > 0;
+  return { k: "play", ask: askOf(c), at: at(c), word: word ?? !knows, tail: l < 3 || part === "scale", part, slot: 0 };
+}
+
+// Takes cards one at a time, the best by score with a little chance in it, never the same verb twice running.
+function draw(from: Can[], n: number, score: (c: Can) => number, used: Map<string, number>, last: { v: string }): Can[] {
+  const out: Can[] = [];
+  const left = shuffle(from).map((c) => ({ c, s: score(c) + Math.random() * 1.5 }));
+  const key = (c: Can) => `${c.v.id}/${c.frame ?? c.line}`;
+  while (out.length < n) {
+    let best = -1;
+    let top = -Infinity;
+    left.forEach(({ c, s }, i) => {
+      const x = s - (used.get(c.v.id) ?? 0) * 1.6 - (used.get(key(c)) ?? 0) * 50 - (out.filter((o) => o.form === c.form).length) * 1.2 - (c.v.id === last.v ? 30 : 0);
+      if (x > top) [best, top] = [i, x];
+    });
+    if (best < 0) break;
+    const c = left.splice(best, 1)[0].c;
+    out.push(c);
+    last.v = c.v.id;
+    used.set(c.v.id, (used.get(c.v.id) ?? 0) + 1);
+    used.set(key(c), 1);
+  }
+  return out;
+}
+
+// The ending to drill today: the slowest or least sure of the open ones, not the one from last time.
+export function scaleForm(p: VerbsProgress): FormId {
+  const vs = pool(p);
+  const forms = openForms(p).filter((f) => f !== "dic" && vs.filter((v) => can(v, p).some((c) => c.form === f)).length >= 5);
+  const score = (f: FormId) => {
+    const ls = [...new Set(vs.map((v) => v.fam))].map((fam) => cellLevel(p.c[cellKey(f, fam)]));
+    return ls.reduce<number>((n, x) => n + x, 0) / ls.length + (p.scale?.f === f ? 3 : 0);
+  };
+  return [...forms].sort((a, b) => score(a) - score(b) || ORDER.indexOf(a) - ORDER.indexOf(b))[0] ?? "nai";
+}
+
+const WARM = 4;
+const SCALE = 6;
+const MIX = 9;
+const number = (cards: Card[]): Card[] => {
+  let n = 0;
+  return cards.map((c) => (c.k === "play" ? { ...c, slot: n++ } : c));
+};
+
+function scaleCards(p: VerbsProgress, form: FormId, n: number, used: Map<string, number>, last: { v: string }): Card[] {
+  const from = pool(p).flatMap((v) => can(v, p)).filter((c) => c.form === form);
+  // One verb of each kind before a second of any: the ending is the same, what happens to the verb isn't.
+  const fams = new Map<string, number>();
+  const out: Can[] = [];
+  for (let i = 0; i < n; i++) {
+    const [c] = draw(from.filter((x) => !out.includes(x)), 1, (x) => 6 - (fams.get(x.v.fam) ?? 0) * 6 - lv(p, form, x.v) - (x.frame ? 0 : 0.8), used, last);
+    if (!c) break;
+    out.push(c);
+    fams.set(c.v.fam, (fams.get(c.v.fam) ?? 0) + 1);
+  }
+  const met = okOf(p, form) >= 3;
+  return [...(met ? [] : [{ k: "rule" as const, form }]), ...out.map((c) => card(c, p, "scale", true))];
+}
+
+// Warm up on what is due, meet one new verb in a five-line story, drill one ending across verbs, then everything
+// mixed, and last the new verb's story again from the Chinese alone. Drilling one ending makes the rule run;
+// only mixing makes it come when it is needed; the word is met in a story, then has to be found again.
+export function sitting(p: VerbsProgress): Card[] {
+  const day = jstToday();
+  const used = new Map<string, number>();
+  const last = { v: "" };
+  const vs = pool(p);
+  const open = openForms(p);
+  const due = dueVerbs(p, day);
+  const fresh = due.length > 14 ? null : nextVerb(p);
+  const cans = vs.flatMap((v) => can(v, p)).filter((c) => open.includes(c.form));
+  const isDue = new Set(due.map((v) => v.id));
+  const warm = draw(cans, WARM, (c) => (isDue.has(c.v.id) ? 6 : 0) + lv(p, c.form, c.v) * 1.2 + (c.v.known ? 1 : 0), used, last);
+  const out: Card[] = warm.map((c) => card(c, p, "warm", isDue.has(c.v.id) ? false : undefined));
+  if (fresh) {
+    out.push({ k: "meet", v: fresh });
+    fresh.story.forEach((_, line) => out.push(card({ v: fresh, form: lineAsk(fresh, line).form, line }, p, "story", true)));
+    last.v = fresh.id;
+  }
+  const form = scaleForm(p);
+  out.push(...scaleCards(p, form, SCALE, used, last));
+  const weak = (c: Can) => (3 - lv(p, c.form, c.v)) * 1.3 + (isDue.has(c.v.id) ? 3 : 0) + (c.v.known ? 0 : 1.2) - (c.form === form ? 1.5 : 0) + (c.line !== undefined ? 0.6 : 0);
+  out.push(...draw(cans, MIX, weak, used, last).map((c) => card(c, p, "mix")));
+  if (fresh) {
+    const lines = shuffle(fresh.story.map((_, i) => i)).slice(0, 3).sort((a, b) => a - b);
+    lines.forEach((line) => out.push({ ...card({ v: fresh, form: lineAsk(fresh, line).form, line }, p, "retell", false), tail: true }));
+  }
+  return number(out);
+}
+
+// Only one ending: from the piano on the first page.
+export function formSitting(p: VerbsProgress, form: FormId): Card[] {
+  const cards = scaleCards(p, form, 12, new Map(), { v: "" });
+  return number(cards[0]?.k === "rule" ? cards : [{ k: "rule", form }, ...cards]);
+}
+// Only one verb: from its page. Its story, then its patterns, the slow ones first.
+export function verbSitting(p: VerbsProgress, v: Verb): Card[] {
+  const frames = shuffle(v.frames.map((f): Can => ({ v, form: formOf(FRAMES[f.id].tail), frame: f.id }))).sort((a, b) => lv(p, a.form, v) - lv(p, b.form, v));
+  const story = v.story.map((_, line) => card({ v, form: lineAsk(v, line).form, line }, p, "story", true));
+  return number([...(started(p, v) ? [] : [{ k: "meet" as const, v }]), ...story, ...frames.slice(0, 7).map((c) => card(c, p, "mix", true))]);
+}
+
+// ---- Keeping the result ----
+export type Result = { right: boolean; ms: number | null; gaveWord?: boolean; wrongWord?: boolean };
+export function count(p: VerbsProgress, c: Play, r: Result): VerbsProgress {
+  const now = Date.now();
+  const day = jstToday();
+  const v = c.ask.v;
+  const k = cellKey(c.ask.form, v.fam);
+  const q = { ...p, c: { ...p.c }, v: { ...p.v } };
+  // A word that didn't come to mind says nothing about its endings.
+  if (!r.wrongWord) q.c[k] = playedCell(p.c[k], r.right, r.gaveWord ? null : r.ms, now);
+  if (!c.word && !c.again) q.v[v.id] = { ...playedVerb(p.v[v.id], r.right && !r.gaveWord && !r.wrongWord, day, now), story: true };
+  else if (r.wrongWord) q.v[v.id] = { ...playedVerb(p.v[v.id], false, day, now), story: true };
+  return addVerbDay(q, day, r.right, r.ms);
+}
+export const metVerb = (p: VerbsProgress, id: string): VerbsProgress =>
+  p.v[id] ? p : { ...p, v: { ...p.v, [id]: { days: 0, last: "", due: jstToday(), n: 0, miss: 0, story: true, at: Date.now() } } };
+export const drilled = (p: VerbsProgress, cards: Card[]): VerbsProgress => {
+  const f = cards.find((c): c is Play => c.k === "play" && c.part === "scale")?.ask.form;
+  return { ...p, tune: (p.tune ?? 0) + 1, ...(f && { scale: { f, at: Date.now() } }) };
+};
+
+// ---- 60 秒快弹 ----
+export type Quick = { v: Verb; tail: string; form: FormId };
+const PLAIN: Record<FormId, string> = { nai: "ない", pass: "れる", caus: "せる", masu: "ます", tai: "たい", ren: "ながら", dic: "る", pot: "える", ba: "ば", imp: "ろ", vol: "う", te: "て", ta: "た" };
+export const plainTail = (f: FormId) => PLAIN[f];
+export function quickDeck(p: VerbsProgress): Quick[] {
+  const vs = pool(p);
+  // Not the plain form (there is nothing to do), nor endings a verb never takes: 要られる, 分かろ.
+  const forms = openForms(p).filter((f) => f !== "dic");
+  const all = vs.flatMap((v) => forms.filter((f) => can(v, p).some((c) => c.form === f)).map((form) => ({ v, form, tail: PLAIN[form] })));
+  const out: Quick[] = [];
+  for (const x of shuffle(all)) if (out.at(-1)?.v !== x.v && out.at(-1)?.form !== x.form) out.push(x);
+  return out;
+}
+export const quickKey = (x: Quick) => rightKey(x.v, x.form);
+
+// ---- The ear ----
+export async function hearVerb(c: Play, wav: Blob): Promise<HeardVerb> {
+  const q = new URLSearchParams({ v: c.ask.v.id, ...(c.at.frame ? { f: c.at.frame } : { l: String(c.at.line) }) });
+  const res = await fetch(`/api/verbs/hear?${q}`, { method: "POST", body: wav, headers: { "content-type": "audio/wav" } });
+  const d = (await res.json().catch(() => ({}))) as HeardVerb & { error?: string };
+  if (!res.ok) throw new Error(d.error ?? "没连上");
+  return d;
+}
+
+// How long the sentence takes to read; the clock starts after it, so what is timed is the change of the verb.
+export const readMs = (c: Play) => Math.min(2100, 380 + c.ask.zh.length * 48 + plain(c.ask.before).length * 26);
+export const isFast = (ms: number | null) => ms !== null && ms <= GOAL_MS;
+export { FORM_IDS, VERB };
