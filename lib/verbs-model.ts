@@ -340,7 +340,7 @@ export type Cell = { ms: number; n: number; ok: number; run: number; at: number 
 export type VerbState = { days: number; last: string; due: string; n: number; miss: number; story?: boolean; at: number };
 export type VerbsDay = { n: number; ok: number; fast: number; ms: number };
 // scale: the ending drilled last time, so the next sitting takes another; tune: how many tunes were played.
-export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; tune?: number; scale?: { f: string; at: number } };
+export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; dragons?: number; tune?: number; scale?: { f: string; at: number } };
 export const emptyVerbs = (): VerbsProgress => ({ v: {}, c: {}, log: {} });
 export const cellKey = (form: FormId, fam: string) => `${form}:${fam}`;
 
@@ -351,6 +351,9 @@ export function playedCell(c: Cell | undefined, right: boolean, ms: number | nul
 }
 // Right without fail and at once; still slow; not yet.
 export const cellLevel = (c?: Cell): 0 | 1 | 2 | 3 => (!c?.ok ? 0 : c.run >= 2 && c.ms <= GOAL_MS ? 3 : c.run >= 1 && c.ms <= FINE_MS ? 2 : 1);
+
+// What a run without a slip is worth: 3 when the crane is a phoenix.
+export const rankOf = (combo: number): 0 | 1 | 2 | 3 => (combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 3 ? 1 : 0);
 
 const GAPS = [1, 3, 7, 14, 30, 60];
 export function playedVerb(s: VerbState | undefined, right: boolean, day: string, at: number): VerbState {
@@ -377,7 +380,7 @@ export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   };
   const log = { ...a.log };
   for (const [k, v] of Object.entries(b.log)) if (!log[k] || v.n > log[k].n) log[k] = v;
-  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale };
+  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, dragons: Math.max(a.dragons ?? 0, b.dragons ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale };
 }
 
 // The time it takes now, over everything played: the one number that should fall.

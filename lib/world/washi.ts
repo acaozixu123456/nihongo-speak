@@ -135,6 +135,50 @@ export function tancho(g: CanvasRenderingContext2D, S: number) {
   g.fillStyle = tail;
   g.fillRect(0, 0, S * 0.3, S * 0.3);
 }
+// The same sheet as it grows richer, up to the phoenix: 1 gilded, 2 aflame, 3 all fire, with eyes on its wings.
+const RICH: Record<number, { ground: string; rings: string[]; line: string; crown: string }> = {
+  1: { ground: "#fff1cf", rings: ["#f6cf72", "#fff0c4", "#f0b040", "#ffe09a", "#f08a34", "#e8602c", "#d8402a", "#a82a26"], line: "#fffbe6", crown: "#d8261e" },
+  2: { ground: "#ffdf96", rings: ["#ffb03a", "#ffe6a0", "#f58a26", "#ffc858", "#ea5a22", "#dc3820", "#b81e22", "#6e1426"], line: "#fff3c4", crown: "#c81a1a" },
+  3: { ground: "#ff9a30", rings: ["#f4701e", "#ffc24a", "#ea4418", "#ffd66a", "#d42418", "#0e8c8e", "#ffd66a", "#14246e"], line: "#ffeeb0", crown: "#a80f1c" },
+};
+export function plumage(g: CanvasRenderingContext2D, S: number, rank: number) {
+  const c = RICH[rank];
+  if (!c) return tancho(g, S);
+  g.fillStyle = c.ground;
+  g.fillRect(0, 0, S, S);
+  const tip = (x: number, y: number) => {
+    const n = c.rings.length, R = S * 0.8;
+    for (let i = 0; i < n; i++) {
+      const r = R * (1 - i / n), m = 9;
+      // Rows of feathers, each a scallop.
+      for (let k = 0; k <= m; k++) {
+        const a = (k / m) * (Math.PI / 2) + (x ? Math.PI / 2 : -Math.PI / 2), px = x + Math.cos(a) * r * 0.86, py = y + Math.sin(a) * r * 0.86;
+        g.beginPath();
+        g.arc(px, py, (r * 0.86 * Math.PI) / 2 / m / 1.55 + S * 0.012, 0, 7);
+        g.fillStyle = c.rings[i];
+        g.fill();
+        g.lineWidth = S * 0.005;
+        g.strokeStyle = c.line;
+        g.stroke();
+      }
+      g.beginPath();
+      g.arc(x, y, r * 0.86, 0, 7);
+      g.fillStyle = c.rings[i];
+      g.fill();
+    }
+  };
+  tip(S, 0);
+  tip(0, S);
+  for (const [x, y, r, col] of [[S, S, S * 0.24, c.crown], [0, 0, S * 0.28, c.crown]] as [number, number, number, string][]) {
+    const d = g.createRadialGradient(x, y, 0, x, y, r);
+    d.addColorStop(0, col);
+    d.addColorStop(0.62, col);
+    d.addColorStop(0.7, c.line);
+    d.addColorStop(0.78, "rgba(255,220,140,0)");
+    g.fillStyle = d;
+    g.fillRect(x ? S * 0.66 : 0, y ? S * 0.66 : 0, S * 0.34, S * 0.34);
+  }
+}
 function split(t: string, n: number) {
   if (t.length <= n + 2) return [t];
   const at = [...t].findIndex((c, i) => i >= t.length * 0.35 && i <= t.length * 0.7 && "、。".includes(c));

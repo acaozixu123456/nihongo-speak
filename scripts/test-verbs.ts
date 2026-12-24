@@ -77,6 +77,7 @@ s = playedVerb(s, true, "2026-01-02", 3);
 is([s.days, s.due], [2, "2026-01-05"], "day 2");
 is([playedVerb(s, false, "2026-01-05", 4).days, playedVerb(s, false, "2026-01-05", 4).due], [1, "2026-01-06"], "a miss");
 is(mergeVerbs({ ...emptyVerbs(), v: { a: { ...s, at: 5 } } }, { ...emptyVerbs(), v: { a: { ...s, days: 9, at: 4 } } }).v.a.days, 2, "newer wins");
+is(mergeVerbs({ ...emptyVerbs(), dragons: 4 }, { ...emptyVerbs(), dragons: 2 }).dragons, 4, "a dragon once awake stays");
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
 console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms: ${bad ? `${bad} problems` : "all good"}`);

@@ -19,6 +19,7 @@ const MS: Record<string, Record<string, number>> = {
   fx: {
     boom: 1500, boomL: 2900, tear: 520, shard: 900, unfold: 1700, whoosh: 1300, rush: 900, gold: 1900, thud: 420, fizz: 700, wood: 260, crackle: 1800,
     slide: 2300, whale: 5200, fold: 1100, flap: 260, splash: 700, tick: 60, gust: 2600, slash: 620, clang: 1500,
+    roar: 2900, hyu: 1000,
   },
 };
 export const SPEC: Record<string, Record<string, [number, number]>> = {};
@@ -290,10 +291,37 @@ const FX: Record<string, (w: Wave) => Wave> = {
   },
   splash: (w) => wind(paper(w, 120, (u) => u ** 1.4 * 0.5, [700, 4200], (t) => 1.2 * Math.exp(-t / 0.2), 0.005), (t) => 700 + 1900 * Math.exp(-t / 0.12), (t) => Math.exp(-t / 0.14) * Math.min(1, t / 0.008), 0.7),
   tick: (w) => struck(w, [{ f: 2100, a: 1, d: 0.006 }]),
+  // A dragon: a throat as long as a street, fluttering, with the wind of it round the edges.
+  roar: (w) => {
+    const at = (t: number) => 62 + 58 * hill(t, 0.55, 0.36, 0.7) + 14 * hill(t, 1.5, 0.2, 0.5);
+    const f1 = new Filter("band", 420, 1.6), f2 = new Filter("band", 1150, 2.2), f3 = new Filter("band", 2500, 1.6), lo = new Filter("low", 260, 0.8);
+    let p = 0, q = 0;
+    for (let i = 0; i < w.length; i++) {
+      const t = i / RATE, a = Math.min(1, t / 0.09) * (hill(t, 0.6, 0.5, 0.95) + 0.25 * hill(t, 1.6, 0.3, 0.6));
+      if (i % 64 === 0) (f1.set(300 + 420 * hill(t, 0.6, 0.4, 0.7), 1.6), f2.set(800 + 900 * hill(t, 0.6, 0.34, 0.6), 2.2));
+      p += (at(t) * (1 + 0.03 * Math.sin(TAU * 6.3 * t))) / RATE;
+      q += (at(t) * 1.013) / RATE;
+      const saw = 2 * (p % 1) - 1 + 0.8 * (2 * (q % 1) - 1), fl = 0.62 + 0.38 * Math.sin(TAU * (21 + 7 * Math.sin(t * 5)) * t), n = noise();
+      const x = (saw + n * 0.75) * fl;
+      w[i] = a * (lo.run(x) * 1.5 + f1.run(x) * 1.3 + f2.run(x) * 0.8 + f3.run(n * fl) * 0.45);
+    }
+    return w;
+  },
+  // A shell on its way up.
+  hyu: (w) => {
+    let p = 0;
+    const br = new Filter("band", 1900, 1.4);
+    for (let i = 0; i < w.length; i++) {
+      const t = i / RATE, f = 1150 + 1500 * Math.min(1, t / 0.8) ** 0.7 + 38 * Math.sin(TAU * 11 * t), a = Math.min(1, t / 0.08) * Math.max(0, 1 - t / 0.95) ** 0.8;
+      p += f / RATE;
+      w[i] = a * (Math.sin(TAU * p) * 0.6 + 0.16 * Math.sin(TAU * 2 * p) + br.run(noise()) * 0.5);
+    }
+    return w;
+  },
 };
 const LOUD: Record<string, [number, number]> = {
   boom: [0.29, 0.92], boomL: [0.37, 0.9], tear: [0.13, 0.8], shard: [0.05, 0.5], unfold: [0.12, 0.7], whoosh: [0.14, 0.6], rush: [0.14, 0.7], gold: [0.13, 0.5], thud: [0.15, 0.66], fizz: [0.06, 0.38], wood: [0.07, 0.57], crackle: [0.03, 0.46],
-  slide: [0.16, 0.7], whale: [0.1, 0.5], fold: [0.07, 0.6], flap: [0.05, 0.3], splash: [0.1, 0.6], tick: [0.03, 0.4], gust: [0.05, 0.4], slash: [0.12, 0.6], clang: [0.07, 0.5],
+  slide: [0.16, 0.7], whale: [0.1, 0.5], fold: [0.07, 0.6], flap: [0.05, 0.3], splash: [0.1, 0.6], tick: [0.03, 0.4], gust: [0.05, 0.4], slash: [0.12, 0.6], clang: [0.07, 0.5], roar: [0.2, 0.8], hyu: [0.03, 0.2],
 };
 
 function make(inst: string, name: string, ms: number): Wave {

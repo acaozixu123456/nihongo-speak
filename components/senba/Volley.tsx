@@ -8,24 +8,30 @@ import type { Flight } from "@/lib/world/flight";
 import type { Hand } from "./Ask";
 import { RuleRows, Tiles, Why, Word, labelsOf } from "./bits";
 
-// 连发: rack after rack against the clock, one verb to each, flown through as fast as they are answered. secs: twelve
-// in the middle of a flight, sixty when it is flown for the record.
-export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
+// 连发: rack after rack against the clock, one verb to each, flown through as fast as they are answered, while a dragon of
+// blank paper waits ahead: each answer paints one part of it, and the last opens its eyes (画龙点睛). In the middle of a
+// flight it ends with that; when it is flown for the record, sixty seconds, one dragon comes after another.
+const READY = 2300; // it has to be seen coming up first
+export default function Volley({ deck, secs, parts, record, shop, flight, hand, onDone }: {
   deck: Quick[];
   secs: number;
+  parts: number; // answers to one dragon
+  record?: boolean;
   shop: Shop;
   flight: Flight;
   hand: Hand;
-  onDone: (score: number, missed: Quick[]) => void;
+  onDone: (score: number, missed: Quick[], dragons: number) => void;
 }) {
   const [k, setK] = useState(0);
   const [score, setScore] = useState(0);
   const [bad, setBad] = useState<Key | null>(null);
   const [go, setGo] = useState(false);
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState<"" | "time" | "done">("");
+  const [done, setDone] = useState(0); // parts painted, of all the dragons
   const [flash, setFlash] = useState<{ id: number; src: string } | null>(null);
   const from = useRef(0);
   const got = useRef(0);
+  const painted = useRef(0);
   const missed = useRef<Quick[]>([]);
   const wait = useRef<Key | null>(null); // touched before the next rack was there
   const busy = useRef(false);
@@ -35,16 +41,24 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
   const x = deck[k % deck.length];
 
   useEffect(() => {
-    flight.rush(true);
+    flight.rush(true, !record);
     flight.sheet = sheet.current!.offsetTop + sheet.current!.offsetHeight;
-    const a = setTimeout(() => setGo(true), 900);
-    const b = setTimeout(() => setOver(true), 900 + secs * 1000);
-    const c = setTimeout(() => cb.current(got.current, missed.current), 900 + secs * 1000 + 1500);
+    flight.dragon(shop.p.dragons ?? 0);
+    const a = setTimeout(() => setGo(true), READY);
+    const b = setTimeout(() => setOver((o) => o || "time"), READY + secs * 1000);
     return () => {
-      [a, b, c].forEach(clearTimeout);
+      [a, b].forEach(clearTimeout);
       flight.rush(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight, secs]);
+  // Painted to the end, it flies over us first; otherwise it goes under again.
+  useEffect(() => {
+    if (!over) return;
+    if (over === "time") flight.dragonGoes();
+    const t = setTimeout(() => cb.current(got.current, missed.current, Math.floor(painted.current / parts)), over === "done" ? 5400 : 2600);
+    return () => clearTimeout(t);
+  }, [over, flight, parts]);
   // The next rack goes up once the crane is through this one.
   useEffect(() => {
     if (!go || over) return;
@@ -68,7 +82,9 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
     const made = playKey(x.v, x.tail, right);
     if (key === right || playKey(x.v, x.tail, key).kana === made.kana) {
       busy.current = true;
-      flight.right(key, { grade: bad ? "ok" : "fast", fixed: !!bad });
+      const n = ++painted.current, last = n % parts === 0;
+      setDone(n);
+      flight.right(key, { grade: bad ? "ok" : "fast", fixed: !!bad, stroke: last ? 1 : (n % parts) / parts, more: record });
       flight.pluck(got.current);
       buzz();
       if (!bad) {
@@ -78,6 +94,8 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
         const took = performance.now() - from.current;
         shop.update((p) => countQuick(p, x, took));
       }
+      if (last) shop.update((p) => ({ ...p, dragons: (p.dragons ?? 0) + 1 }));
+      if (last && !record) setOver("done");
       setFlash({ id: k, src: made.src });
       setBad(null);
       setK(k + 1);
@@ -100,20 +118,34 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
   }, [hand]);
   return (
     <>
-      <div ref={sheet} className={`fw-card volley${go ? "" : " ready"}`}>
-        <div className={`fw-fuse${go ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
-        {!go ? <h2 className="fw-shout">连发</h2> : over ? <h2 className="fw-shout">{score} 连</h2> : (
+      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : ""}`}>
+        <div className={`fw-fuse${go && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
+        {!go ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
             <p className="kg-ja fw-quick" key={`q${k}`} lang="ja"><Word v={x.v} tail={x.tail} s={bad ? playKey(x.v, x.tail, bad) : undefined} look={bad ? "bad" : "ask"} />{tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
             <p className={bad ? "fw-why" : "fw-zh"} lang="zh-Hans">{bad ? <Why text={whyWrong(x.v, x.tail, bad)} /> : x.v.zh}</p>
           </>
         )}
       </div>
-      {go && <div className="fw-count" key={score} aria-live="polite"><b>{score}</b></div>}
+      {go && !over && (
+        <div className="fw-count" key={done} aria-live="polite">
+          {record && <b>{score}</b>}
+          <p><DragonSign /><span>{done % parts} / {parts}</span></p>
+        </div>
+      )}
       <p className="fw-flash" key={`f${flash?.id}`} lang="ja">{flash && <Tiles src={flash.src} />}</p>
     </>
   );
 }
 
+export const DragonSign = () => (
+  <svg viewBox="0 0 40 30" width="33" height="25" aria-hidden fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 24c5 4 10 1 10-4s4-9 9-6 3 9 8 9 7-5 5-10" stroke="#e5482d" strokeWidth="5" />
+    <path d="M3 24c5 4 10 1 10-4s4-9 9-6 3 9 8 9 7-5 5-10" stroke="#ffc55a" strokeWidth="1.4" />
+    <path d="M29 12c0-5 3-8 7-7l3 3-2 5-5 2z" fill="#e5482d" stroke="#e5482d" strokeWidth="1.5" />
+    <path d="M31 6l-4-4M35 5l-1-4" stroke="#ffc55a" strokeWidth="2" />
+    <circle cx="35" cy="8.500" r="1.300" fill="#fff" />
+  </svg>
+);
 export const Missed = ({ list }: { list: Quick[] }) =>
   list.length ? <RuleRows rows={[...new Map(list.map((m) => [m.v.id, { v: m.v, tail: m.tail }])).values()].slice(0, 5)} onHear={sayText} /> : null;
