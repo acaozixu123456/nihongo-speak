@@ -179,43 +179,35 @@ export function piece(clip: string, mimeType = "audio/mp3", timeoutMs = 25000, h
 // 动词琴: which of these was said? A lone conjugated verb written down freely comes out as whatever is most
 // usual (a spoken 飲みない came back as 飲めない, 飲むば as 飲めば, 帰て as 帰って: the very mistakes being
 // listened for), so the ear is given what each right and wrong way sounds like and only has to pick.
-// how: ways of asking, compared on production (?try=) with recordings of right and wrong forms, since there
-// is no key to try them with anywhere else.
-const nSchema = { type: "INTEGER" };
-const PICKS: { schema: object; ask: string; slow?: boolean }[] = [
-  {
-    schema: { type: "OBJECT", properties: { heard: { type: "STRING" }, n: nSchema }, required: ["heard", "n"], propertyOrdering: ["heard", "n"] },
-    ask: "- heard：動詞の部分を、聞こえた音のとおりにひらがなで書く。直さない。\n- n：いちばん近い候補の番号。",
-  },
-  {
-    schema: { type: "OBJECT", properties: { n: nSchema, heard: { type: "STRING" } }, required: ["n", "heard"], propertyOrdering: ["n", "heard"] },
-    ask: "- n：いちばん近い候補の番号。この学習者の活用は半分以上間違っているので、正しい形だと決めつけない。\n- heard：動詞の部分を、聞こえた音のとおりにひらがなで書く。直さない。",
-  },
-  {
-    schema: { type: "OBJECT", properties: { morae: { type: "ARRAY", items: { type: "STRING" } }, n: nSchema }, required: ["morae", "n"], propertyOrdering: ["morae", "n"] },
-    ask: "- morae：動詞の部分を一拍ずつ、聞こえた音のとおりにひらがなで並べる（例：「た」「べ」「っ」「て」）。この学習者の活用は半分以上間違っているので、正しい形だと決めつけない。詰まる間があれば「っ」、母音はあ・い・う・え・おのどれかをよく聞く。\n- n：morae にいちばん近い候補の番号。",
-  },
-];
-export async function pickHeard(clip: string, options: string[], how = 0): Promise<{ heard: string; n: number }> {
-  const p = PICKS[how % 3] ?? PICKS[0];
+// Written out one mora at a time and played a third slower: on 88 recordings of right and wrong forms this
+// never called a right one wrong and let 6 of 44 wrong ones through; written as one word at normal speed it
+// was 1 and 7.
+const pickSchema = {
+  type: "OBJECT",
+  properties: { morae: { type: "ARRAY", items: { type: "STRING" } }, n: { type: "INTEGER" } },
+  required: ["morae", "n"],
+  propertyOrdering: ["morae", "n"],
+};
+export async function pickHeard(clip: string, options: string[]): Promise<{ heard: string; n: number }> {
   const text = `日本語学習者が動詞をひとつ言った短い録音です。前後に助詞つきの名詞などが付くこともあります。
 下の候補は音の書き取りで、活用を間違えた形（実在しない形）も混ざっています。どれが正しい日本語かは関係ありません。間違った形が聞こえたら、直さずにその形を選んでください。
 決め手は語尾の直前の一拍（例：のま／のみ／のむ／のめ／のも／のん／のっ／のい）と、小さい「っ」「ん」があるかどうかです。そこをよく聞いてください。
-${p.ask}
+- morae：動詞の部分を一拍ずつ、聞こえた音のとおりにひらがなで並べる（例：「た」「べ」「っ」「て」）。この学習者の活用は半分以上間違っているので、正しい形だと決めつけない。詰まる間があれば「っ」、母音はあ・い・う・え・おのどれかをよく聞く。
+- n：morae にいちばん近い候補の番号。
 どの候補とも違う言葉なら n は 0。日本語の声が聞こえなければ -1。
 候補：
 ${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}`;
-  const parts = [{ text }, { inlineData: { mimeType: "audio/wav", data: how >= 3 ? slower(clip) : clip } }];
+  const parts = [{ text }, { inlineData: { mimeType: "audio/wav", data: slower(clip) } }];
   const door = (n: number) => (n === 1 && tokyo ? tokyo : n === 2 && studio() ? "studio" : "global");
-  const r = await hedged((n) => ask<{ heard?: string; morae?: string[]; n: number }>(parts, p.schema, 9000, { temperature: 0, maxTokens: 1000, place: door(n) }), 2200, 3);
-  return { heard: r.heard ?? (r.morae ?? []).join(""), n: r.n };
+  const r = await hedged((n) => ask<{ morae: string[]; n: number }>(parts, pickSchema, 9000, { temperature: 0, maxTokens: 1000, place: door(n) }), 2200, 3);
+  return { heard: r.morae.join(""), n: r.n };
 }
-// The same samples said to be fewer a second: a third slower, so a short っ is longer to hear.
+// The same samples said to be fewer a second, so a short っ is longer to hear.
 function slower(clip: string) {
   const b = Buffer.from(clip, "base64");
-  const rate = b.readUInt32LE(24);
-  b.writeUInt32LE(Math.round(rate * 0.75), 24);
-  b.writeUInt32LE(Math.round(rate * 0.75) * 2, 28);
+  const rate = Math.round(b.readUInt32LE(24) * 0.75);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * 2, 28);
   return b.toString("base64");
 }
 
