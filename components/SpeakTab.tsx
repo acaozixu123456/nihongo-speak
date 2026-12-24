@@ -12,9 +12,10 @@ import { RetellRow } from "./RetellRows";
 import { nextOnPath, readSeeds } from "@/lib/client/drill";
 import { dueHito, readHito } from "@/lib/client/hitokoto";
 import { dueCount } from "@/lib/client/kintsugi";
+import { verbSpeed } from "@/lib/client/verbs-peek";
 
 // 話す: 型ドリル first (what the learner uses most: the next 型 on its list, one tap to start), then 场景对话
-// (the scene whose next round is due, one tap into its conversation), then 错题本 and
+// (the scene whose next round is due, one tap into its conversation), then 动词琴, 错题本 and
 // 私の一言 (sentences from their own day), each with how many are due today, then today's 三回話す; everything else (stories
 // to tell again, calls, scenes, 瞬間, 予行演習) folded under 更多.
 export default function SpeakTab() {
@@ -41,6 +42,7 @@ export default function SpeakTab() {
   const mine = hydrated ? readHito() : [];
   const due = hydrated ? dueHito(mine).length : 0;
   const cracks = hydrated ? dueCount() : 0;
+  const speed = hydrated ? verbSpeed() : null;
   // The scene whose conversation comes next: one whose next round has come due, else a new one.
   const scene = hydrated ? talkNext(p) : null;
 
@@ -81,6 +83,10 @@ export default function SpeakTab() {
       )}
       {hydrated && (
         <div className="pl-grid sp-mine">
+          <Link href="/verbs" className="pl">
+            <b lang="zh-Hans">动词琴</b>
+            <span>{speed ? `平均 ${(speed / 1000).toFixed(1)} 秒` : ""}</span>
+          </Link>
           <Link href="/kintsugi" className="pl">
             <b lang="zh-Hans">错题本</b>
             <span />

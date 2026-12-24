@@ -176,6 +176,28 @@ export function piece(clip: string, mimeType = "audio/mp3", timeoutMs = 25000, h
   return hedged((n) => ask(parts, pieceSchema, timeoutMs, { temperature: n ? 0.4 : 0, maxTokens, place: door(n) }), hedgeMs, tries);
 }
 
+// 动词琴: which of these was said? A lone conjugated verb written down freely comes out as whatever is most
+// usual (a spoken 飲みない came back as 飲めない, 飲むば as 飲めば, 帰て as 帰って: the very mistakes being
+// listened for), so the ear is given what each right and wrong way sounds like and only has to pick.
+const pickSchema = {
+  type: "OBJECT",
+  properties: { heard: { type: "STRING" }, n: { type: "INTEGER" } },
+  required: ["heard", "n"],
+  propertyOrdering: ["heard", "n"],
+};
+export function pickHeard(clip: string, options: string[]): Promise<{ heard: string; n: number }> {
+  const text = `日本語学習者が動詞をひとつ言った短い録音です。前後に助詞つきの名詞などが付くこともあります。
+下の候補は音の書き取りで、活用を間違えた形（実在しない形）も混ざっています。どれが正しい日本語かは関係ありません。間違った形が聞こえたら、直さずにその形を選んでください。
+決め手は語尾の直前の一拍（例：のま／のみ／のむ／のめ／のも／のん／のっ／のい）と、小さい「っ」「ん」があるかどうかです。そこをよく聞いてください。
+- heard：動詞の部分を、聞こえた音のとおりにひらがなで書く。直さない。
+- n：いちばん近い候補の番号。どの候補とも違う言葉なら 0。日本語の声が聞こえなければ -1。
+候補：
+${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}`;
+  const parts = [{ text }, { inlineData: { mimeType: "audio/wav", data: clip } }];
+  const door = (n: number) => (n === 1 && tokyo ? tokyo : n === 2 && studio() ? "studio" : "global");
+  return hedged((n) => ask(parts, pickSchema, 9000, { temperature: 0, maxTokens: 1000, place: door(n) }), 2200, 3);
+}
+
 const styleOf = (id: string) => {
   const p = people.find((x) => x.id === id);
   return p ? `${p.name}。${p.persona.split("話し方：")[1] ?? ""}` : "友達。くだけた話し方";

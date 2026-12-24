@@ -16,6 +16,7 @@ export const DAILY = {
   kokoro: 10, // 心で答える question sets (Opus)
   mistake: 20, // 错题本: mistakes added by hand (Opus)
   mistakeAsk: 150, // 错题本: free answers judged and the student's replies (Opus)
+  verbsHear: 900, // 动词琴: one short spoken verb each (Gemini Flash, a fraction of a cent)
 } as const;
 export type Kind = keyof typeof DAILY;
 

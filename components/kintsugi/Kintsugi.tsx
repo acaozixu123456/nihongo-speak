@@ -101,10 +101,13 @@ export default function Kintsugi() {
           );
         })}
       </section>
-      <button className="kg-flashin" onClick={() => { unlock(); go({ v: "flash" }); }}>
-        <b>⚡ 快闪 45 秒</b>
-        {!!progress.rush && <span>最高 {progress.rush}</span>}
-      </button>
+      <div className="kg-more">
+        <button className="kg-flashin" onClick={() => { unlock(); go({ v: "flash" }); }}>
+          <b>⚡ 快闪 45 秒</b>
+          {!!progress.rush && <span>最高 {progress.rush}</span>}
+        </button>
+        <Link className="kg-flashin" href="/verbs?from=kintsugi"><b>🎹 动词琴</b></Link>
+      </div>
     </main>
   );
 }

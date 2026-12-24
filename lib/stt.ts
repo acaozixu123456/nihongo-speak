@@ -34,7 +34,7 @@ export async function recognize(wav: ArrayBuffer, _referenceText?: string, via?:
 
 // 16-bit mono WAV (lib/client/recorder.ts encodeWav): at least 0.15 s of 30 ms frames louder than
 // -38 dBFS. Speech into a phone sits around -25 to -15; a quiet room well under -45.
-function voiced(wav: ArrayBuffer) {
+export function voiced(wav: ArrayBuffer) {
   const pcm = new Int16Array(wav, 44, Math.floor((wav.byteLength - 44) / 2));
   const rate = new DataView(wav).getUint32(24, true) || 16000;
   const frame = Math.round(rate * 0.03);
