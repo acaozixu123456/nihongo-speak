@@ -2,24 +2,13 @@
 // phrase just played, and a right answer brings the next phrase in on the next beat, melody and all. The longer
 // the run of right answers, the more of the band joins in. Notes are handed to Web Audio a moment ahead of time,
 // so what the page is doing never shakes the beat.
-import { SPEC } from "./band-spec";
+import { SPEC } from "./synth";
 import type { Phrase, Song } from "./songs";
 
 export type Bank = { buf: AudioBuffer; from: number };
 export type Hit = { at: number; kind: "phrase" | "note" | "beat"; n: number; lift?: boolean };
 type Cue = { p: Phrase; lift: boolean; first: boolean; n: number; mute?: boolean };
 type FxName = keyof (typeof SPEC)["fx"] | string;
-
-// The decoder may put a little silence before the file; a click at 100 ms says where it really begins.
-export async function decodeBank(ctx: BaseAudioContext, data: ArrayBuffer): Promise<Bank> {
-  const buf = await ctx.decodeAudioData(data);
-  const x = buf.getChannelData(0);
-  const n = Math.min(x.length, Math.floor(buf.sampleRate * 0.165));
-  let top = 0;
-  let at = 0;
-  for (let i = 0; i < n; i++) if (Math.abs(x[i]) > top) (top = Math.abs(x[i])), (at = i);
-  return { buf, from: at / buf.sampleRate - 0.1 };
-}
 
 const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const CHORD: Record<string, [number, number, number]> = { C: [0, 4, 7], Dm: [2, 5, 9], D: [2, 6, 9], Em: [4, 7, 11], E: [4, 8, 11], F: [5, 9, 12], G: [7, 11, 14], Am: [9, 12, 16] };
