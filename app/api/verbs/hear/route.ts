@@ -8,7 +8,7 @@ import { FRAMES, VERB, frameAsk, hearings, lineAsk } from "@/lib/verbs-model";
 // Was the verb said in the right form? ?v=飲む&f=nai (a sentence pattern) or &l=2 (a line of its story), the
 // recording as the body. The ways it can come out are made here from the verb, never taken from the request.
 // key: the piano key that gives what was heard, when it is a known slip. none: no voice. other: another word.
-export type HeardVerb = { ok: boolean; key: string | null; kana: string; none?: boolean; other?: boolean; ms: number };
+export type HeardVerb = { ok: boolean; key: string | null; kana: string; none?: boolean; other?: boolean; ms: number; raw?: string };
 
 export async function POST(request: Request) {
   const q = new URL(request.url).searchParams;
@@ -25,13 +25,13 @@ export async function POST(request: Request) {
   // In another order every time, so no place in the list is favoured.
   const options = hearings(a).map((o) => ({ o, r: Math.random() })).sort((x, y) => x.r - y.r).map((x) => x.o);
   try {
-    const { heard, n } = await pickHeard(Buffer.from(wav).toString("base64"), options.map((o) => o.kana));
+    const { heard, n } = await pickHeard(Buffer.from(wav).toString("base64"), options.map((o) => o.kana), Number(q.get("try") ?? 0));
     const kana = hira(heard).replace(/[^ぁ-ゖー]/g, "");
     const ms = Date.now() - t0;
     // What it wrote down is one of the ways itself: that settles it, whatever number came with it.
     const exact = options.find((o) => o.kana === kana);
     const hit = exact ?? options[n - 1];
-    if (hit) return NextResponse.json({ ok: hit.ok, key: hit.key, kana: hit.kana, ms } satisfies HeardVerb);
+    if (hit) return NextResponse.json({ ok: hit.ok, key: hit.key, kana: hit.kana, ms, raw: `${kana}/${options[n - 1]?.kana ?? n}` } satisfies HeardVerb);
     return NextResponse.json({ ok: false, key: null, kana, ...(n < 0 || !kana ? { none: true } : { other: true }), ms } satisfies HeardVerb);
   } catch (e) {
     console.error("verbs hear:", e instanceof Error ? e.message : e);
