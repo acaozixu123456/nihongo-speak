@@ -85,7 +85,7 @@ export class Band {
     comp.attack.value = 0.006;
     comp.release.value = 0.2;
     const master = ctx.createGain();
-    master.gain.value = 0.92;
+    master.gain.value = 0.7;
     comp.connect(master).connect(out);
     this.musicG = ctx.createGain();
     this.hushG = ctx.createGain();
@@ -227,8 +227,8 @@ export class Band {
     this.tone.frequency.setTargetAtTime(on ? 720 : 15000, this.ctx.currentTime, on ? 0.05 : 0.25);
   }
 
-  // The next phrase, from the next beat that leaves time for a shell to climb. Returns when the shell should
-  // burst: with the phrase if that is soon (or whole: however long that takes), else on a beat of its own while the
+  // The next phrase, from the next beat that leaves time for the crane to get there. Returns when the drum should
+  // tear: with the phrase if that is soon (or whole: however long that takes), else on a beat of its own while the
   // last phrase finishes.
   cue(p: Phrase, lift: boolean, first: boolean, n: number, lead = 0.34, whole = false): number {
     const now = this.ctx.currentTime;

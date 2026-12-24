@@ -372,7 +372,9 @@ uniform vec3 uCam; uniform vec4 uHole; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k; float dx=.34+k*.075; float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
-  float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float top=-3.5+rounds(q,6.4,s)*.52+rounds(q+3.,2.3,s+40.)*.42+swell*2.3+smoothstep(12.,60.,side)*2.6;
+  float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float a=rounds(q,6.4,s), b=rounds(q+3.,2.3,s+40.);
+  // A valley runs through them where we fly, so that nothing on the way stands in cloud.
+  float top=mix(-3.1+a*.30+b*.30+swell*.8, -3.5+a*.52+b*.42+swell*2.3, smoothstep(5.,14.,side))+smoothstep(12.,60.,side)*2.6;
   // Far out to the sides they pile up into towers.
   float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,90.,side)*smoothstep(.55,.95,tw)*(15.+rounds(q,17.,s+9.)*.9);
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));

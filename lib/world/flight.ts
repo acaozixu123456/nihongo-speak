@@ -779,6 +779,8 @@ export class Flight {
   private leap: { t: number; T: number; s: number; side: number; big: number } | null = null;
   // big: 0 its back only, 1 out of the clouds, 2 right over us, 3 all of it, from one side of the sky to the other.
   whaleUp(big: 0 | 1 | 2 | 3, side = 1) {
+    // Not on the way to the doors: it would swim through the paper.
+    if (this.going) return;
     this.leap = { t: 0, T: [5.6, 5.6, 7.4, 6.6][big], s: this.s + [62, 62, 74, 124][big], side, big };
     this.whale.lit.value = [0.35, 0.7, 1.05, 0.8][big];
     this.after(0.8, () => (this.band?.fx("whale", 0.8), this.band?.fx("boomL", 0.36, { rate: 0.7 })));
@@ -787,12 +789,14 @@ export class Flight {
     const L = this.leap, w = this.whale;
     w.mesh.visible = !!L;
     if (!L) return void (this.clouds.hole.value.w = near(this.clouds.hole.value.w, 0, 2, dt));
-    L.t += dt;
+    // With doors ahead it goes under sooner, and well before them.
+    L.t += dt * (this.going ? 1.9 : 1);
     const u = L.t / L.T;
     if (u >= 1) return void (this.leap = null);
     const over = L.big === 2, across = L.big === 3, h = [13, 24, 44, 33][L.big], out = this.W > this.H ? 30 : 21, base = across ? -22 : -26;
     const high = (q: number) => base + (h - base) * Math.sin(Math.PI * Math.min(1, q)) ** 0.9, y = high(u), on = over ? 27 : across ? 25 : 30, side = across ? 78 / L.T : on;
     L.s += dt * on;
+    if (this.going) L.s = Math.min(L.s, Math.max(this.doors.s - 44, L.s - dt * on * 2));
     const s = L.s, z = -s, x = wayX(z) + L.side * (over ? 15 - 26 * u : across ? 39 - 78 * u : out - 9 * u);
     const pitch = Math.atan2(high(u + 0.02) - y, side * L.T * 0.02) * (across ? 0.55 : 0.82);
     w.pose.value.makeRotationFromEuler(new THREE.Euler(pitch, L.side * (over ? 0.42 : across ? 1.2 : 0.16), -L.side * Math.sin(Math.PI * u) * (across ? 0.24 : 0.5), "YXZ")).setPosition(x, y, z);
