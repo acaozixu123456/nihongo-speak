@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  count, drilled, formSitting, isFast, metVerb, openForms, plainTail, pool, quickDeck, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
+  count, cranes, drilled, formSitting, isFast, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -19,6 +19,7 @@ import { Cross } from "@/components/kintsugi/Signs";
 import Album, { FormPage, VerbPage, samples } from "./Album";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { Missed } from "./Volley";
+import HowTo from "./HowTo";
 import { FormName, MiniRack, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 type Flown = { key: Key; grade: Grade | null }; // grade null: not right the first time
@@ -33,8 +34,6 @@ type View =
   | { v: "form"; form: FormId };
 
 const played = (cards: Card[]) => cards.filter((c) => c.k === "play").length;
-// Every right answer there ever was is a crane.
-export const cranes = (p: VerbsProgress) => Object.values(p.c).reduce((n, c) => n + c.ok, 0);
 
 // Which country each card is flown in. A whole sitting goes once round the year and up above the clouds, one part of it
 // in each season; a short one sees a season or two, not the same every day.
@@ -173,16 +172,18 @@ export default function Senba() {
 
 function Home({ p, ready, from, flight, onStart, onRush, onAlbum }: { p: VerbsProgress; ready: boolean; from: string; flight: Flight | null; onStart: () => void; onRush: () => void; onAlbum: () => void }) {
   const [music, setMusic] = useState(true);
+  const [how, setHow] = useState(false);
   useEffect(() => setMusic(musicOn()), []);
   const n = cranes(p);
   return (
     <>
       <header className="fw-bar">
         <Link href={from} className="fw-back" aria-label="返回">←</Link>
+        <button className="fw-how" aria-label="怎么玩" onClick={() => setHow(true)}>怎么玩</button>
         <button className={`fw-note-btn${music ? "" : " off"}`} aria-pressed={music} aria-label="音乐" onClick={() => { renewAudio(); void flight?.sound(); flight?.setMusic(!music); setMusic(!music); }}>♪</button>
       </header>
-      <h1 className="fw-title"><span>言灵</span><span>千羽</span></h1>
-      <div className="fw-dock">
+      {how ? <HowTo ready={ready} onStart={onStart} onClose={() => setHow(false)} /> : <h1 className="fw-title"><span>言灵</span><span>千羽</span></h1>}
+      <div className="fw-dock" hidden={how}>
         {n > 0 && <p className="fw-cranes"><Crane /><b>{n}</b> / {Math.max(1000, Math.ceil((n + 1) / 1000) * 1000)}</p>}
         <button className="fw-go" disabled={!ready} onClick={onStart}>起飞</button>
         <div className="fw-two">
@@ -231,7 +232,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
 
   useEffect(() => {
     alive.current = true;
-    setVoice(!readSilent());
+    // The first few by touch, whatever was chosen elsewhere: one new thing at a time.
+    setVoice(!readSilent() && readTaught().n >= 3);
     const here = way.get(view.cards[0]) ?? "haru";
     flight.start(here);
     flight.prepare(here);
@@ -362,7 +364,10 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         <div className="fw-dots9" aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
           {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? "miss" : ""}${card.k === "play" && card.slot === i && !rush ? " at" : ""}`} />)}
         </div>
-        <button className={`fw-voice${voice ? " on" : ""}`} aria-pressed={voice} onClick={toggle}>{voice ? "出声" : "不出声"}</button>
+        <div className="fw-seg" role="group" aria-label="怎么回答">
+          <button aria-pressed={!voice} onClick={() => voice && toggle()}>点</button>
+          <button aria-pressed={voice} onClick={() => !voice && toggle()}>说</button>
+        </div>
       </header>
       {name && <p className="fw-song" lang="ja">♪ {view.song.name}</p>}
       {note && <p className="fw-err">{note}</p>}
@@ -381,7 +386,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
               onResult={(r, k) => result(card, r, k)}
               onNext={next}
               onRedo={redo}
-              onNoMic={() => { setVoice(false); setNote("麦克风没打开，先点纸灯"); }}
+              onNoMic={() => { setVoice(false); setNote("麦克风没打开，先用手点"); }}
             />
           )}
           {card.k === "meet" && <Meet v={card.v} onNext={next} />}

@@ -64,6 +64,14 @@ export function tailLabel(tail: string): string {
   return form === "dic" ? "原形" : `〜${t}`;
 }
 
+// The same while the verb is still as the dictionary has it: 遊[ぶ]た, 飲[む]ます, where the kana in the box is what has
+// to change. Such an ending doesn't show which of two it is (飲みます, 飲めます): its tag says so.
+export function askedTail(tail: string): string {
+  const f = formOf(tail), t = flat(tail);
+  return f === "dic" || f === "imp" || f === "pot" ? t.slice(1) : t;
+}
+export const tagOf = (f: FormId): string => (["pot", "pass", "caus", "vol", "imp", "dic"].includes(f) ? FORMS[f].zh : "");
+
 // ---- A verb ----
 export type Line = { before: Src; tail: string; after: Src; zh: string };
 export type FrameUse = { id: string; zh: string };
@@ -95,8 +103,14 @@ export const columnOf = (v: Verb) => (v.cls === "s" ? ROWS["す"] : v.cls === "k
 // The part that never changes, with its reading: 飲{の}, 食{た}べ, and for 来る the 来 whose reading does change.
 export const stemOf = (v: Verb): Src => (v.cls === "k" ? "来" : v.src.slice(0, -1).replace(v.cls === "s" ? /す$/ : /$^/, ""));
 
-// The same without readings, for the pedal: 食べ. する and 来る leave す and く behind.
-export const plainStem = (v: Verb) => plain(v.src).slice(0, -1);
+// The part that does: the last kana, and all of する and 来る.
+export const lastOf = (v: Verb): Src => (v.cls === "k" ? v.src : v.cls === "s" ? "する" : v.src.slice(-1));
+
+// The drums that make sense for it: the sound changes only before て and た, the one without る only where there is a る.
+export function hung(v: Verb, form: FormId | null): Key[] {
+  const x = !form || FORMS[form].row === "x";
+  return KEYS.filter((k) => (k === "ped" ? v.id.endsWith("る") : x || !BLACK.includes(k)));
+}
 
 export type Shape = { key: Key; hit: string; tail: string; src: Src; ja: string; kana: string };
 const voiced = (t: string) => t.replace(/^て/, "で").replace(/^た/, "だ").replace(/^ちゃ/, "じゃ");
@@ -295,26 +309,25 @@ const trim = (s: string) => hira(s).replace(/[、。…！？\s]/g, "");
 // Why the key played was wrong, in one short Chinese line.
 export function whyWrong(v: Verb, tail: string, key: Key | null): string {
   const form = formOf(tail);
-  const right = rightKey(v, form);
-  const col = columnOf(v);
+  const s = shape(v, tail);
   const last = v.id.at(-1)!;
-  if (v.cls === "1") return right === "ped" ? `${v.id}：去掉『る』，加「${shape(v, tail).tail.replace(/[、。]/g, "")}」` : right === "e" ? `${v.id}：る 变 れ` : right === "o" ? `${v.id}：る 变 ろ` : `${v.id}：原样不变`;
-  if (v.cls === "s") return `する 是特别的：${plain(shape(v, tail).src)}`;
-  if (v.cls === "k") return `来る 是特别的：读「${shape(v, tail).hit}」`;
-  if (key === "ped" && last === "る") return `${v.id} 是五段，る 也要变：${col.join(" ")}`;
+  const rest = askedTail(tail).replace(/[、。]/g, "");
+  const add = rest ? `，再接 ${rest}` : "";
+  if (form === "dic") return "这里用原形，不用变";
+  if (v.cls === "1") return s.key === "ped" ? `${v.id}：去掉『る』，加「${s.tail.replace(/[、。]/g, "")}」` : `${v.id}：る 变「${s.hit}」${add}`;
+  if (v.cls === "s") return `する 是特别的：${s.ja.slice(plain(v.src).length - 2)}`;
+  if (v.cls === "k") return `来る 是特别的：读「${s.hit}」`;
+  if (key === "ped") return `${v.id} 的 る 不能去掉，要变「${s.hit}」`;
   if (form === "te" || form === "ta") {
-    if (v.id === "行く") return "行く 是特别的：行って、行った";
     const t = form === "te" ? "て" : "た";
+    if (v.id === "行く") return `行く 是特别的：く 变「っ${t}」`;
     if ("うつる".includes(last)) return `う・つ・る 结尾，变「っ${t}」`;
     if ("むぶぬ".includes(last)) return `む・ぶ・ぬ 结尾，变「ん${voiced(t)}」`;
     if (last === "く") return `く 结尾，变「い${t}」`;
     if (last === "ぐ") return `ぐ 结尾，变「い${voiced(t)}」`;
     return `す 结尾，变「し${t}」`;
   }
-  const row = { a: "あ", i: "い", u: "う", e: "え", o: "お" }[right as "a"];
-  if (form === "dic") return `${v.id}：原样不变`;
-  const [name, more] = tailLabel(tail).split(" ");
-  return `${name} ${more || !name.startsWith("〜") ? "用" : "接"}「${row}」段：${col[WHITE.indexOf(right)]}`;
+  return `${last} 变「${s.hit}」${add}`;
 }
 
 // ---- Progress ----

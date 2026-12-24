@@ -2,10 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { rich, type Src } from "@/lib/kintsugi-model";
-import { BLACK, KEYS, WHITE, columnOf, formOf, plainStem, rightKey, shape, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
+import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, rightKey, shape, stemOf, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
 import { isFast, plainTail } from "@/lib/client/verbs";
 import { seedOf, washi } from "@/lib/world/washi";
 import { Bits } from "@/components/kintsugi/Ja";
+import { Cross } from "@/components/kintsugi/Signs";
 
 // Small parts the pages of 言灵千羽 share.
 export const Tiles = ({ src }: { src: Src }) => (
@@ -14,13 +15,40 @@ export const Tiles = ({ src }: { src: Src }) => (
 export const secs = (ms: number) => (ms / 1000).toFixed(1);
 
 // What came out, with the kana the key gave standing out: 飲 ま ない.
-export function Form({ s, tone }: { s: Shape; tone: "ok" | "bad" | "ink" }) {
+export function Form({ s, tone, late }: { s: Shape; tone: "ok" | "ink"; late?: boolean }) {
   // 来る keeps its kanji whatever the key, so all of it is marked.
   const whole = !s.hit || s.src.startsWith("来");
   const cut = whole ? 0 : s.src.length - s.tail.length - s.hit.length;
   return (
-    <span className={`fw-form ${tone}`}>
+    <span className={`fw-form ${tone}${late ? " late" : ""}`}>
       {whole ? <Tiles src={s.src} /> : <><Tiles src={s.src.slice(0, cut)} /><b>{s.hit}</b>{s.tail}</>}
+    </span>
+  );
+}
+
+// The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; and
+// 遊[ん]だ, waiting for its drum, when it is shown. known, given: whether the verb and its ending are told; a verb that
+// has to be found stands there in Chinese.
+export function Word({ v, tail, s, look = "ask", known = true, given = true, late, box }: {
+  v: Verb;
+  tail: string;
+  s?: Shape; // what was made, or is to be
+  look?: "ask" | "bad" | "wait";
+  known?: boolean;
+  given?: boolean;
+  late?: boolean; // its kana is still on the way
+  box?: React.Ref<HTMLSpanElement>;
+}) {
+  const ask = look === "ask" || !s;
+  const kuru = v.cls === "k";
+  return (
+    <span className={`fw-verb ${look}`}>
+      {ask && !known ? <span className="fw-hid" lang="zh-Hans">{v.zh.replace(/\(.*?\)/, "")}</span> : !kuru && <Tiles src={stemOf(v)} />}
+      <span className={`fw-box${late ? " late" : ""}`} ref={box}>
+        {ask ? (known ? <Tiles src={lastOf(v)} /> : "？") : s.hit ? (kuru ? <Tiles src={`来{${s.hit}}`} /> : s.hit) : <s><Tiles src={lastOf(v)} /></s>}
+        {look === "bad" && <i><Cross /></i>}
+      </span>
+      {ask ? (given ? <span className="fw-tail">{askedTail(tail)}</span> : <span className="fw-open">？</span>) : <span className="fw-tail">{s.tail}</span>}
     </span>
   );
 }
@@ -58,11 +86,10 @@ export function RuleRows({ rows, onHear }: { rows: { v: Verb; tail: string; ms?:
 export const keysOf = (rows: { v: Ask["v"]; tail: string }[]): Partial<Record<Key, "good">> =>
   Object.fromEntries(KEYS.filter((k) => rows.some((r) => "51".includes(r.v.cls) && rightKey(r.v, formOf(r.tail)) === k)).map((k) => [k, "good" as const]));
 
-// What each drum says for this verb: 飲む ま み む め も. When the word has to be found first, only the rows are written,
-// あ い う え お, so they don't give it away.
+// What each drum says for this verb: 飲む ま み む め も, and the long one that its る goes.
 export const labelsOf = (v: Verb | null): Record<Key, string> => {
   const c = v ? columnOf(v) : ["あ", "い", "う", "え", "お"];
-  return { a: c[0], i: c[1], u: c[2], e: c[3], o: c[4], tsu: "っ", n: "ん", ii: "い", ped: v ? plainStem(v) : "−る" };
+  return { a: c[0], i: c[1], u: c[2], e: c[3], o: c[4], tsu: "っ", n: "ん", ii: "い", ped: "−る" };
 };
 // The rack of drums, small and flat, for the pages.
 const ROWS: Key[][] = [BLACK, WHITE, ["ped"]];

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { play as playKey, rightKey, whyWrong, type Key } from "@/lib/verbs-model";
+import { hung, play as playKey, rightKey, tagOf, whyWrong, type Key } from "@/lib/verbs-model";
 import { countQuick, sayText, type Quick, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
 import type { Hand } from "./Ask";
-import { FormName, RuleRows, Tiles, Why, labelsOf } from "./bits";
+import { RuleRows, Tiles, Why, Word, labelsOf } from "./bits";
 
 // 连发: rack after rack against the clock, one verb to each, flown through as fast as they are answered. secs: twelve
 // in the middle of a flight, sixty when it is flown for the record.
@@ -50,7 +50,7 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
     if (!go || over) return;
     from.current = performance.now();
     const t = setTimeout(() => {
-      flight.ask(labelsOf(x.v), { quick: true });
+      flight.ask(labelsOf(x.v), { quick: true, keys: hung(x.v, x.form) });
       busy.current = false;
       const w = wait.current;
       wait.current = null;
@@ -104,7 +104,7 @@ export default function Volley({ deck, secs, shop, flight, hand, onDone }: {
         <div className={`fw-fuse${go ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
         {!go ? <h2 className="fw-shout">连发</h2> : over ? <h2 className="fw-shout">{score} 连</h2> : (
           <>
-            <p className="kg-ja fw-quick" key={`q${k}`} lang="ja"><Tiles src={x.v.src} /><span className="fw-chip tail"><FormName f={x.form} /></span></p>
+            <p className="kg-ja fw-quick" key={`q${k}`} lang="ja"><Word v={x.v} tail={x.tail} s={bad ? playKey(x.v, x.tail, bad) : undefined} look={bad ? "bad" : "ask"} />{tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
             <p className={bad ? "fw-why" : "fw-zh"} lang="zh-Hans">{bad ? <Why text={whyWrong(x.v, x.tail, bad)} /> : x.v.zh}</p>
           </>
         )}

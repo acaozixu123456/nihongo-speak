@@ -1,0 +1,41 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Flight } from "@/lib/world/flight";
+import type { Key } from "@/lib/verbs-model";
+
+export const FingerSign = () => (
+  <svg viewBox="-3 -1 50 58" width="58" height="67" aria-hidden>
+    <path d="M18 2c-3 0-5 2.200-5 5v22l-4.200-4.400c-2-2-5-2.100-6.600-.4-1.600 1.700-1.300 4.200.2 6.200l10.500 14c3 4.200 6.700 6.600 12 6.600h6c8 0 13-5.600 13-13.400V26c0-2.800-1.900-4.800-4.400-4.800-1.300 0-2.500.5-3.300 1.400-.6-2.200-2.400-3.600-4.600-3.600-1.400 0-2.700.6-3.500 1.600-.8-1.700-2.300-2.700-4.100-2.700h-1V7c0-2.800-2-5-5-5z" fill="#fffdf6" stroke="#28211f" strokeWidth="2.600" strokeLinejoin="round" />
+    <path d="M23 18v9M31.500 21v7M39.500 23.500v6" stroke="#28211f" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+// A hand that taps on a drum until somebody does: how the game is played, without a word. It follows the drum, and
+// only comes once the drums hang still; after: seconds from then.
+export default function Finger({ flight, at, after, onShow }: { flight: Flight; at: Key; after: number; onShow?: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const cb = useRef(onShow);
+  cb.current = onShow;
+  useEffect(() => {
+    let raf = 0, since = 0, on = false;
+    const step = () => {
+      raf = requestAnimationFrame(step);
+      const d = el.current;
+      if (!d) return;
+      if (!flight.hanging) return void (on || (since = 0));
+      const now = performance.now();
+      since ||= now;
+      if (!on && now - since > after * 1000) {
+        on = true;
+        d.classList.add("on");
+        cb.current?.();
+      }
+      const { x, y, r } = flight.spot(at);
+      d.style.transform = `translate(${x}px, ${y + r * 0.52}px)`;
+    };
+    step();
+    return () => cancelAnimationFrame(raf);
+  }, [flight, at, after]);
+  return <div ref={el} className="fw-finger" aria-hidden><i /><span><FingerSign /></span></div>;
+}

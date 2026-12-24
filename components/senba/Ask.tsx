@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { play as playKey, rightShapes, spoken, tailLabel, whyWrong, FINE_MS, type Key, type Shape } from "@/lib/verbs-model";
-import { hearVerb, isFast, readMs, sayAsk, type Play, type Result } from "@/lib/client/verbs";
+import { hung, play as playKey, rightShapes, shape, spoken, tagOf, whyWrong, FINE_MS, type Key, type Shape } from "@/lib/verbs-model";
+import { hearVerb, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz, verdict } from "@/lib/client/fx";
@@ -10,7 +10,8 @@ import { progress as soundAt } from "@/lib/client/player";
 import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
 import { Tick } from "@/components/kintsugi/Signs";
-import { Form, Label, Tiles, Why, labelsOf, secs } from "./bits";
+import Finger from "./Finger";
+import { Form, Tiles, Why, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS ? "fine" : "ok");
@@ -19,8 +20,9 @@ export type Hand = { current: ((k: Key) => void) | null }; // what a finger on a
 type Slip = { shape?: Shape; kana?: string; key: Key | null };
 type Phase = "ask" | "judge" | "slip" | "right";
 
-// One rack of drums: a sentence with its verb missing. Answered by touching the drum, or aloud: then the voice's
-// first moment is what is timed, and the crane goes once it has been judged.
+// One rack of drums: a sentence whose verb is still as in the dictionary, with the kana that has to change in a box.
+// Answered by touching the drum of the new one, which flies into the box, or aloud: then the voice's first moment is
+// what is timed, and the crane goes once it has been judged. Who has never played is shown where to touch.
 export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoMic, onRedo }: {
   card: Play;
   voice: boolean;
@@ -56,17 +58,24 @@ export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoM
     setPhase(p);
   };
   const best = rightShapes(ask, false)[0];
+  // The hand: at once the very first time, and for the first verb that only drops its る; then only if nothing comes.
+  const [taught] = useState(readTaught);
+  const calm = taught.n < 3;
+  const guide = voice || !card.word ? null : best.key === "ped" && !taught.ped ? 0.6 : ([0.6, 3, 5][taught.n] ?? null);
+  const helped = useRef(false);
+  const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sheet.current!;
     flight.sheet = el.offsetTop + el.offsetHeight;
   });
-  // The drums keep their secret until the word is out; when it is to be said, all of them are blank.
-  const mute = voice && phase === "ask";
+  // When it is to be said and the word or its ending has to be found, the drums don't give it away.
+  const mute = voice && phase === "ask" && !(word && card.tail);
 
   useEffect(() => {
     gone.current = false;
-    flight.ask(labelsOf(word ? v : null), { blank: voice });
+    flight.ask(labelsOf(v), { keys: hung(v, card.tail ? ask.form : null), blank: mute });
     const read = readMs(card);
     goAt.current = performance.now() + read;
     const t = setTimeout(() => setRun(true), read);
@@ -80,8 +89,8 @@ export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    flight.label(labelsOf(word || phase !== "ask" ? v : null), mute);
-  }, [flight, v, word, phase, mute]);
+    flight.label(labelsOf(v), mute);
+  }, [flight, v, mute]);
 
   useEffect(() => {
     if (!voice) return;
@@ -209,24 +218,35 @@ export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoM
     setSlip(s);
     setShown(null);
     setMs(null);
-    // One drum to look at, where two would do.
-    const good = rightShapes(ask, false).map((x) => x.key);
-    flight.wrong(s?.key ?? null, v.cls === "1" && ask.form === "pot" ? good.filter((k) => k !== "e") : good);
+    // One drum to look at, also where two would do.
+    flight.wrong(s?.key ?? null, [best.key]);
     verdict("wrong", true);
     buzz(2);
     cb.current.onResult({ right: false, ms: null, wrongWord }, best.key);
   }
 
+  // From the drum into the box.
+  function send(s: Shape, tone: "ok" | "bad") {
+    const r = box.current?.getBoundingClientRect(), d = flight.spot(s.key);
+    if (r && s.hit) setFly({ n: (fly?.n ?? 0) + 1, kana: s.hit, tone, from: [d.x, d.y], to: [r.x + r.width / 2, r.y + r.height / 2] });
+  }
+
   function press(k: Key) {
     void flight.sound();
     const hit = rightShapes(ask, !card.tail).find((s) => s.key === k);
+    if (hit && phaseNow.current !== "judge" && phaseNow.current !== "right") {
+      learnt(k);
+      send(hit, "ok");
+    }
     if (phaseNow.current === "ask") {
       ear.current?.close();
       setMic("off");
       flight.hush(false);
       flight.loud = 0;
-      if (hit) return finish(hit, Math.max(200, performance.now() - goAt.current));
-      return miss({ key: k, shape: playKey(v, ask.tail, k) });
+      if (hit) return finish(hit, helped.current ? null : Math.max(200, performance.now() - goAt.current));
+      const made = playKey(v, ask.tail, k);
+      send(made, "bad");
+      return miss({ key: k, shape: made });
     }
     if (phaseNow.current === "slip") {
       if (!hit) return flight.again(k);
@@ -259,27 +279,23 @@ export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoM
   return (
     <>
       <div ref={sheet} className={`fw-card ask${away ? " away" : ""}`} onClick={() => phase === "right" && away && cb.current.onNext()}>
-        <div className={`fw-fuse${run && phase === "ask" ? " run" : ""}`}><i /></div>
+        <div className={`fw-fuse${run && phase === "ask" && !calm ? " run" : ""}`}><i /></div>
         <p className="fw-zh" lang="zh-Hans">{ask.zh}</p>
         <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`} lang="ja">
           <Tiles src={ask.before} />
-          <span className={`fw-gap${run && phase === "ask" ? " run" : ""}${shown || phase === "slip" ? " full" : ""}`}>
-            {shown ? (
-              <Form s={shown} tone={phase === "judge" ? "ink" : "ok"} />
-            ) : phase === "slip" && slip ? (
-              slip.shape ? <Form s={slip.shape} tone="bad" /> : <span className="fw-form bad">{slip.kana || "…"}</span>
-            ) : null}
-          </span>
+          {shown ? (
+            <Form s={shown} tone={phase === "judge" ? "ink" : "ok"} late={!!fly && phase === "right"} />
+          ) : phase === "slip" && slip && !slip.shape ? (
+            <span className="fw-form bad">{slip.kana || "…"}</span>
+          ) : phase === "slip" ? (
+            <Word v={v} tail={ask.tail} s={slip?.shape ?? shape(v, ask.tail)} look={slip ? "bad" : "wait"} late={!!fly} box={box} />
+          ) : (
+            <Word v={v} tail={ask.tail} known={word} given={card.tail} box={box} />
+          )}
           <Tiles src={ask.after} />
         </p>
         <div className="fw-under">
-          {phase === "ask" && (
-            <div className="fw-ask">
-              {word && <span className="fw-chip" lang="ja"><Tiles src={v.src} /></span>}
-              {word && card.tail && <i>＋</i>}
-              {card.tail && <span className="fw-chip tail"><Label text={tailLabel(ask.tail)} /></span>}
-            </div>
-          )}
+          {phase === "ask" && card.tail && tagOf(ask.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(ask.form)}</span>}
           {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, slip?.key ?? null) : `${v.id}：${v.zh}`} /></p>}
           {done && (
             <div className="fw-time">
@@ -292,6 +308,11 @@ export default function Ask({ card, voice, flight, hand, onResult, onNext, onNoM
         </div>
         {phase === "right" && isFast(ms) && !slip && !(word && !card.word) && <span className="fw-seal" lang="ja">瞬</span>}
       </div>
+      {fly && (
+        <span key={fly.n} className={`fw-fly ${fly.tone}`} lang="ja" style={{ "--x": `${fly.from[0]}px`, "--y": `${fly.from[1]}px`, "--tx": `${fly.to[0]}px`, "--ty": `${fly.to[1]}px` } as React.CSSProperties} aria-hidden>{fly.kana}</span>
+      )}
+      {phase === "ask" && guide !== null && <Finger flight={flight} at={best.key} after={guide} onShow={() => { helped.current = true; flight.show(best.key); }} />}
+      {phase === "slip" && <Finger key="slip" flight={flight} at={best.key} after={taught.n < 6 ? 0.7 : 3} />}
       <div className="fw-low">
         {phase === "judge" && <span className="fw-dots" role="status" aria-label="正在听"><i /><i /><i /></span>}
         {phase === "ask" && unheard > 0 && mic !== "voice" && <small className="fw-note">没听清</small>}
