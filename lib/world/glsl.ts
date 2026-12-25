@@ -157,7 +157,7 @@ void main(){
 // ---- Paper ----
 export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
-uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2];
+uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2], uPeak;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
@@ -169,6 +169,8 @@ void main(){
   float land0=k0*k0*(3.-2.*k0);
   float t=clamp(((uFront-s)/uSpan-.25-r*.8)*1.1,0.,1.); if(still||uStill>.5) t=1.; else if(!land&&abs(s-uDoor)<5.5) t=0.;
   if(!land&&!still&&uStill<.5) for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)||(fract(f)>.1&&inSight(uSight[k],s,piv.x+wayX(q.z),floor(fract(f)*8.+.5)*2.5))) t*=1.-c.w; }
+  // Nothing stands where a mountain comes up. uPeak: where along the way, how far to the sides, how far along, how much.
+  if(!land&&!still&&uStill<.5&&uPeak.w>0.){ vec2 d=vec2(piv.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) t*=1.-uPeak.w; }
   float b=t-1.; float e=1.+2.4*b*b*b+1.4*b*b;
   vec3 n=nor.xyz;
   if(land){ p.y*=mix(.05,1.,land0); }
@@ -238,12 +240,12 @@ void main(){
 
 // ---- Halos round the lamps ----
 export const HALO_VERT = /* glsl */ `
-in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2];
+in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
-  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } vQ=position.xy; vW=q;
+  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.z));
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `
@@ -351,6 +353,8 @@ export const RAYS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; 
 void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<32;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.24,.03,length(g)); w*=.9716; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.0281*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
 export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp; ${SOUND}
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
+float hs(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float puff(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+1.),f.x),f.y); }
 void main(){
   vec2 uv=vUv; vec2 d=uv-uCentre; float r2=dot(d*vec2(uAsp,1.),d*vec2(uAsp,1.));
   vec3 c;
@@ -365,7 +369,9 @@ void main(){
   float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uGrade.y*(1.-uDull*.75));
   c=mix(c,c*c*(3.-2.*c),.30);
   c*=1.-min(r2*.42,.42)*(1.+uDull*.6);
-  c=mix(c,uFadeC,uFade);
+  if(uFade>.001){ // right through a cloud: it comes at us and passes
+    vec2 p=d*vec2(uAsp,1.); float n=0.; for(int k=0;k<2;k++){ float t=fract(uTime*1.5+float(k)*.5); vec2 q=p*mix(13.,2.2,t)+float(k)*17.+floor(uTime*1.5+float(k)*.5)*5.3; n+=(puff(q)*.55+puff(mat2(1.76,1.36,-1.36,1.76)*q+4.)*.45)*(1.-abs(2.*t-1.)); }
+    n=smoothstep(.15,.85,n); c=mix(c,mix(uFadeC*vec3(.90,.86,.92),min(uFadeC*1.12+.03,1.),n),smoothstep(0.,1.,uFade*1.9-(1.-n)*.9)); }
   c=pow(max(c,0.),vec3(1./2.2));
   float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(.06711056,.00583715))))-.5; c+=g*(1.3/255.)+g*.012*(1.-l);
   o=vec4(c,1.);
@@ -378,7 +384,7 @@ void main(){ vec3 q=at; q.z+=uOff; float s=-q.z; float on=smoothstep(0.,uSpan*.8
   float H=how.x*on, u=position.x, v=position.y; vec2 f=vec2(sin(how.z),cos(how.z)), r=vec2(f.y,-f.x);
   // It leaves the lip level and leans out as it drops.
   float out1=1.3*(1.-pow(v,3.)); vec3 p=vec3(0.,v*H,0.); p.xz+=r*u*how.y*.5*(1.+.12*(1.-v))+f*(out1+position.z*.35+sin(u*9.+uT*3.+v*6.)*.05);
-  float m=wayD(q.z), l=inversesqrt(1.+m*m); vec3 w=vec3(q.x+wayX(q.z),q.y+p.y,q.z); w.xz+=vec2(1.,-m)*l*p.x+vec2(m,1.)*l*p.z;
+  float m=wayD(q.z), l=inversesqrt(1.+m*m); vec3 w=vec3(q.x+wayX(q.z),q.y*on+p.y,q.z); w.xz+=vec2(1.,-m)*l*p.x+vec2(m,1.)*l*p.z;
   vQ=vec2(u,v); vS=vec2(how.x,how.w); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 export const FALL_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in vec2 vS; out vec4 o; uniform float uClip;
@@ -404,12 +410,12 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 // ---- The sea of clouds ----
 export const CLOUD_ROW = 5.4;
 export const CLOUD_VERT = /* glsl */ `
-// Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 edge, row.
-uniform vec3 uCam; uniform vec4 uHole, uClear[2]; out vec3 vW; out vec2 vE;
+// Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 knee 2 edge, row.
+uniform vec3 uCam; uniform vec4 uHole, uClear[2]; uniform float uShut; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k; float dx=.34+k*.075; float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
-  float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
+  float side=abs(x-wayX(z))+smoothstep(uShut,uShut+26.,-z)*22.; float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
   float top=mix(-2.6, -1.9+a*.44+b*.40+swell*2.1, smoothstep(6.5,13.5,side+(vn(vec2(q*.09,row*.31))-.5)*3.))+smoothstep(12.,60.,side)*2.4;
   // Heaps of a middling size nearer by, standing alone.
@@ -422,16 +428,19 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
     // But never up to the lowest windows. What stands nearer than the tower is seen beside it.
     float lid=.35+a*.10+b*.08; top=mix(top,min(top,lid),c.w*smoothstep(-11.,-7.,ds)*smoothstep(3.,.5,ds)*smoothstep(18.,14.,side)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
-  float foot=-9.5; vec3 p=vec3(x,mix(foot,top,position.y),z-position.y*.5); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+  // Seen from high above each lies down towards the next, so that no gap shows between them.
+  float lean=max(smoothstep(11.,24.,uCam.y),step(uShut,1e8)*step(0.,uCam.y)), y=position.y; vec3 p=vec3(x,y<.5?-9.5:y<1.5?mix(mix(-9.5,top,.5),min(top-.5,-.25),lean):top,z-y*.25+(y<1.5?lean*6.6:0.)); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
-in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform float uClip;
+in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform float uClip, uWool;
 void main(){ if((uSplit>.5&&uSplit<1.5&&-vW.z<uDoor)||(uSplit>1.5&&-vW.z>uDoor)||(uClip>.5&&vW.y<0.)) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; float e=max(vE.x,0.);
   vec3 L=SUN(i).xyz; float s=max(dot(-v,L),0.); float body=exp(-e*.46), rim=exp(-e*3.2);
   vec3 lit=ASKY(i).rgb*1.12+KEY(i).rgb*(.72+.30*L.y)+GLOW(i).rgb*.25, shade=mix(AGND(i).rgb*.5+ASKY(i).rgb*.30,DEEP(i).rgb,.35);
   vec3 c=mix(shade,lit,body*(.80+.20*vE.y)); c*=.90+.20*texture(uPaper,vW.xy*.11).r;
   // The light behind them comes through at the edge.
   c+=(KEY(i).rgb*.55+GLOW(i).rgb*.35)*rim*(.35+2.2*pow(s,5.)); c+=GLOW(i).rgb*pow(s,9.)*body*.7;
-  float ln=fwidth(e)+1e-4; float l1=1.-smoothstep(0.,1.4,abs(e-.55)/ln), l2=1.-smoothstep(0.,1.4,abs(e-1.05)/ln); c*=1.-(.13*l1+.08*l2)*exp(-dist*.02);
+  // From above they are not cut paper but wool: heaped, lit on top, blue in the folds.
+  float over=max(smoothstep(12.,26.,uCam.y),uWool); if(over>0.){ vec2 q=vec2(vW.x,vW.z-vW.y*1.4); q+=(vec2(vn(q*.13),vn(q*.13+9.))-.5)*7.; float w=fbm(q*vec2(.16,.24)), f=vn(q*.9+3.)*.5+vn(q*2.1)*.3; w=smoothstep(.22,.78,w*.8+f*.28); c=mix(c,mix(mix(shade,ASKY(i).rgb,.55),lit*1.22+KEY(i).rgb*.18,clamp(w*.75+rim*.4,0.,1.)),over*.72); }
+  float ln=fwidth(e)+1e-4; float l1=1.-smoothstep(0.,1.4,abs(e-.55)/ln), l2=1.-smoothstep(0.,1.4,abs(e-1.05)/ln); c*=1.-(.13*l1+.08*l2)*exp(-dist*.02)*(1.-over);
   vec3 q=uStar.xyz-vW; float d2=dot(q,q); c+=uStarC.rgb*uStar.w*.07*body/(1.+d2*.06); q=uBurst.xyz-vW; d2=dot(q,q); c+=lit*uBurstC.rgb*uBurst.w*.11*body/(1.+d2*.004);
   float a=airOf(i,vec3(vW.x,0.,vW.z),dist); c=mix(c,hazeOf(i,-v),a); o=vec4(c,1.); }`;
 

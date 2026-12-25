@@ -180,6 +180,10 @@ export class Bits {
     this.dirty = true;
   }
   private dirty = false;
+  lift(by: number) {
+    for (let i = 0; i < this.max; i++) this.a.p0.setY(i, this.a.p0.getY(i) + by);
+    this.dirty = true;
+  }
   flush() {
     if (!this.dirty) return;
     this.dirty = false;
@@ -224,5 +228,8 @@ export class Trail {
   }
   clear() {
     this.pts = [];
+  }
+  lift(by: number) {
+    for (const q of this.pts) q.p[1] += by;
   }
 }

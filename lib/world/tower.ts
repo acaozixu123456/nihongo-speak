@@ -39,6 +39,8 @@ export const STAGES = {
   air: { high: [4.1, 1], low: [-7.6, -7], twin: [-9.6, -7], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
   // Round a bend: one sees their sides.
   bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-8.2, 3], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
+  // On the top of a mountain, seen from a little higher: the land lies far below. Not for the river.
+  peak: { high: [3.4, 0], low: [-6.6, -4], twin: [-8.6, -4], eye: 13, turn: -0.08, size: 0.94, up: 0.1 },
 } satisfies Record<string, Stage>;
 export type StageId = keyof typeof STAGES;
 const HOLD = 41; // about how far off the glass waits
@@ -563,6 +565,8 @@ export class Rack {
   eye = 7;
   size = 1;
   lift = 0;
+  base = 0; // how high the ground is that they stand on
+  veiled = false; // there, but not to be seen yet
   span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
   private parts = {} as Record<Part, THREE.Group>;
   private of: Country | null = null;
@@ -681,6 +685,8 @@ export class Rack {
     this.fall = this.sunk = 0;
     const z = -s, a = Math.atan(wayD(z)) + this.phi;
     this.at.set(wayX(z), 0, z);
+    this.base = 0;
+    this.veiled = false;
     this.pos.value.set(this.at.x, 0, z, 0);
     this.turn.value.set(Math.cos(a), Math.sin(a));
     this.broken.fill(0);
@@ -766,7 +772,14 @@ export class Rack {
   // The middle of a window in the world.
   where(k: Pane): P3 {
     const i = ORDER.indexOf(k), x = this.iAt.getX(i), z = this.iSize.getW(i) + ALL[i].w / 2, t = this.turn.value;
-    return [this.at.x + x * t.x + z * t.y, this.seats[k].y, this.at.z - x * t.y + z * t.x];
+    return [this.at.x + x * t.x + z * t.y, this.base + this.seats[k].y, this.at.z - x * t.y + z * t.x];
+  }
+  // The ground under them is so high now. veiled: out of sight until said otherwise; then all of them stands at once.
+  raise(base: number, veiled = false) {
+    if (this.veiled && !veiled) this.rise.value = 1;
+    this.base = this.pos.value.y = base;
+    this.veiled = veiled;
+    this.group.visible = !veiled;
   }
   // It folds itself away.
   drop() {
@@ -774,7 +787,7 @@ export class Rack {
     this.fall = Math.max(this.fall, 0.001);
   }
   hide() {
-    this.group.visible = false;
+    this.group.visible = this.veiled = false;
     this.live = false;
   }
   get up() {
