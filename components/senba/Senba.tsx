@@ -20,7 +20,7 @@ import Album, { FormPage, VerbPage, samples } from "./Album";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
-import { FormName, MiniRack, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
+import { FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 type Flown = { key: Key; grade: Grade | null }; // grade null: not right the first time
 type Tally = { flown: Flown[]; ms: number[]; verb: Verb | null; dragons: number; lights: [number, number] };
@@ -443,7 +443,7 @@ function Rule({ form, onNext }: { form: FormId; onNext: () => void }) {
     <div className="fw-mid">
       <div className="fw-card rule">
         <h2><FormName f={form} /> <small lang="zh-Hans">{FORMS[form].zh}</small></h2>
-        <MiniRack lit={keysOf(rows)} />
+        <MiniTowers lit={keysOf(rows)} />
         <RuleRows rows={rows.length > 8 ? rows.filter((_, i) => [0, 2, 3, 5, 6, 7, 9, 10].includes(i)) : rows} onHear={sayText} />
       </div>
       <button className="fw-go" onClick={onNext}>继续</button>

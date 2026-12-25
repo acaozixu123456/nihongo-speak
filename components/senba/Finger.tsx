@@ -11,8 +11,8 @@ export const FingerSign = () => (
   </svg>
 );
 
-// A hand that taps on a drum until somebody does: how the game is played, without a word. It follows the drum, and
-// only comes once the drums hang still; after: seconds from then.
+// A hand that taps on a window until somebody does: how the game is played, without a word. It follows the window, and
+// only comes once the towers stand still; after: seconds from then.
 export default function Finger({ flight, at, after, onShow }: { flight: Flight; at: Key; after: number; onShow?: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const cb = useRef(onShow);
@@ -31,8 +31,8 @@ export default function Finger({ flight, at, after, onShow }: { flight: Flight; 
         d.classList.add("on");
         cb.current?.();
       }
-      const { x, y, r } = flight.spot(at);
-      d.style.transform = `translate(${x}px, ${y + r * 0.52}px)`;
+      const { x, y, r, w } = flight.spot(at);
+      d.style.transform = `translate(${x + w * 0.5}px, ${y + r * 0.4}px)`;
     };
     step();
     return () => cancelAnimationFrame(raf);

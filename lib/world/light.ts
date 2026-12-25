@@ -5,7 +5,7 @@ import { PAL_N } from "./glsl";
 type C = number | [number, number]; // a colour, or a colour and how strong
 export type Light = {
   zen: C; stars: number; mid: C; milky: number; low: C; clouds: number; glow: C; tight: number;
-  sun: P3; r: number; disc: C; moon: boolean; cLit: C; cOp: number; cDrk: C; cSize: number;
+  sun: P3; r: number; disc: C; moon: boolean | number; cLit: C; cOp: number; cDrk: C; cSize: number;
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number;
 };
@@ -21,7 +21,7 @@ export const LIGHTS: Record<Season, Light> = {
   // Spring, just after sunset: rose and violet, the first lamps.
   haru: {
     zen: [0x1c2c78, 0.8], stars: 0.3, mid: [0x6e62bc, 0.72], milky: 0, low: [0xffa386, 0.86], clouds: 0.58, glow: [0xff7a48, 0.42], tight: 9,
-    sun: dir(-13, 5.5), r: 0, disc: [0xffe0b0, 2.4], moon: false, cLit: [0xffa08c, 1.0], cOp: 0.92, cDrk: [0x5b4c9e, 0.6], cSize: 1.0,
+    sun: dir(-9, 17), r: 0.12, disc: [0xffc79c, 1.05], moon: 0.6, cLit: [0xffa08c, 1.0], cOp: 0.92, cDrk: [0x5b4c9e, 0.6], cSize: 1.0,
     sky: [0x8088dc, 0.5], haze: 0.0034, gnd: [0x6e4660, 0.26], key: [0xff9a78, 0.56], rim: 0.9, deep: [0x141d4a, 0.55], mirror: 0.34, lamp: [0xffa04a, 1.2],
     exp: 1.0, sat: 1.1, bloom: 0.46, hazeH: 0.024, glowK: 3.2, halo: 0.8, wave: 1.0,
   },
@@ -77,7 +77,7 @@ export function pack(l: Light, to: Float32Array, at: number) {
   const len = Math.hypot(...l.sun);
   const rows: number[][] = [
     [...lin(l.zen), l.stars], [...lin(l.mid), l.milky], [...lin(l.low), l.clouds], [...lin(l.glow), l.tight],
-    [l.sun[0] / len, l.sun[1] / len, l.sun[2] / len, l.r], [...lin(l.disc), l.moon ? 1 : 0], [...lin(l.cLit), l.cOp], [...lin(l.cDrk), l.cSize],
+    [l.sun[0] / len, l.sun[1] / len, l.sun[2] / len, l.r], [...lin(l.disc), +l.moon], [...lin(l.cLit), l.cOp], [...lin(l.cDrk), l.cSize],
     [...lin(l.sky), l.haze], [...lin(l.gnd), 0], [...lin(l.key), l.rim], [...lin(l.deep), l.mirror], [...lin(l.lamp), 0],
     [l.exp, l.sat, l.bloom, 0], [l.hazeH, l.glowK, l.halo, l.wave],
   ];

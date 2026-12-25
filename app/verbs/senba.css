@@ -197,11 +197,9 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .how .kg-ja { font-size: 25px; line-height: 1.75; }
 .how small { font-size: 15px; color: var(--sub); }
 .how em { color: var(--good); margin-left: 6px; }
-.fw-how-drums { display: flex; gap: 14px; padding: 6px 0 52px; }
-.fw-how-drums b { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-family: var(--min); font-size: 28px; background: radial-gradient(#fffaf0, #eadcc0); box-shadow: inset 0 0 0 4px #c9d0e0; }
-.fw-how-drums .d1 { background: radial-gradient(#e4ffd9, #8fe08f); box-shadow: inset 0 0 0 4px #2fae68, 0 0 16px rgba(60, 200, 110, 0.7); }
-.fw-how-drums .d2 { box-shadow: inset 0 0 0 4px #46d6e8; }
-.fw-how-drums span { position: absolute; left: 14px; top: 40px; animation: fw-tap 1.15s ease-in-out infinite; }
+.fw-how-tower { position: relative; padding: 2px 0 10px; }
+.fw .fw-how-tower .fw-mini { width: 118px; height: auto; margin: 0; }
+.fw-how-tower span { position: absolute; left: 60%; top: 45%; animation: fw-tap 1.15s ease-in-out infinite; }
 /* Home */
 .fw .fw-title { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 9dvh); right: 8%; display: flex; flex-direction: row-reverse; gap: 2px; pointer-events: none; font-family: var(--min); font-weight: 700; font-size: clamp(46px, 15vw, 70px); line-height: 1.12; color: #fffaf0; text-shadow: 0 2px 26px rgba(18, 24, 66, 0.75), 0 0 3px rgba(18, 24, 66, 0.55); }
 .fw-title span { writing-mode: vertical-rl; }
@@ -307,14 +305,18 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-grid small { font-size: 12px; color: var(--sub); }
 
 
-/* The rack, small, on a page */
-.fw-mini { display: grid; gap: 5px; justify-content: center; margin: 6px auto 12px; }
-.fw-mini div { display: flex; justify-content: center; gap: 6px; }
-.fw-mini span { width: 34px; height: 40px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 18px; color: #8d7f68; border-radius: 9px / 6px; background: linear-gradient(90deg, #efe2c2, #fffdf4 40%, #eddfbd); box-shadow: inset 0 3px 0 #c9b382, inset 0 -3px 0 #c9b382; }
-.fw-mini .k-ped { width: 74px; height: 30px; font-size: 15px; }
-.fw-mini .good { color: #fff; background: linear-gradient(90deg, #2b8f59, #5cbd85 40%, #2b8f59); box-shadow: inset 0 3px 0 #1c6b40, inset 0 -3px 0 #1c6b40; }
-.fw-mini s { text-decoration-color: var(--shu); text-decoration-thickness: 2.5px; }
-.fw-mini .good s { text-decoration-color: #ffe0a0; }
+/* The towers, small, on a page */
+.fw-mini { display: block; margin: 0 auto 10px; font-family: var(--min); font-weight: 700; font-size: 17px; overflow: visible; }
+.fw-mini .tile { fill: #3c4576; }
+.fw-mini .wall { fill: #8c2f24; }
+.fw-mini .stone { fill: #a79fb4; }
+.fw-mini .gold { fill: #d9a440; }
+.fw-mini .pane { fill: #fbf1d8; }
+.fw-mini .pane.good { fill: #2b9a5c; }
+.fw-mini text { fill: #7d705c; }
+.fw-mini text.good { fill: #fff; }
+.fw-mini .cut { fill: none; stroke: var(--shu); stroke-width: 2.4; }
+.fw-mini .cut.good { stroke: #ffe0a0; }
 
 /* Low screens */
 @media (max-height: 640px) {
@@ -348,9 +350,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
   .fw-mid { max-width: none; flex-direction: row; justify-content: center; padding: 44px 20px 0; }
   .fw-mid .fw-card { width: min(66%, 600px); }
   .fw-mid .fw-go { width: 150px; }
-  .rule .fw-mini { margin: 0 auto 4px; gap: 3px; }
-  .rule .fw-mini span { width: 28px; height: 30px; font-size: 15px; }
-  .rule .fw-mini .k-ped { height: 24px; }
+  .fw .rule .fw-mini { height: 116px; margin: 0 auto 2px; }
   .fw-dock .fw-cranes { padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {

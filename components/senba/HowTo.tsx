@@ -3,9 +3,9 @@
 import { VERB, shape } from "@/lib/verbs-model";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import { FingerSign } from "./Finger";
-import { Form, Tiles, Word } from "./bits";
+import { Form, MiniTowers, Tiles, Word } from "./bits";
 
-// How it is played, in three pictures: the box, the drum, the word.
+// How it is played, in three pictures: the box, the window, the word.
 const v = VERB.get("遊ぶ")!;
 export default function HowTo({ ready, onStart, onClose }: { ready: boolean; onStart: () => void; onClose: () => void }) {
   return (
@@ -18,7 +18,7 @@ export default function HowTo({ ready, onStart, onClose }: { ready: boolean; onS
             <small>红框里的字要换掉</small>
           </li>
           <li>
-            <div className="fw-how-drums" lang="ja">{["っ", "ん", "い"].map((k, i) => <b key={k} className={`d${i}`}>{k}{i === 1 && <span><FingerSign /></span>}</b>)}</div>
+            <div className="fw-how-tower"><MiniTowers lit={{ n: "good" }} only={["tsu", "n", "ii"]} /><span><FingerSign /></span></div>
             <small>点要换成的字</small>
           </li>
           <li>

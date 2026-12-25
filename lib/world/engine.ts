@@ -27,6 +27,7 @@ export class Engine {
     uMirror: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uWake: { value: new THREE.Vector4() },
     uRip: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 9, 0)) },
     uLift: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 9, 0)) }, // what hangs over the water, and draws it up: x, z, width, how much
+    uClear: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) }, // where the way is kept clear: from, to, the tower's place, how much
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uSplit: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
   lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1 };
