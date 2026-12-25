@@ -61,7 +61,26 @@ export class Mesher {
   constructor(readonly rnd: Rnd) {}
 
   // ---- Where ----
+  private held: { m: M; dye: RGB; foot: number } | null = null;
+  private dyed: RGB | null = null;
+  white = false;
+  // Something that was drawn to stand by itself, put up as part of what was begun last: where the matrix is now, and folded up
+  // with it. dye: the colour of what may be of any.
+  use(draw: (m: Mesher) => void, dye: RGB = [1, 1, 1]) {
+    const was = { m: [...this.m] as M, foot: this.foot, jitter: this.jitter, plain: this.plain };
+    this.held = { m: was.m, dye, foot: was.foot };
+    draw(this);
+    this.held = this.dyed = null;
+    return Object.assign(this, was);
+  }
   obj(x: number, y: number, z: number, yaw = 0, fold: Fold = GROW, s = 1) {
+    if (this.held) {
+      this.m = [...this.held.m];
+      this.dyed = y === 1 ? this.held.dye : null;
+      this.plain = false;
+      this.e = 0;
+      return this;
+    }
     this.p = [x, y, z];
     this.fold = fold;
     this.m = [...ID];
@@ -106,6 +125,15 @@ export class Mesher {
   }
   color(c: number | RGB, glow = 0) {
     this.c = typeof c === "number" ? rgb(c) : c;
+    if (this.white) {
+      // As a model in bare paper: only how light or dark it is is left. The light comes through it a little, like through a
+      // paper lamp; without that it is a gravestone at night.
+      const l = Math.min(1, 0.3 * this.c[0] + 0.59 * this.c[1] + 0.11 * this.c[2]), k = 0.7 + 0.3 * l;
+      this.c = [k, 0.955 * k, 0.86 * k];
+      this.e = Math.max(Math.min(glow, 0.3), 0.16 + 0.16 * l);
+      return this;
+    }
+    if (this.dyed) this.c = [this.c[0] * this.dyed[0], this.c[1] * this.dyed[1], this.c[2] * this.dyed[2]];
     this.e = glow;
     return this;
   }
@@ -134,7 +162,7 @@ export class Mesher {
     this.nor[i * 4 + 1] = n[1] * 127;
     this.nor[i * 4 + 2] = n[2] * 127;
     this.nor[i * 4 + 3] = this.fold * 32;
-    const ao = this.e > 0.5 || this.fold === LAND ? 1 : 1 - this.foot * (1 - clamp(p[1] / this.footH)) ** 1.5;
+    const ao = this.e > 0.5 || this.fold === LAND ? 1 : 1 - (this.held?.foot ?? this.foot) * (1 - clamp(p[1] / this.footH)) ** 1.5;
     this.col[i * 4] = clamp(c[0] * ao) * 255;
     this.col[i * 4 + 1] = clamp(c[1] * ao) * 255;
     this.col[i * 4 + 2] = clamp(c[2] * ao) * 255;

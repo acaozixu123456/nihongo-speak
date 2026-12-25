@@ -36,7 +36,12 @@ const DRAWN: Record<FormId, React.ReactNode> = {
     <path d="M10.7 17h2.6v5h-2.6z" fill={WOOD} /><path d="M12 1.5 16.8 8H7.2zM12 5.5l6.2 7H5.8zM12 10l7.6 8.2H4.4z" fill="#3f8a63" />
     <path d="M12 1.5 14.8 5.3 12 6.2 9.2 5.3zM12 5.5l3 3.4L12 10l-3-1.1zM12 10l3.4 3.7L12 15l-3.4-1.3z" fill="#f6fbff" />
   </>,
-  tai: <path d="M15.5 2.5A9.8 9.8 0 1 0 21.5 17 8.6 8.6 0 0 1 15.5 2.5z" fill="#f0b93a" />,
+  // The bamboo with wishes on it.
+  tai: <>
+    <path d="M7.5 23C7.5 14 8.5 7 14 2.5" stroke="#4f9a56" strokeWidth={2} strokeLinecap="round" fill="none" />
+    <path d="M9 11C12 8.5 16 8.5 20 10M8 15.5C5.5 13.5 4 13.5 2 14.5M11.5 5.5C8.5 4 6 4.5 4 6.5" stroke="#4f9a56" strokeWidth={1.3} strokeLinecap="round" fill="none" />
+    <path d="M13 9.5h3.6v8H13z" fill={RED} /><path d="M18.4 10h3.6v8h-3.6z" fill="#f2b63c" /><path d="M2.2 6.5h3.4v7H2.2z" fill="#3f7fd0" /><path d="M1 15h3.4v6.5H1z" fill="#e884a8" />
+  </>,
   pot: crane(0.6, 2.8, 1.14, "#e7a92c", "#f6cd62"),
   vol: <>{crane(0, 0.5, 0.55, "#d8452f", "#ef8a72")}{crane(12, 5.5, 0.55, "#3d5fb0", "#8aa6e2")}{crane(2.5, 13, 0.55, "#d99a26", "#f4c864")}</>,
   ren: <>{crane(0, 1, 0.72, "#d8452f", "#ef8a72")}<g transform="translate(24 24) rotate(180)">{crane(0, 1, 0.72, "#3d5fb0", "#8aa6e2")}</g></>,
@@ -50,4 +55,9 @@ const DRAWN: Record<FormId, React.ReactNode> = {
   </>,
   imp: <path d="M14.5 1 4.5 13.2h6L8.5 23 19.5 9.8h-6.3z" fill="#f2b22c" stroke="#d98f12" strokeWidth={0.8} strokeLinejoin="round" />,
 };
-export const Token = ({ f }: { f: FormId }) => <svg className="fw-token" viewBox="0 0 24 24" aria-hidden>{DRAWN[f]}</svg>;
+// sign: what the verb itself is written with; its own thing goes by that, since it is another one on every island.
+export const Token = ({ f, sign }: { f: FormId; sign?: string }) => (
+  <svg className="fw-token" viewBox="0 0 24 24" aria-hidden>
+    {f === "dic" && sign ? <><circle cx={12} cy={12} r={11.3} fill={RED} /><circle cx={12} cy={12} r={9.7} fill="none" stroke="#ffe9c8" strokeWidth={0.9} /><text x={12} y={17} textAnchor="middle" fontSize={13.5} fontWeight={800} fill="#fff6e4">{sign}</text></> : DRAWN[f]}
+  </svg>
+);

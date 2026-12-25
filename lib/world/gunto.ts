@@ -2,27 +2,34 @@
 // island grows with the days its verb was remembered, and each ending one can say has put something of its own there.
 import * as THREE from "three";
 import type { FormId } from "../verbs-model";
-import { Butai } from "./butai";
+import { BACK, Butai, DECK } from "./butai";
+import { Hanabi } from "./hanabi";
 import { lasts } from "./geki";
 import { Cranes, newBird, type Bird, type Bits } from "./crane";
+import { DOGU } from "./dogu";
 import type { Engine } from "./engine";
+import { Company } from "./kami";
 import { toGeo } from "./geo";
 import { COMMON, HAZE } from "./glsl";
-import { bridge, carp, crane, photo, pine, splash } from "./isles";
+import { bridge, carp, crane, photo, pine } from "./isles";
 import { GROW, LAND, Mesher, mix, rgb, rng, type Fold, type P3, type RGB, type Rnd } from "./kit";
 import { Shashin } from "./shashin";
 import * as T from "./things";
+import { mark } from "./shirushi";
 import { washi } from "./washi";
 
 export type Climate = "haru" | "natsu" | "aki" | "fuyu" | "kin" | "fuji";
-// days: how often it was remembered; fog: it is time to come back to it; known: it has been met at all.
-export type Plot = { id: string; climate: Climate; has: FormId[]; days: number; fog: boolean; known: boolean };
+// days: how often it was remembered; fog: it is time to come back to it; known: it has been met at all;
+// feast: all its lanterns have burnt at once.
+export type Plot = { id: string; climate: Climate; has: FormId[]; days: number; fog: boolean; known: boolean; feast?: boolean };
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (k: number) => k * k * (3 - 2 * k);
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const STAGE = 13.2, SIZE_ON = 1.25; // how far before an island its stage is, and the size of those on it
 const D = 0.5; // so much of that is newer than the bridge
+const LOOSE = 1.1, COME = 2; // when at the feast the lanterns are let go, and what is new begins to come up
+const LEAP = [-9.7, 8.8] as const; // where its carp leaps
 const pick = <V,>(R: Rnd, a: V[]) => a[Math.floor(R() * a.length)];
 
 const G = 1.1; // how much higher the ground is than it was drawn for
@@ -40,12 +47,12 @@ export const LOOK: Record<Climate, Look> = {
 };
 
 // ---- The land ----
-type On = { m: Mesher; R: Rnd; at: (x: number, y: number, z: number, ry?: number, fold?: Fold) => Mesher; look: Look; flip: number; c: Climate; x: number; fresh?: boolean };
+type On = { m: Mesher; R: Rnd; at: (x: number, y: number, z: number, ry?: number, fold?: Fold) => Mesher; look: Look; flip: number; c: Climate; x: number; fresh?: boolean; verb: string };
 // A piece of land: sheer sides pleated as paper is, eaten away where the water stands, a lip of grass, and ground that rises to
 // where the tree is. hill: how high that is; cove: how far the rim comes down to the water in front, with sand there.
 type Land = { x: number; y: number; z: number; rx: number; rz: number; h: number; top: RGB[]; n?: number; hill?: number; cove?: number; sides?: RGB[] };
 const SAND = [rgb(0xf6e4c0), rgb(0xecd6ae), rgb(0xfbeed2)], FOAM = rgb(0xfffaf4);
-const MOUND: [number, number] = [0.4, -1.7];
+const MOUND: [number, number] = [0.4, -2.5], STAND: P3 = [0.2, 1.86 + G, 1.7];
 function land(o: On, l: Land): (x: number, z: number) => number {
   const { m, R } = o, { rx, rz, h, top } = l, n = l.n ?? 22, hill = l.hill ?? 0, cove = l.cove ?? 0, sides = l.sides ?? CLIFF, f1 = R() * 6.283, f2 = R() * 6.283, f3 = R() * 6.283;
   // Bays and heads: only ever wider than it has to be, so that nothing on it stands in the air.
@@ -56,7 +63,9 @@ function land(o: On, l: Land): (x: number, z: number) => number {
   // The ground at q of the way out to the rim.
   const lie = (a: number, q: number) => {
     const w = wide(a), x = Math.cos(a) * rx * w * q, z = Math.sin(a) * rz * w * q, d = Math.hypot((x - MOUND[0]) / (rx * 0.88), (z - MOUND[1]) / (rz * 0.84));
-    return h + 0.26 * (1 - q ** 4) + hill * Math.exp(-1.1 * d * d) - low(a) * (0.35 * q + 0.65 * q ** 2.2) * (h - 0.12);
+    const y = h + 0.26 * (1 - q ** 4) + hill * Math.exp(-1.1 * d * d) - low(a) * (0.35 * q + 0.65 * q ** 2.2) * (h - 0.12);
+    // Level where the great thing stands.
+    return hill ? y + (STAND[1] - 0.2 - y) * (1 - ease(clamp((Math.hypot(x - STAND[0], z - STAND[2]) - 2.6) / 1.5, 0, 1))) : y;
   };
   const ground = (x: number, z: number) => {
     const a = Math.atan2(z / rz, x / rx);
@@ -145,7 +154,7 @@ function scatter(o: On, n: number, rx: number, rz: number, ground: (x: number, z
   const { m, R, look, at, c: land } = o, taken = [...Object.values(THINGS).map((t) => t.at), [MOUND[0], 0, MOUND[1]]], free = (x: number, z: number, d: number) => !taken.some(([u, , w]) => Math.hypot(u - x, w - z) < d);
   for (let i = 0; i < n; i++) {
     const a = R() * 6.283, edge = i % 3 > 0, q = edge ? 0.8 + R() * 0.12 : 0.2 + 0.5 * Math.sqrt(R()), x = Math.cos(a) * rx * q, z = Math.sin(a) * rz * q, s = (edge ? 0.34 : 0.22) + R() * 0.44;
-    if (!free(x, z, 1.7) || (z > 1.6 && x > -2 && x < 3)) continue;
+    if (!free(x, z, 1.7) || Math.hypot(x - STAND[0], z - STAND[2]) < 3 || (z > 1.6 && x > -2 && x < 3)) continue;
     const c = pick(R, look.low), p = at(x, ground(x, z) - 0.1, z);
     m.sway = 0.05;
     m.foot = 0.2;
@@ -155,14 +164,14 @@ function scatter(o: On, n: number, rx: number, rz: number, ground: (x: number, z
   // Grass, three blades at a time.
   for (let i = 0; i < 46; i++) {
     const a = R() * 6.283, q = Math.sqrt(R()) * 0.97, x = Math.cos(a) * rx * q, z = Math.sin(a) * rz * q;
-    if (!free(x, z, 1) || (z > 1.6 && x > -2 && x < 3)) continue;
+    if (!free(x, z, 1) || Math.hypot(x - STAND[0], z - STAND[2]) < 3 || (z > 1.6 && x > -2 && x < 3)) continue;
     const p = at(x, ground(x, z) - 0.05, z, R() * 3), h = 0.24 + R() * 0.34, g = land === "fuyu" ? rgb(0xc2d4ea) : mix(pick(R, look.top), R() < 0.5 ? WHITE : [0, 0, 0], 0.16);
     m.sway = 0.3;
     m.foot = 0;
     for (const [d, w] of [[-0.12, -0.5], [0, 0.05], [0.12, 0.55]]) p.color(g, 0.04).tri([d - 0.07, 0, 0], [d + 0.07, 0, 0], [d + w * h * 0.7, h * (1.1 - Math.abs(w) * 0.5), 0.04]);
   }
-  // Stones to step on, from the water up to the tree, and one side way to the house.
-  for (const [u, w, r] of [[0.9, 0.93, 0.4], [0.45, 0.76, 0.36], [0.85, 0.58, 0.38], [0.3, 0.42, 0.34], [0.55, 0.25, 0.36], [-0.7, 0.32, 0.32], [-1.6, 0.24, 0.32], [-2.5, 0.2, 0.3]]) {
+  // Stones to step on, from the water up to the great thing, and one side way to the bamboo.
+  for (const [u, w, r] of [[0.9, 0.95, 0.42], [0.4, 0.84, 0.38], [-3.2, 0.08, 0.34], [-3.9, -0.12, 0.3], [3.4, 0.12, 0.34], [4.2, -0.06, 0.3]]) {
     const z = w * rz;
     at(u, ground(u, z) - 0.03, z).color(pick(R, land === "fuyu" ? [CLIFF[0], CLIFF[3]] : CLIFF), 0.02).lump(0, 0, 0, r, 0.15, 0.1, 1);
   }
@@ -186,8 +195,11 @@ function spire(o: On, x: number, z: number, r: number, h: number, wet: boolean) 
 // at: where its middle is, for the finger and for the word that is shown there.
 type Thing = { at: P3; draw: ((o: On) => void) | null };
 export const THINGS: Record<FormId, Thing> = {
-  // As it is in the book: its house, with a light on.
-  dic: { at: [-4.3, 4.6, -1.4], draw: ({ at }) => T.machiya(at(-4.3, 1.9 + G, -1.4, 0.3), 2.5, 1.9, { wall: rgb(0xf6e6cc), wood: rgb(0x8a5a44), tile: rgb(0xa88466), cloth: rgb(0xc8402c), lit: 0.9 }, false) },
+  // As it is in the book: what it means, see shirushi.
+  dic: { at: [0.2, 5.4, 1.7], draw: ({ m, at, verb }) => {
+    at(...STAND);
+    mark(m, verb);
+  } },
   // And then: a bridge to the next.
   te: { at: [10.4, 2.6, 1.2], draw: (o) => {
     land(o, { x: 14.8, y: 0, z: 1.2, rx: 2.1, rz: 1.8, h: 1.75 + D, top: o.look.top, n: 12 });
@@ -197,9 +209,9 @@ export const THINGS: Record<FormId, Thing> = {
     T.crownTree(o.at(14.7, 1.9 + D, 0.2), 2.8, BARK, o.c === "fuyu" ? SNOW : o.look.leaf, o.look.inner, 3, 26, 0.3);
   } },
   // It was: a photograph.
-  ta: { at: [-2.2, 4.4, 4.5], draw: ({ at, fresh }) => {
-    photo(at(-2.2, 1.3 + G, 4.5, 0.12).turn(0, 0, 0, 0, -0.1, 0, 0.4), fresh ? "new" : false);
-    at(-2.2, 1.35 + G, 4.5, 0.12).color(WOOD).stick([0, 1.7, -0.2], [0, -0.3, -1.2], 0.06, 0.06, 4);
+  ta: { at: [-4.2, 4.2, 3.2], draw: ({ at, fresh }) => {
+    photo(at(-4.2, 1.3 + G, 3.2, 0.12).turn(0, 0, 0, 0, -0.1, 0, 0.4), fresh ? "new" : false);
+    at(-4.2, 1.35 + G, 3.2, 0.12).color(WOOD).stick([0, 1.7, -0.2], [0, -0.3, -1.2], 0.06, 0.06, 4);
   } },
   // Not: a gate out in the water that leads to nothing, with a rope across it.
   nai: { at: [6.6, 3.4, 8.9], draw: ({ at }) => {
@@ -216,25 +228,43 @@ export const THINGS: Record<FormId, Thing> = {
     }
   } },
   // Politely: a pagoda.
-  masu: { at: [5.5, 6.2, -1.7], draw: ({ at }) => T.pagoda(at(5.5, 1.8 + G, -1.7, 0.2), 1.75, 3, { body: rgb(0xd04a34), tile: rgb(0x4c5c9c), lit: 0.95 }) },
-  // Wished for: the thin moon one makes a wish on, low over the roof.
-  tai: { at: [-5, 9.7, -2.2], draw: ({ m, at, flip }) => {
-    at(-5, 9.7, -2.2).turn(0, 0, 0, 0, 0, 0.5 * flip);
+  masu: { at: [5.5, 5.6, -1.9], draw: ({ at }) => T.pagoda(at(5.5, 1.75 + G, -1.9, 0.2), 1.4, 3, { body: rgb(0xd04a34), tile: rgb(0x4c5c9c), lit: 0.95 }) },
+  // Wished for: the bamboo of the seventh of July, with a wish on every strip.
+  tai: { at: [-5, 5.6, -2], draw: ({ m, at, R }) => {
+    at(-5, 1.5 + G, -2);
+    m.foot = 0.2;
+    const N = 9, H = 5, bend = (q: number): P3 => [1.5 * q ** 2.6, H * q - 0.75 * q ** 4, 0.5 * q ** 2];
+    m.sway = 0.02;
+    for (let i = 0; i < N; i++) {
+      const a = bend(i / N), b = bend((i + 1) / N);
+      m.color(mix(rgb(0x4f9a56), rgb(0x86bc5c), i / N), 0.03).stick(a, b, 0.115 - i * 0.009, 0.108 - i * 0.009, 6).color(rgb(0xc4dc8c), 0.05).stick([b[0], b[1] - 0.03, b[2]], [b[0], b[1] + 0.03, b[2]], 0.125 - i * 0.009, 0.125 - i * 0.009, 6);
+    }
+    const DYE = [rgb(0xf0523c), rgb(0xffcf4a), rgb(0xfffaf0), rgb(0x4a86e0), rgb(0x9a6ad8), rgb(0xf58ab0), rgb(0x4fae72)];
     m.foot = 0;
-    const N = 16, p = (i: number, q: number, z: number): P3 => {
-      const a = -2.1 + (4.2 * i) / N, w = 0.62 * Math.cos((a * Math.PI) / 4.2);
-      return [Math.cos(a) * (1.55 - q * w), Math.sin(a) * (1.55 - q * w * 0.4), z];
-    };
-    for (let i = 0; i < N; i++) m.color(rgb(0xfff0c4), 0.98).quad(p(i, 1, 0.12), p(i, 0, 0), p(i + 1, 0, 0), p(i + 1, 1, 0.12)).quad(p(i + 1, 1, -0.12), p(i + 1, 0, 0), p(i, 0, 0), p(i, 1, -0.12)).quad(p(i + 1, 1, 0.12), p(i + 1, 1, -0.12), p(i, 1, -0.12), p(i, 1, 0.12));
-    m.lamp([1, 0, 0], 0.9, 8, [1, 0.86, 0.56], 1.5);
+    for (let i = 0; i < 15; i++) {
+      const q = 0.36 + (i / 15) * 0.63, a = i * 2.4 + R() * 0.6, l = 1.5 - q * 0.75, p = bend(q), e: P3 = [p[0] + Math.cos(a) * l, p[1] + 0.32 - 0.25 * l, p[2] + Math.sin(a) * l * 0.8];
+      m.sway = 0.1;
+      m.color(rgb(0x5a9c58)).stick(p, e, 0.028, 0.014, 3);
+      // Leaves in threes, and from the end of it a strip of paper.
+      for (let k = 0; k < 5; k++) {
+        const t = 0.45 + k * 0.14, c: P3 = [p[0] + (e[0] - p[0]) * t, p[1] + (e[1] - p[1]) * t, p[2] + (e[2] - p[2]) * t], b = a + (k % 2 ? 0.8 : -0.8), n = 0.5 + R() * 0.2;
+        m.color(mix(rgb(0x4e9e52), rgb(0xa8d068), R()), 0.05).tri(c, [c[0] + Math.cos(b) * n * 0.55 - 0.09, c[1] - 0.02, c[2] + Math.sin(b) * n * 0.55 + 0.07], [c[0] + Math.cos(b) * n, c[1] - 0.24, c[2] + Math.sin(b) * n]).tri(c, [c[0] + Math.cos(b) * n, c[1] - 0.24, c[2] + Math.sin(b) * n], [c[0] + Math.cos(b) * n * 0.55 + 0.09, c[1] - 0.04, c[2] + Math.sin(b) * n * 0.55 - 0.07]);
+      }
+      m.sway = 0.24;
+      const y = e[1] - 0.12, w = 0.13, h = 0.72;
+      m.color(rgb(0xf4ead8)).stick(e, [e[0], y, e[2]], 0.012, 0.012, 3);
+      m.color(DYE[i % 7], 0.16).quad([e[0] - w, y - h, e[2] + 0.05], [e[0] + w, y - h, e[2] - 0.03], [e[0] + w, y, e[2] - 0.03], [e[0] - w, y, e[2] + 0.05]);
+      m.color(i % 7 === 2 ? rgb(0x4a3a40) : WHITE, 0.1).quad([e[0] - 0.025, y - h * 0.8, e[2] + 0.04], [e[0] + 0.025, y - h * 0.8, e[2] + 0.025], [e[0] + 0.025, y - h * 0.2, e[2] + 0.025], [e[0] - 0.025, y - h * 0.2, e[2] + 0.04]);
+    }
+    m.sway = 0;
   } },
   // It can: gold, with its wings up.
-  pot: { at: [3.3, 5, 3.6], draw: (o) => {
+  pot: { at: [4.7, 4.2, 2.7], draw: (o) => {
     const { m, at } = o;
     // On a stone, and from the side, as a folded crane is known by.
-    crane(at(3.3, 3.34 + G, 3.6, 1.85), 1.6, rgb(0xffc65a), { up: 1.1, wing: rgb(0xffe2a0) });
-    at(3.3, 1.2 + G, 3.6, 0.3).color(rgb(0x8d8794)).box(1.5, 0.45, 1.3).color(rgb(0xa8a2ac)).box(0.8, 1.15, 0.7, 0, 0.45, 0).box(1.15, 0.2, 1.0, 0, 1.6, 0);
-    at(3.3, 1.3 + G, 3.6);
+    crane(at(4.7, 2.56 + G, 2.7, 1.85), 1.4, rgb(0xffc65a), { up: 1.1, wing: rgb(0xffe2a0) });
+    at(4.7, 1.1 + G, 2.7, 0.3).color(rgb(0x8d8794)).box(1.4, 0.45, 1.2).color(rgb(0xa8a2ac)).box(0.8, 0.5, 0.7, 0, 0.45, 0).box(1.1, 0.18, 0.96, 0, 0.92, 0);
+    at(4.7, 0.6 + G, 2.7);
     m.lamp([0, 2, 1], 0.7, 4, [1, 0.72, 0.34], 0);
   } },
   // If: beside it, where it might be winter; and where it is winter, spring.
@@ -244,40 +274,71 @@ export const THINGS: Record<FormId, Thing> = {
     if (winter) T.crownTree(o.at(-11.6, 1.6, -2), 4.6, BARK, LOOK.haru.leaf, LOOK.haru.inner, 5, 40, 0.42);
     else for (const [x, z, h] of [[-12.3, -2.4, 5], [-10.5, -1.6, 3.6], [-12.4, -0.6, 2.6]] as const) T.cedar(o.at(x, 1.6, z), h, h * 0.31, rgb(0x34606a), { tiers: 5, snow: 1, from: 0.1 });
   } },
-  // Done to it: rain, from a cloud that is there for nobody else.
-  pass: { at: [9, 7, 6.2], draw: ({ m, at, R }) => {
-    at(9, 0, 6.2);
+  // Done to it: rained on, by a small cloud that is there for nobody else.
+  pass: { at: [11, 3, 6.4], draw: (o) => {
+    const { m, at, R } = o;
+    land(o, { x: 11, y: 0, z: 6.4, rx: 0.95, rz: 0.8, h: 0.75, top: [rgb(0x8c8a9c), rgb(0x7c7a90), rgb(0xa09cac)], n: 9 });
+    at(11, 0.86, 6.4, 0.2).turn(0, 0, 0, 0, 0, 0.1, 1.15).use(DOGU.brolly, rgb(0xe04a34));
+    at(11, 0, 6.4);
     m.foot = 0;
-    for (const [x, y, z, r] of [[-1.3, 7.6, 0, 1.1], [0.1, 8, -0.2, 1.5], [1.4, 7.7, 0.1, 1.15], [0.5, 7.3, 0.5, 1.05]] as const) m.color(mix(rgb(0x5a6488), rgb(0x8a94b8), R())).lump(x, y, z, r, r * 0.6, 0.1, 1);
-    for (let i = 0; i < 26; i++) {
-      const x = -1.9 + R() * 3.8, z = -1 + R() * 2, y = 1 + R() * 5.6;
-      m.color(rgb(0xb8d4ff), 0.2).stick([x, y, z], [x - 0.08, y - 0.7 - R() * 0.5, z], 0.025, 0.015, 3);
+    for (const [x, y, z, r] of [[-0.75, 3.9, 0, 0.62], [0.05, 4.15, -0.1, 0.88], [0.85, 3.95, 0.05, 0.66], [0.3, 3.75, 0.3, 0.6], [-0.3, 3.72, 0.25, 0.55]] as const) m.color(mix(rgb(0x8e9ac4), rgb(0xc0cae4), R())).lump(x, y, z, r, r * 0.62, 0.08, 1);
+    for (let i = 0; i < 22; i++) {
+      const x = -1.15 + R() * 2.3, z = -0.6 + R() * 1.2, y = (Math.hypot(x, z) < 0.95 ? 2.5 : 0.5) + R() * 1.0;
+      m.color(rgb(0xb8d4ff), 0.2).stick([x, y + 0.45, z], [x - 0.05, y, z], 0.022, 0.014, 3);
     }
   } },
   // Made to: up it leaps.
-  caus: { at: [-9.6, 2.6, 8.8], draw: ({ at }) => {
-    carp(at(-9.4, 1.0, 8.8, 0.35), 1.15);
-    splash(at(-11.1, 0, 9.3), 1.05, 12);
-    splash(at(-7.0, 0, 8.4), 0.55, 8);
+  // Over the leaves of a lotus; the carp itself is alive, see carps().
+  caus: { at: [LEAP[0], 2.6, LEAP[1]], draw: (o) => {
+    const { m, at, R } = o;
+    for (const [x, z, r] of [[-1.5, 0.5, 0.85], [-0.35, 1.05, 0.62], [0.55, -0.75, 0.78], [1.55, 0.55, 0.7], [-1.0, -0.85, 0.55], [2.2, -0.45, 0.5]] as const) {
+      const a0 = R() * 6.283, n = 13, p = at(LEAP[0] + x, 0.05, LEAP[1] + z);
+      m.foot = 0;
+      for (let i = 0; i < n; i++) {
+        const q = (k: number): P3 => { const a = a0 + (k / n) * 5.7; return [Math.cos(a) * r, 0.05 + 0.07 * (k % 2), Math.sin(a) * r * 0.86]; };
+        p.color(mix(rgb(0x4f9a68), rgb(0x86c078), (i % 2) * 0.6 + R() * 0.3), 0.04).tri([0, 0.03, 0], q(i), q(i + 1));
+      }
+    }
+    for (const [x, z, k] of [[-0.75, 0.15, 1], [1.15, -0.15, 0.8]] as const) {
+      const p = at(LEAP[0] + x, 0.05, LEAP[1] + z);
+      m.foot = 0;
+      for (const [n, r, h, w, c] of [[8, 0.5, 0.2, 0.2, rgb(0xffb4cc)], [7, 0.36, 0.42, 0.17, rgb(0xffcfde)], [5, 0.18, 0.52, 0.13, rgb(0xfff0f4)]] as const) for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283 + n, c0 = Math.cos(a), s0 = Math.sin(a), at2 = (d: number, u: number, y: number): P3 => [(c0 * d - s0 * u) * k, y * k, (s0 * d + c0 * u) * k];
+        p.color(c, 0.24).quad(at2(0.04, 0, 0.05), at2(r * 0.6, w, h * 0.55), at2(r, 0, h), at2(r * 0.6, -w, h * 0.55));
+      }
+      p.color(rgb(0xffcf4a), 0.4).lump(0, 0.22 * k, 0, 0.1 * k, 0.08 * k, 0, 1);
+    }
   } },
-  // At one word: struck.
-  imp: { at: [0.2, 6, -7.4], draw: (o) => {
+  // At one word: struck. The bolt still stands in the rock it went into.
+  imp: { at: [9.3, 5.2, -5.4], draw: (o) => {
     const { m, at } = o;
-    // Out of a black cloud and into a rock, with two arms that lead nowhere.
-    const z: P3[] = [[1, 9.6, 0], [0.1, 7.2, 0], [0.95, 6.6, 0], [-0.1, 3.9, 0], [0.6, 3.4, 0], [0, 0.9, 0]], fork = (p: P3[], w: number) => { for (let i = 1; i < p.length; i++) m.color(rgb(0xffe49a), 1).stick(p[i - 1], p[i], w * (1.15 - i * 0.13), w * (1.02 - i * 0.13), 4); };
-    land(o, { x: 0.2, y: 0, z: -7.4, rx: 1.6, rz: 1.3, h: 2.1 + G, top: [rgb(0x5a5468), rgb(0x4a4660), rgb(0x6c6478)], n: 9 });
-    at(0.2, 1.4 + G, -7.4);
+    land(o, { x: 9.3, y: 0, z: -5.4, rx: 1.3, rz: 1.1, h: 3.5, top: [rgb(0x5a5468), rgb(0x4a4660), rgb(0x6c6478)], n: 9 });
+    at(9.3, 4.85, -5.4, -0.15).turn(0, 0, 0, 0, 0, -0.1 * o.flip, 1.5).use(DOGU.bolt);
+    at(9.3, 3.3, -5.4);
     m.foot = 0;
-    fork(z, 0.24);
-    fork([z[1], [-1.1, 5.7, 0.2], [-0.75, 5.2, 0.2], [-1.6, 3.8, 0.3]], 0.13);
-    fork([z[3], [1.0, 2.9, 0.3], [0.9, 2.3, 0.3], [1.7, 1.2, 0.4]], 0.11);
-    for (const [x, y, q, r] of [[-1.2, 10, 0.1, 1.25], [0.5, 10.5, -0.3, 1.7], [2.2, 10.1, 0.1, 1.3], [1, 9.8, 0.7, 1.15]] as const) m.color(mix(rgb(0x3a3a5c), rgb(0x5a5a86), o.R())).lump(x, y, q, r, r * 0.58, 0.1, 1);
-    m.lamp([0, 2, 0.6], 1, 6, [1, 0.8, 0.42], 0);
+    for (let i = 0; i < 5; i++) m.color(rgb(0xffe49a), 0.8).stick([0, 0.42, 0.1], [Math.cos(i * 1.25 + 0.4) * 1.15, 0.12, Math.sin(i * 1.25 + 0.4) * 0.95], 0.05, 0.015, 3);
+    m.lamp([0, 1.2, 0.8], 1, 5, [1, 0.8, 0.42], 0);
   } },
   // These two are alive, see flocks().
   vol: { at: [0, 11.8, 1], draw: null },
   ren: { at: [0.2, 3.3, 8.4], draw: null },
 };
+// Seven of the lanterns have stayed in the air over it.
+function floats({ m, at }: On) {
+  for (let i = 0; i < 7; i++) {
+    const r = (i * 0.618 + 0.13) % 1, e = (i / 7) * 6.283 + 0.55, k = 0.92, p = at(Math.cos(e) * (6.4 + 3.4 * r), 9.4 + 5.2 * (1 - r), -0.4 + Math.sin(e) * (4 + 2 * r), i);
+    m.foot = 0;
+    m.sway = 0.5;
+    m.plain = true;
+    p.color(rgb(0xffb04e), 0.92).lathe([[0.25, -0.46], [0.36, -0.34], [0.41, 0], [0.36, 0.34], [0.25, 0.46]].map(([a, b]) => [a * k, b * k]), 9);
+    p.color(rgb(0xc8321e), 0.5).lathe([[0.26, 0.44], [0.33, 0.33], [0.375, 0.27]].map(([a, b]) => [a * k, b * k]), 9).lathe([[0.375, -0.27], [0.33, -0.33], [0.26, -0.44]].map(([a, b]) => [a * k, b * k]), 9);
+    p.color(rgb(0x3a2028)).lathe([[0, 0.56], [0.27, 0.54], [0.27, 0.44]].map(([a, b]) => [a * k, b * k]), 9).lathe([[0.27, -0.44], [0.27, -0.54], [0, -0.56]].map(([a, b]) => [a * k, b * k]), 9);
+    p.color(GOLD, 0.2).stick([0, -0.5, 0], [0, -0.92, 0], 0.03, 0.06, 5);
+    m.plain = false;
+    m.lamp([0, 0, 0], 0.5, 5, [1, 0.62, 0.28], 0.95);
+  }
+  m.sway = 0;
+}
 // How high the tree is after so many days.
 const HIGH = [3, 4.4, 5.8, 7, 8.2];
 const grounds = (p: Plot, R: Rnd) => (p.known ? { rx: 7.6 + Math.min(4, p.days) * 0.22 + R() * 0.5, rz: 5.1 + R() * 0.5, h: 1.25 + G } : { rx: 3.6 + R() * 1.6, rz: 2.8 + R() * 1.1, h: 0.8 + R() * 0.7 });
@@ -285,7 +346,7 @@ const grounds = (p: Plot, R: Rnd) => (p.known ? { rx: 7.6 + Math.min(4, p.days) 
 type Made = { all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[] };
 type Isle = {
   p: Plot; x: number; z: number; flip: number; all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; rise: { value: number }; up: number; made: boolean; seen: boolean;
-  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; flown?: number; turn?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; haze: { value: number };
+  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; flown?: number; turn?: number; leap?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; model: Made | null; haze: { value: number };
 };
 
 const CELL: [number, number] = [100, 256], GRID: [number, number] = [20, 5], WIDE = 2.5;
@@ -318,10 +379,10 @@ void main(){ if(uClip>.5) discard; vec2 p=vP*1.12, q=p-vec2(0.,.14); float w=fwi
 
 const STEP = 29; // from one island to the next
 // To see it come up: where its middle is and how far it reaches, where that isn't plain from where its word hangs.
-const NEAR: Partial<Record<FormId, [number, number, number?, number?]>> = { dic: [4, 4.2], ta: [3.7, 2.3], tai: [7.4, 5.2, 3.4, 0.6], vol: [4.2, 5.2, 3.4, 0], caus: [2, 3.6], ren: [3.2, 3.2], te: [2.6, 4.6], ba: [2.8, 4.2], pass: [5, 5], imp: [7.2, 6.6] };
+const NEAR: Partial<Record<FormId, [number, number, number?, number?]>> = { dic: [4.8, 3.6], ta: [3.7, 2.3], tai: [4.8, 4, undefined, 0.8], vol: [4.2, 5.2, 3.4, 0], caus: [2, 3.6], ren: [3.2, 3.2], te: [2.6, 4.6], ba: [2.8, 4.2], pass: [2.6, 3], imp: [4.8, 3.6] };
 const SEEDS = [7, 44, 52, 14, 36, 21, 43, 32, 39]; // red waves, blue hemp, gold rings, green hemp, purple rings, ...
 const INSIDE = new Set<FormId>(["dic", "pot", "caus", "tai"]); // looked at from over the island, with open water behind
-const AFLOAT = new Set<FormId>(["nai", "caus", "ba", "te", "pass", "ren"]), UP_AT = 1.25, SPROUT = 3.5;
+const AFLOAT = new Set<FormId>(["nai", "caus", "ba", "te", "pass", "ren", "imp"]), UP_AT = 1.25, SPROUT = 3.5;
 const ALOFT = [0.75, 2.95, 4.5] as const; // from when until when those that fly together go up, and when they are over the island for good
 const seg01 = (x: number) => clamp(x, 0, 1);
 const FLAT = 0.2; // risen so far they still lie flat on the water, and are not shown
@@ -392,17 +453,17 @@ export class Gunto {
   private fogAt!: THREE.InstancedBufferAttribute;
   private fogHow!: THREE.InstancedBufferAttribute;
 
-  constructor(private e: Engine, plots: Plot[], own: THREE.Texture, private bits: Bits, private fx: (name: "unfold" | "gold" | "tear" | "splash", k: number, rate: number) => void) {
+  constructor(private e: Engine, plots: Plot[], own: THREE.Texture, private bits: Bits, private fx: (name: "unfold" | "gold" | "tear" | "splash" | "hyu" | "boomL" | "crackle", k: number, rate: number, wait?: number) => void) {
     const where = chart(plots);
     plots.forEach((p, i) => {
       let h = 7;
       for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-      this.list.push({ p, x: where[i].x, z: where[i].z, flip: h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, haze: { value: 1 } });
+      this.list.push({ p, x: where[i].x, z: where[i].z, flip: h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, model: null, haze: { value: 1 } });
     });
     this.end = Math.min(...where.map((w) => w.z)) + 10;
     // First of all over the finest of one's own.
     const best = this.list.filter((l) => l.p.known).reduce<Isle | null>((a, b) => (a && this.worth(a) >= this.worth(b) ? a : b), null);
-    if (best) this.at = { x: best.x * 0.86, z: Math.min(START, best.z + 14) };
+    if (best) this.at = { x: best.x * 0.86, z: Math.min(START, best.z + 1) };
     this.tex = this.words();
     this.makeFlags();
     this.makeFog();
@@ -493,7 +554,7 @@ export class Gunto {
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2);
     g.setIndex(q.index);
     g.setAttribute("position", q.getAttribute("position"));
-    this.dropAt = new THREE.InstancedBufferAttribute(new Float32Array(this.list.flatMap((l) => [l.x + 0.3 * l.flip, 3 + G + HIGH[clamp(l.p.days, 0, 4)], l.z - 1.7, 0])), 4);
+    this.dropAt = new THREE.InstancedBufferAttribute(new Float32Array(this.list.flatMap((l) => [l.x + 0.3 * l.flip, 3 + G + HIGH[clamp(l.p.days, 0, 4)], l.z - 2.6, 0])), 4);
     this.dropAt.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("aAt", this.dropAt);
     g.instanceCount = this.list.length;
@@ -523,7 +584,7 @@ export class Gunto {
     l.made = true;
     const m = new Mesher(rng(l.seed)), R = m.rnd, look = LOOK[l.p.climate], g = grounds(l.p, R);
     const at: On["at"] = (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold);
-    const o: On = { m, R, at, look, flip: l.flip, c: l.p.climate, x: l.x };
+    const o: On = { m, R, at, look, flip: l.flip, c: l.p.climate, x: l.x, verb: l.p.id };
     if (l.p.known) {
       const ground = land(o, { x: 0, y: 0, z: 0, rx: g.rx, rz: g.rz, h: g.h, top: look.top, n: 24, hill: 0.86, cove: l.seed % 3 ? 0.96 : 0 });
       if (l.seed % 5 < 2 && l.z < -34) spire(o, -10.4, -6.8, 1.7 + R() * 0.5, 7 + R() * 3.4, l.p.days >= 3);
@@ -535,6 +596,8 @@ export class Gunto {
         land(o, { x, y: 0, z, rx: 0.5 + R() * 0.6, rz: 0.4 + R() * 0.45, h: 0.4 + R() * 0.8, top: look.top, n: 7 });
       }
       this.plantWood(l, l.p.fog, l.rise);
+      if (!l.p.has.includes("dic")) this.model(l);
+      if (l.p.feast) floats(o);
       for (const f of l.p.has) THINGS[f].draw?.(o);
     } else {
       land(o, { x: 0, y: 0, z: 0, rx: g.rx * 0.9, rz: g.rz * 0.9, h: g.h, top: [mix(look.top[0], CLIFF[1], 0.55), mix(look.top[1], CLIFF[1], 0.6), CLIFF[3]], n: 14 });
@@ -548,21 +611,32 @@ export class Gunto {
   }
   // Its tree, and a small wood after some days. Dry while the verb is about to be forgotten; for that it is apart from the rest.
   private plantWood(l: Isle, dry: boolean, rise: { value: number }) {
-    const m = new Mesher(rng(l.seed + 5)), R = m.rnd, o: On = { m, R, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x, at: (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold) };
-    tree(o, 0.3, 2.3 + G, -1.7, HIGH[clamp(l.p.days, 0, 4)] * (0.94 + R() * 0.12), dry);
-    if (l.p.days > 1) tree(o, -1.9, 1.9 + G, -3.7, HIGH[1] * 0.92, dry);
-    if (l.p.days > 2) tree(o, 2.7, 1.9 + G, -3.9, HIGH[1] * 0.78, dry);
+    const m = new Mesher(rng(l.seed + 5)), R = m.rnd, o: On = { m, R, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x, verb: l.p.id, at: (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold) };
+    tree(o, 0.3, 2.3 + G, -2.6, HIGH[clamp(l.p.days, 0, 4)] * (0.94 + R() * 0.12), dry);
+    if (l.p.days > 1) tree(o, -2.5, 1.7 + G, -4, HIGH[1] * 0.92, dry);
+    if (l.p.days > 2) tree(o, 3.1, 1.7 + G, -4.1, HIGH[1] * 0.78, dry);
     l.wood = this.put(l, m, rise);
   }
-  // It is said again: the dry tree goes, and it comes up in bloom.
-  private bloom(l: Isle) {
-    if (!l.made || !l.wood) return;
-    const w = l.wood, gone = <V,>(a: V[], b: V[]) => a.filter((q) => !b.includes(q)), rise = { value: -1e9 };
+  // What it is about, as a model in white paper; it is dyed when one says its name.
+  private model(l: Isle) {
+    const m = new Mesher(rng(l.seed + 3));
+    m.obj(l.x + STAND[0] * l.flip, STAND[1], STAND[2]);
+    mark(m, l.p.id, true);
+    l.model = this.put(l, m, l.rise);
+  }
+  private clearAway(l: Isle, w: Made) {
+    const gone = <V,>(a: V[], b: V[]) => a.filter((q) => !b.includes(q));
     w.all.forEach((q) => this.group.remove(q));
     [...w.geo, ...w.mats].forEach((q) => q.dispose());
     l.all = gone(l.all, w.all);
     l.geo = gone(l.geo, w.geo);
     l.mats = gone(l.mats, w.mats);
+  }
+  // It is said again: the dry tree goes, and it comes up in bloom.
+  private bloom(l: Isle) {
+    if (!l.made || !l.wood) return;
+    const rise = { value: -1e9 };
+    this.clearAway(l, l.wood);
     this.plantWood(l, false, rise);
     l.extra.push({ rise, t: FLAT + 0.1 });
     const c = LOOK[l.p.climate].leaf[0], y = 3 + HIGH[clamp(l.p.days, 0, 4)];
@@ -577,6 +651,11 @@ export class Gunto {
       l.p = { ...p, has: [...p.has] };
       if (!was.known && p.known) return this.meet(i);
       if (!l.made) return;
+      if (p.feast && !was.feast) {
+        const m = new Mesher(rng(l.seed + 9));
+        floats({ m, R: m.rnd, look: LOOK[p.climate], flip: l.flip, c: p.climate, x: l.x, verb: p.id, at: (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold) });
+        this.put(l, m, l.rise);
+      }
       if (p.fog && !was.fog) this.fold(l);
       else if ((was.fog && !p.fog) || was.days !== p.days) this.bloom(l);
     });
@@ -589,11 +668,11 @@ export class Gunto {
     l.geo = [];
     l.mats = [];
     l.made = false;
-    l.wood = null;
+    l.wood = l.model = null;
     l.extra = [];
   }
   // Something new comes up on it.
-  grow(i: number, forms: FormId[], quiet = false) {
+  grow(i: number, forms: FormId[], quiet = false, light = 5) {
     const l = this.list[i];
     for (const f of forms) {
       if (l.p.has.includes(f)) continue;
@@ -601,10 +680,11 @@ export class Gunto {
       if (!l.made) continue;
       if (f === "vol" && !quiet) (l.flown = 0), (l.turn = Math.PI / 2 - 1.3 * l.flip + (this.now + ALOFT[2]) * 0.32 * l.flip - l.seed);
       const m = new Mesher(rng(l.seed + f.length * 7)), at: On["at"] = (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold), rise = { value: -1e9 };
-      THINGS[f].draw?.({ m, R: m.rnd, at, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x, fresh: !quiet });
+      THINGS[f].draw?.({ m, R: m.rnd, at, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x, verb: l.p.id, fresh: !quiet });
+      if (f === "dic" && l.model) this.clearAway(l, l.model), (l.model = null);
       if (m.n) this.put(l, m, rise);
       l.extra.push({ rise, t: FLAT });
-      if (!quiet) this.touch(f, i);
+      if (!quiet) this.touch(f, i, light);
     }
   }
   // One is taken close to where something new will stand; it stirs there, and up it comes. How long that takes comes back.
@@ -620,6 +700,9 @@ export class Gunto {
   }
   // What was about to come up is there at once: somebody has gone on to something else.
   private ripe() {
+    const c = this.coming;
+    this.coming = null;
+    if (c) this.grow(c.i, c.left, true), c.left.includes("ta") && this.snap(c.i);
     const n = this.near;
     if (n && !n.up) this.grow(n.i, [n.f], true);
     if (n?.f === "ta" && this.print?.of !== this.list[n.i].p.id) this.snap(n.i);
@@ -664,15 +747,19 @@ export class Gunto {
     this.fx("gold", 0.34, 1.5);
   }
   // Light falls on one of its things, and gold flies up from it.
-  touch(f: FormId, i = this.to?.i) {
+  touch(f: FormId, i = this.to?.i, light = 5) {
     if (i === undefined) return;
     const l = this.list[i], [x, y, z] = THINGS[f].at, p: P3 = [l.x + x * l.flip, y, l.z + z], u = this.e.u;
-    u.uBurst.value.set(p[0], p[1] + 1.5, p[2] + 3, 5);
+    u.uBurst.value.set(p[0], p[1] + 1.5, p[2] + 3, light);
     u.uBurstC.value.set(0.5, 0.38, 0.2, 0);
     if (this.to?.i === i) this.aim = Math.abs(x) > 6 ? x * l.flip * 0.42 : 0;
     this.bits.burst(p, 46, 7, [1, 0.8, 0.36], { kind: 1, size: 0.16, life: 1.1, k: 1.6, r: 0.8, v: [0, 3.4, 0] });
     this.bits.burst([p[0], p[1] - 1, p[2]], 16, 5, [1, 0.95, 0.85], { kind: 0, size: 0.24, life: 1.3, k: 1.4, r: 1, v: [0, 2.6, 0] });
     this.fx("gold", 0.34, 0.9 + 0.12 * (Object.keys(THINGS).indexOf(f) % 6));
+    // What they do when one asks them to: it leaps, it pours, it strikes again.
+    if (f === "caus") l.leap = this.now;
+    if (f === "pass") this.bits.burst([p[0], 3.6, p[2]], 60, 1.6, [0.66, 0.82, 1], { kind: 0, size: 0.12, life: 0.9, k: 0.2, r: 1.1, v: [0, -4.4, 0] }), this.fx("splash", 0.22, 1.5);
+    if (f === "imp") u.uBurst.value.set(p[0], p[1] + 1, p[2] + 2, light * 2.2), this.fx("boomL", 0.3, 0.7), this.fx("crackle", 0.2, 0.8);
   }
   private put(l: Isle, m: Mesher, rise: { value: number }): Made {
     const n = [l.all.length, l.geo.length, l.mats.length];
@@ -760,16 +847,116 @@ export class Gunto {
   }
   // Its verb is played on the stage out in front, in this form; without one nobody there knows what is meant.
   // How long that takes comes back.
-  act(form: FormId | null): number {
+  act(form: FormId | null, brisk = false): number {
     const i = this.to?.i;
     if (i === undefined || this.to!.dir < 0) return 0;
     this.ripe();
     const l = this.list[i], b = (this.butai ??= new Butai(this.e));
+    b.lamps?.release(null);
+    b.lamps?.hang(this.names);
+    b.hung = this.dark;
     if (b.where.x !== l.x || b.where.z !== l.z + STAGE) b.stop(), (b.up = 0), b.put(l.x, l.z + STAGE);
-    b.play(l.p.id, form);
+    b.play(l.p.id, form, brisk);
     this.aim = 0;
     this.wants = true;
     return lasts(l.p.id, form);
+  }
+  // ---- The lanterns over it ----
+  private names: string[] = [];
+  private dark = false;
+  hang(names: string[]) {
+    this.names = names;
+    this.butai?.lamps?.hang(names);
+  }
+  // Night falls, and they are to be lit; or it is day again.
+  dusk(on: boolean) {
+    this.dark = on;
+    if (this.butai) this.butai.hung = on;
+  }
+  get lamps() {
+    return this.butai?.lamps ?? null;
+  }
+  // Where one of them is on the page.
+  lampAt(i: number): [number, number] | null {
+    const b = this.butai;
+    if (!b?.lamps) return null;
+    const [x, y] = b.lamps.spot(i), q = new THREE.Vector3(b.where.x + x, DECK + y, b.where.z + BACK).project(this.e.cam);
+    return [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5];
+  }
+  // All of them burn: one is drawn back, over the water stands the moon, there are fireworks, and what is new comes up on the
+  // island. How long that takes comes back.
+  gala(forms: FormId[], sign: string): number {
+    const i = this.to?.i;
+    if (i === undefined || !this.butai) return 0;
+    this.ripe();
+    if (!this.list[i].p.known) this.meet(i);
+    this.fete = { t: 0, i, left: [...forms], on: true, sign };
+    this.aim = 0;
+    return 6.4 + forms.length * 0.22;
+  }
+  // Some new ones, not yet all: the stage is put away, and they come up on the island one after the other.
+  raise(forms: FormId[]): number {
+    const i = this.to?.i;
+    if (i === undefined || !forms.length) return 0;
+    if (forms.length === 1) return this.sprout(forms[0]);
+    this.ripe();
+    if (!this.list[i].p.known) this.meet(i);
+    this.wants = false;
+    this.coming = { i, left: [...forms], t: -1.5 };
+    return 2.6 + forms.length * 0.3;
+  }
+  private coming: { i: number; left: FormId[]; t: number } | null = null;
+  private rising(dt: number) {
+    const c = this.coming;
+    if (!c || (c.t += dt) < 0.3) return;
+    c.t = 0;
+    const f = c.left.shift()!;
+    this.grow(c.i, [f]);
+    this.aim = 0;
+    if (f === "ta") this.snap(c.i, true);
+    if (!c.left.length) this.coming = null;
+  }
+  // It is over, or somebody has seen enough: what was still to come is there.
+  still() {
+    const f = this.fete;
+    if (!f?.on) return;
+    f.on = false;
+    this.grow(f.i, f.left.splice(0), true);
+    if (this.list[f.i].p.has.includes("ta") && this.print?.of !== this.list[f.i].p.id) this.snap(f.i);
+    this.sky?.douse();
+  }
+  private fete: { t: number; i: number; left: FormId[]; on: boolean; sign: string } | null = null;
+  private by3 = 0;
+  private sky: Hanabi | null = null;
+  private feast(dt: number) {
+    const f = this.fete;
+    this.by3 = clamp(this.by3 + (f?.on ? dt / 1.9 : -dt / 1.5), 0, 1);
+    if (!f) return;
+    const was = f.t, l = this.list[f.i], hit = (at: number) => was < at && f.t >= at;
+    f.t += dt;
+    if (!f.on) return void (this.by3 <= 0 && (this.fete = null));
+    if (!this.sky) this.group.add((this.sky = new Hanabi(this.e)).mesh);
+    const shoot = (x: number, y: number, z: number, r: number, o: Parameters<Hanabi["shoot"]>[2] = {}) => {
+      const rise = this.sky!.shoot([l.x + x, y, l.z + z], r, o);
+      this.fx("hyu", 0.24, 0.94 + Math.random() * 0.2);
+      this.fx("boomL", 0.34, o.sign ? 0.8 : 1.05 + Math.random() * 0.2, rise + 0.1);
+      this.fx("crackle", 0.2, 1, rise + 0.7);
+    };
+    // The lanterns come off their lines and go up over the island; there they stay, for it to be seen by.
+    if (hit(LOOSE)) this.lamps?.release([0, 8.2, -STAGE + 0.5]), (this.wants = false), this.fx("unfold", 0.4, 0.8);
+    if (hit(0.3)) shoot(-15, 39, -46, 11, { hue: 0, rise: 0.8 });
+    if (hit(0.8)) shoot(16, 44, -52, 12, { hue: 2, rise: 0.85 });
+    if (hit(1.3)) shoot(0.5, 46, -50, 18, { sign: f.sign, hue: 5, rise: 0.95 });
+    if (hit(2.6)) shoot(-18, 46, -56, 11, { hue: 3, rise: 0.8 });
+    if (hit(3)) shoot(17, 37, -44, 10, { hue: 1, rise: 0.75 });
+    if (hit(3.5)) shoot(0, 51, -54, 19, { weep: true, rise: 0.95 });
+    // One after the other, while the sky is bright.
+    if (f.left.length && f.t > COME && Math.floor((f.t - COME) / 0.22) > Math.floor((was - COME) / 0.22)) {
+      const q = f.left.shift()!;
+      this.grow(f.i, [q], false, 1.1);
+      this.aim = 0;
+      if (q === "ta") this.snap(f.i, true);
+    }
   }
   // Back to the island for a while.
   rest() {
@@ -801,7 +988,7 @@ export class Gunto {
     let best: [number, number, number] | null = null, d0 = 0.5;
     for (const [i, l] of this.list.entries()) {
       if (!l.p.known || l.up < 1 || this.to) continue;
-      q.set(l.x, 3, l.z).project(c);
+      q.set(l.x, 1.4, l.z + 4.2).project(c);
       const d = Math.hypot(q.x, q.y + 0.1);
       if (q.z < 1 && d < d0) (d0 = d), (best = [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5, i]);
     }
@@ -861,6 +1048,8 @@ export class Gunto {
   step(dt: number) {
     this.now += dt;
     this.stir(dt);
+    this.feast(dt);
+    this.rising(dt);
     const e = this.e, w = this.at;
     if (!this.held && !this.to) {
       w.x += this.v.x * dt;
@@ -920,8 +1109,20 @@ export class Gunto {
         e.lens.soft = Math.max(e.lens.soft, q * 1.7);
         e.u.uFocus.value.set(P.distanceTo(L), r + 3, 16, e.lens.soft);
       }
-    } else (this.face.value = 0), (this.by2 = 0), (this.last = null);
-    e.lens.night = near(e.lens.night, this.butai?.night ?? 0, 3.5, dt);
+      // Far enough back for the stage, the island behind it and what is in the sky over both.
+      if (this.by3 > 0 && b) {
+        const q = ease(this.by3), c = b.where, wide = e.cam.aspect > 1 ? 1 : 0, a = 0.07 * Math.sin(this.now * 0.3);
+        // The stage goes, the glass rises a little, and what it stood before is seen.
+        const up = ease(seg01(((this.fete?.t ?? 9) - LOOSE) / 3.6));
+        P.lerp(new THREE.Vector3(c.x + 1.2 + Math.sin(a) * 34, 7.6 + 4.6 * up, c.z + (wide ? 27 - 5 * up : 35 - 3 * up)), q);
+        L.lerp(new THREE.Vector3(l.x, wide ? 11 + 2 * up : 13.2 + 2.4 * up, l.z), q);
+        e.lens.soft *= 1 - q;
+        e.u.uFocus.value.w = e.lens.soft;
+      }
+    } else (this.face.value = 0), (this.by2 = 0), (this.by3 = 0), (this.last = null);
+    const lamps = this.butai?.lamps;
+    e.lens.night = near(e.lens.night, Math.max(this.butai?.night ?? 0, this.dark ? 1 : 0), this.dark ? 2.2 : 3.5, dt);
+    e.lens.lit = near(e.lens.lit, this.dark && lamps ? lamps.share : 0.72, 3, dt);
     if (!this.to || (!this.butai && !this.by2)) (e.lens.soft = 0), (e.u.uFocus.value.w = 0);
     if (this.butai) {
       // It is put away while one is still before it, unless one goes off altogether.
@@ -989,9 +1190,17 @@ export class Gunto {
       this.print.mesh.visible = !!l.all[0]?.visible && l.up >= 1 && l.p.has.includes("ta") && this.to?.i === this.list.indexOf(l);
       this.print.step(dt);
     }
+    this.tick = dt;
+    this.carps(order.map((q) => q[0]), P);
     this.birds(order.map((q) => q[0]), dt, P, L, k);
+    this.sky?.flush();
     e.u.uFront.value = 1e9;
-    e.u.uStar.value.set(this.me.x, this.me.y, this.me.z, 0.5);
+    // The crane is a light, and so are the lanterns once one stands back from them.
+    if (this.by3 > 0.02 && this.butai) {
+      const q = this.lamps?.aloft ? ease(seg01(((this.fete?.t ?? 9) - LOOSE) / 2.6)) : 0;
+      e.u.uStar.value.set(this.butai.where.x, 4.6 + 7 * q, this.butai.where.z - 0.6 - (STAGE - 3.6) * q, (1.5 + 1.6 * q) * ease(this.by3) * (this.lamps?.share ?? 0));
+    }
+    else e.u.uStar.value.set(this.me.x, this.me.y, this.me.z, 0.5);
     e.u.uWake.value.w = 0;
   }
   // Where one of those that fly together is, and which way its beak points. They unfold on the grass, side by side, and leave one
@@ -1007,6 +1216,32 @@ export class Gunto {
     const wait = 1 - ease(seg01(u * 4)), first = line * (1 - wait) + l.flip * -2.3 * wait;
     return { p: [0, 1, 2].map((k) => g[k] + (on[k] - g[k]) * q) as P3, yaw: first + near * q, roll: 0.22 * way * Math.sin(Math.PI * Math.min(1, u)) + 0.3 * way * q, size: size * pop, beat: u > 0 && q < 1 ? 11 : up < 0.45 ? 0 : 6 };
   }
+  // Every few seconds the carp is up out of the water and over, along the bow its own back makes.
+  private carps(near0: Isle[], P: THREE.Vector3) {
+    const co = (this.pond ??= new Company(this.e, { koi: (m) => carp(m, 1) }, 1)), S = 1.2, C = [0.9, -0.62], M = new THREE.Matrix4(), t = this.now;
+    if (!co.group.parent) this.group.add(co.group);
+    co.begin();
+    near0.slice(0, 24).forEach((l) => {
+      if (!l.p.has.includes("caus") || l.up < 0.9 || !l.all[0]?.visible) return;
+      const q = ((t - (l.leap ?? 0)) / 5.4 + (l.leap === undefined ? (l.seed % 97) / 97 : 0)) % 1, k = (q * 5.4) / 1.7, x = l.x + (LEAP[0] - 0.4) * l.flip, z = l.z + LEAP[1];
+      const close = Math.hypot(l.x - P.x, l.z - P.z) < 75, hit = (at: number) => close && k >= at && k - this.tick / 1.7 < at;
+      const wet = (e: number, n: number) => {
+        const w = x + e * 2.35 * l.flip;
+        for (const r of [1.5, 0.9]) this.e.ripple(w, z, r);
+        this.bits.burst([w, 0.25, z], n, 4.6, [0.88, 0.95, 1], { kind: 0, size: 0.15, life: 0.8, k: 0.9, r: 0.5, v: [0, 4.6, 0] });
+      };
+      if (hit(0.03)) wet(-1, 16);
+      if (hit(0.6)) wet(1, 26);
+      if (k > 1) return;
+      const a = (1.75 - 4.45 * k) * l.flip, c = Math.cos(a), s = Math.sin(a), f = l.flip;
+      // About the middle of that bow, and the whole of it turned round where the island lies the other way.
+      M.set(c * S * f, -s * S, 0, x + s * S * C[1] - c * C[0] * S * f, s * S * f, c * S, 0, C[1] * S - s * S * f * C[0] - c * S * C[1], 0, 0, S * f, z, 0, 0, 0, 1);
+      co.thing("koi", M);
+    });
+    co.end();
+  }
+  private pond: Company | null = null;
+  private tick = 0;
   // The living ones: 〜よう, all of them up together; 〜ながら, two at once, each round the other.
   private birds(near0: Isle[], dt: number, P: THREE.Vector3, L: THREE.Vector3, k: number) {
     const out: Bird[] = [], t = this.now;
@@ -1044,7 +1279,9 @@ export class Gunto {
   }
   destroy() {
     this.butai?.destroy();
+    this.pond?.destroy();
     this.print?.destroy();
+    if (this.sky) this.sky.mesh.geometry.dispose(), (this.sky.mesh.material as THREE.Material).dispose();
     (this.e.lens.soft = this.e.lens.night = 0), (this.e.u.uFocus.value.w = 0);
     this.e.scene.remove(this.group);
     this.list.forEach((l) => (l.geo.forEach((g) => g.dispose()), l.mats.forEach((m) => m.dispose())));

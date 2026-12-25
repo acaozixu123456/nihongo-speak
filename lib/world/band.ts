@@ -134,7 +134,7 @@ export class Band {
     }
   }
 
-  private sound(inst: string, name: string, at: number, o: { vol: number; rate?: number; len?: number; soft?: number; fade?: number; pan?: number }) {
+  private sound(inst: string, name: string, at: number, o: { vol: number; rate?: number; len?: number; soft?: number; fade?: number; pan?: number; bus?: string }) {
     const z = SPEC[inst]?.[name];
     if (!z) return;
     const src = this.ctx.createBufferSource();
@@ -156,8 +156,8 @@ export class Band {
     if (o.pan && "createStereoPanner" in this.ctx) {
       const p = this.ctx.createStereoPanner();
       p.pan.value = o.pan;
-      g.connect(p).connect(this.bus[inst]);
-    } else g.connect(this.bus[inst]);
+      g.connect(p).connect(this.bus[o.bus ?? inst]);
+    } else g.connect(this.bus[o.bus ?? inst]);
     src.start(t, Math.max(0, this.bank.from + z[0] / 1000), end - t + 0.02);
     this.live.add(src);
     src.onended = () => {
@@ -172,6 +172,12 @@ export class Band {
   }
   fx(name: FxName, vol = 0.6, o: { at?: number; rate?: number; pan?: number; len?: number } = {}) {
     this.sound("fx", String(name), o.at ?? this.ctx.currentTime, { vol, rate: o.rate, pan: o.pan, len: o.len });
+  }
+  // One string plucked, heard also while the music holds its breath.
+  twang(midi: number, vol = 0.5, at = this.ctx.currentTime) {
+    let best = NOTES.koto[0];
+    for (const n of NOTES.koto) if (Math.abs(n - midi) < Math.abs(best - midi)) best = n;
+    this.sound("koto", String(best), at, { vol, len: 1.6, rate: 2 ** ((midi - best) / 12), bus: "fx" });
   }
   drum(name: string, vol = 0.5, at = this.ctx.currentTime, rate = 1) {
     this.sound("drum", name, at, { vol, rate });

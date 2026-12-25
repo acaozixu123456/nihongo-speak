@@ -563,8 +563,8 @@ export const DEEDS: Record<string, Deed> = {
     glints(s, -1.18, 1.2, 0.8, seg(k, 0.8, 1), 1.1, 8);
   } },
   運ぶ: { dur: 3.2, f: (s, k, t) => {
-    const x = -1.45 + 2.9 * k, p = s.one({ ...walk(k * 3.4, 0.8), x, z: 0.1, ry: 1.15, lean: -0.2, L: [0.3, 0.16, 0.52], R: [-0.3, 0.16, 0.52], hx: 0.1, hy: 0, ...face("tight", "flat") });
-    s.on(p, "both", "crate", 0, -0.08, 0.16, { s: 0.92, rz: 0.03 * osc(t, 1.7) }).on(p, "both", "crate", 0.02, 0.5, 0.16, { s: 0.7, rz: 0.06 * osc(t, 1.7, 0.1), ry: 0.2 });
+    const x = -1.45 + 2.9 * k, p = s.one({ ...walk(k * 3.4, 0.8), x, z: 0.1, ry: 1.0, lean: -0.2, L: [0.34, 0.1, 0.56], R: [-0.34, 0.1, 0.56], hx: -0.04, hy: -0.62, hz: 0.1, ...face("tight", "flat") });
+    s.on(p, "both", "crate", 0, -0.24, 0.2, { s: 0.92, rz: 0.03 * osc(t, 1.7) }).on(p, "both", "crate", 0.12, 0.34, 0.24, { s: 0.52, rz: 0.06 * osc(t, 1.7, 0.1), ry: 0.2 });
     sweat(s, p, t);
   } },
   並ぶ: { dur: 3.4, f: (s, k, t) => {
@@ -1094,8 +1094,8 @@ export const DEEDS: Record<string, Deed> = {
     if (up > 0.5) party(s, t, 1.6, 12);
   } },
   防ぐ: { dur: 3, f: (s, k, t) => {
-    const p = s.one({ x: -0.45, z: 0.1, ry: 1.0, hip: 0.07, lean: 0.16, l: [0.16, 0, 0.18], r: [-0.16, 0, -0.18], L: [0.14, 0.5, 0.6 + 0.02 * osc(t, 5)], R: [-0.14, 0.44, 0.56], ...face("tight", "grin") });
-    s.on(p, "both", "shield", 0, 0.06, 0.16, { s: 1.35 });
+    const p = s.one({ x: -0.45, z: 0.1, ry: 1.0, hip: 0.07, lean: 0.16, l: [0.16, 0, 0.18], r: [-0.16, 0, -0.18], L: [0.14, 0.3, 0.62 + 0.02 * osc(t, 5)], R: [-0.14, 0.24, 0.58], hy: -0.5, ...face("tight", "grin") });
+    s.on(p, "both", "shield", 0, -0.06, 0.18, { s: 1.12 });
     // They come flying and are turned away.
     for (let i = 0; i < 4; i++) { const q = (t * 0.85 + i / 4) % 1, y0 = 0.75 + i * 0.32, hit = 0.55; if (q < hit) s.put("shard", 2.3 - (2.05 * q) / hit, y0 + 0.2 * (1 - q / hit), 0.45, { s: 1.9, rz: t * 6 + i, c: RED }); else { const e = (q - hit) / (1 - hit); s.put("shard", 0.25 + 1.3 * e, y0 + 1.5 * e - 2.2 * e * e, 0.45 + 0.7 * e, { s: 1.9 * (1 - e * 0.5), rz: -t * 9 + i, c: RED }); if (e < 0.4) s.put("spark", 0.24, y0, 0.55, { s: 1.0 * (1 - e * 2.5), rz: i }); } }
     void k;
@@ -1679,7 +1679,7 @@ export const castOf = (verb: string): Look[] => {
 };
 export const lasts = (verb: string, form: FormId | null): number => (form && DEEDS[verb] ? TURNS[form].lasts(DEEDS[verb].dur, DEEDS[verb]) : 2.6);
 // How far into it the picture is taken that says it best.
-export const MOMENT: Record<string, number> = { 話す: 0.66, 片付ける: 0.3, 急ぐ: 0.3, 捨てる: 0.5, 降りる: 0.52, 届く: 0.6 };
+export const MOMENT: Record<string, number> = { 話す: 0.66, 片付ける: 0.3, 急ぐ: 0.3, 捨てる: 0.5, 降りる: 0.52, 届く: 0.6, 遊ぶ: 0.25, 決める: 0.62, 直す: 0.62, 作る: 0.74, 変える: 0.38, 返す: 0.3, 触る: 0.5, 続ける: 0.74, 諦める: 0.38, 辞める: 0.5 };
 export const moment = (verb: string) => MOMENT[verb] ?? 0.86;
 // t seconds into it. Without a form nobody knows what is wanted, and says so with the shoulders.
 export const perform = (s: Show, base: THREE.Matrix4, verb: string, form: FormId | null, t: number) => {

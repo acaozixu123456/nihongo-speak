@@ -15,8 +15,8 @@ const dye = (m: Mesher) => own(m, 1).color(WHITE);
 const bare = (m: Mesher) => own(m, 0);
 
 // ---- Cut out of card, with a white edge left round it ----
-type Pt = [number, number];
-const ribbon = (m: Mesher, p: Pt[], w: number, z: number, c: RGB | number, glow = 0, close = false) => {
+export type Pt = [number, number];
+export const ribbon = (m: Mesher, p: Pt[], w: number, z: number, c: RGB | number, glow = 0, close = false) => {
   m.color(c, glow);
   m.plain = true;
   const q = close ? [...p, p[0]] : p;
@@ -27,14 +27,14 @@ const ribbon = (m: Mesher, p: Pt[], w: number, z: number, c: RGB | number, glow 
   for (const [x, y] of p) for (let k = 0; k < 8; k++) m.tri([x, y, z], [x + Math.cos(k * 0.7854) * w, y + Math.sin(k * 0.7854) * w, z], [x + Math.cos((k + 1) * 0.7854) * w, y + Math.sin((k + 1) * 0.7854) * w, z]);
   m.plain = false;
 };
-const fill = (m: Mesher, p: Pt[], z: number, c: RGB | number, glow = 0) => {
+export const fill = (m: Mesher, p: Pt[], z: number, c: RGB | number, glow = 0) => {
   m.color(c, glow);
   m.plain = true;
   const x = p.reduce((s, q) => s + q[0], 0) / p.length, y = p.reduce((s, q) => s + q[1], 0) / p.length;
   p.forEach((q, i) => { const r = p[(i + 1) % p.length]; m.tri([x, y, z], [q[0], q[1], z], [r[0], r[1], z]); });
   m.plain = false;
 };
-const round = (r: number, n = 18, ry = r, x = 0, y = 0): Pt[] => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * 6.283) * r, y + Math.sin((i / n) * 6.283) * ry]);
+export const round = (r: number, n = 18, ry = r, x = 0, y = 0): Pt[] => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * 6.283) * r, y + Math.sin((i / n) * 6.283) * ry]);
 // A few points a brush goes through, and what lies between them.
 export const drawn = (p: Pt[], n = 5): Pt[] => p.slice(1).flatMap((_, i) => Array.from({ length: n }, (_, k): Pt => {
   const t = (k + (i ? 1 : 0)) / (i ? n : n - 1), at = (j: number) => p[Math.min(p.length - 1, Math.max(0, i + j))], [a, b, c, d] = [at(-1), at(0), at(1), at(2)];

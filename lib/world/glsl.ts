@@ -428,7 +428,7 @@ void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_
 // What is out of focus, spread over a disc. Alpha says how much of a point is; what is sharp must not run into what is not.
 export const SOFT = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; ${SOUND}
 void main(){ vec4 s=vec4(0.); for(int k=0;k<26;k++){ float r=sqrt((float(k)+.5)/26.), a=float(k)*2.39996; vec4 t=texture(uTex,vUv+vec2(cos(a),sin(a))*r*uPx); vec3 c=min(sound(t.rgb),vec3(5.)); float w=(t.a*t.a+.0015)*(1.+max(c.r,max(c.g,c.b))*.8); s+=vec4(c*w,w); } o=vec4(s.rgb/s.a,1.); }`;
-export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays,uSoftT; uniform float uSoft, uNight; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp; ${SOUND}
+export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays,uSoftT; uniform float uSoft, uNight, uLit; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp; ${SOUND}
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
 float hs(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float puff(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+1.),f.x),f.y); }
@@ -441,10 +441,12 @@ void main(){
     c=vec3(0.); float w=0.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float k=uBoost*min(r2*1.8,.5)*.12;
     for(int i=0;i<7;i++){ float t=(float(i)+j)/7.; vec2 q=uv-d*k*t; float ca=k*.12*(t-.5); c+=vec3(texture(uTex,q+d*ca).r,texture(uTex,q).g,texture(uTex,q-d*ca).b); w+=1.; } c/=w;
   } else { vec4 t=texture(uTex,uv); c=t.rgb; if(uSoft>0.){ away=smoothstep(.04,.7,t.a)*uNight; vec3 b=texture(uSoftT,uv).rgb; float g=dot(b,vec3(.3,.59,.11)); c=mix(c,mix(vec3(g),b,.84)*(.86-.26*max(0.,uSoft-1.)),smoothstep(.04,.7,t.a)*min(uSoft,1.));
-    // Night behind the stage, and lamplight on it.
-    c*=mix(vec3(1.),vec3(.17,.21,.42),away)*mix(vec3(1.),vec3(.96,.88,.86),uNight); } }
+    // Night behind the stage, and lamplight on it: the more lanterns burn, the warmer.
+    c*=mix(vec3(1.),vec3(.17,.21,.42),away)*mix(vec3(1.),mix(vec3(.42,.48,.80),vec3(1.14,.98,.84),uLit),uNight);
+    // The sun is a small pale thing then; the letters on the lantern before it are to be read.
+    float hot=max(c.r,max(c.g,c.b))-.3; if(hot>0.) c*=mix(1.,1./(1.+3.*hot),away); } }
   c=sound(c);
-  c+=texture(uBloom,uv).rgb*uGrade.z*(1.-.7*away); vec2 rp=1.25/vec2(textureSize(uRays,0)); c+=(texture(uRays,uv+rp*vec2(-1.,-.4)).rgb+texture(uRays,uv+rp*vec2(.4,-1.)).rgb+texture(uRays,uv+rp*vec2(1.,.4)).rgb+texture(uRays,uv+rp*vec2(-.4,1.)).rgb)*(.25-.24*uNight);
+  c+=texture(uBloom,uv).rgb*uGrade.z*(1.-.86*away); vec2 rp=1.25/vec2(textureSize(uRays,0)); c+=(texture(uRays,uv+rp*vec2(-1.,-.4)).rgb+texture(uRays,uv+rp*vec2(.4,-1.)).rgb+texture(uRays,uv+rp*vec2(1.,.4)).rgb+texture(uRays,uv+rp*vec2(-.4,1.)).rgb)*(.25-.24*uNight);
   c*=uGrade.x;
   c=film(c);
   float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uGrade.y*(1.-uDull*.75));

@@ -7,6 +7,7 @@ import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Ke
 import {
   anew, breathDeck, chainDeck, count, cranes, drilled, dueVerbs, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
+  countLit, countSaid,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
@@ -17,7 +18,8 @@ import { musicOn } from "@/lib/world/music";
 import { songFor, type Song } from "@/lib/world/songs";
 import { Cross } from "@/components/kintsugi/Signs";
 import Album, { FormPage, samples } from "./Album";
-import Sea, { Grew, IslePage } from "./Sea";
+import Sea, { Grew } from "./Sea";
+import { IslePage } from "./Isle";
 import Breath from "./Breath";
 import Climb from "./Climb";
 import Fold from "./Fold";
@@ -188,7 +190,7 @@ export default function Senba() {
       {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune()} onClose={back} onAgain={() => rush(true)} />}
       {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} />}
       {view.v === "album" && <Album p={p} tab={tab} onTab={setTab} onBack={back} onVerb={(verb) => go({ v: "verb", verb })} onForm={(form) => go({ v: "form", form })} />}
-      {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} onGrow={(f) => void shop.update((q) => plant(q, view.verb.id, f))} />}
+      {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} onSaid={(f, clean) => void shop.update((q) => countSaid(q, view.verb, f, clean))} onLit={(ms, clean) => void shop.update((q) => countLit(q, view.verb, ms, clean))} />}
       {view.v === "form" && <FormPage form={view.form} p={p} onBack={back} onStart={() => begin(formSitting(p, view.form))} />}
     </main>
   );

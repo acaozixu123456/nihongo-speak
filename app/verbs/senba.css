@@ -598,10 +598,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .isle .fw-grid .got { background: linear-gradient(#e7f6ea, #d6eedc); box-shadow: 0 2px 0 #a9d3b5, 0 0 0 1px #a9d3b5; }
 .fw-grid .got small .kg-sign { width: 1.1em; height: 1.1em; margin-left: 3px; color: #1f7a44; stroke-width: 3.4; }
 /* What one can say, while it listens; and before anything was said, where one could begin. */
-.fw .isle .fw-grid.live .none { animation: fw-any 1.5s calc(var(--i) * 0.09s) ease-in-out infinite; }
 @keyframes fw-any { 0%, 60%, 100% { box-shadow: 0 2px 0 #e2d2a9, 0 0 0 1px #e2d4b2; } 25% { box-shadow: 0 2px 0 #e8a83c, 0 0 0 2.5px #f0b040; transform: translateY(-2px); } }
-.fw .isle .fw-grid.first button:nth-child(4) { animation: fw-hop 2.4s 2.6s ease-in-out 3; }
-@keyframes fw-hop { 0%, 40%, 100% { transform: none; } 10% { transform: translateY(-7px); box-shadow: 0 9px 10px -6px rgba(90, 60, 20, 0.4), 0 0 0 2px #f0b040; } 22% { transform: translateY(1px); } 29% { transform: translateY(-2px); } }
 /* What it would put on the island: a shadow in the corner of what is still to be won; a stamp on what one has said, which
    comes flying from there. */
 .isle .fw-grid button { position: relative; }
@@ -652,12 +649,37 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-say.live > span, .fw-say.voice > span { background: rgba(255, 255, 255, 0.22); }
 .fw-say.live i { border-color: #fff; animation: fw-ring 1.5s ease-out infinite; }
 .fw-say.live i + i { animation-delay: 0.75s; }
-.fw-say.voice i { border-color: #fff; opacity: 0.85; transform: scale(calc(1.05 + var(--lv, 0) * 0.8)); }
+.fw-say.voice i { border-color: #fff; opacity: 0.85; transform: scale(calc(1.05 + var(--lv, 0) * 0.5)); }
 .fw-say.opening > span, .fw-say.think > span { opacity: 0.5; }
 .fw .fw-say.ok { box-shadow: 0 10px 24px -8px rgba(40, 20, 70, 0.6), 0 0 0 2.5px #2f9c5a; }
 .fw-say.ok b { color: #1f7a44; }
 .fw .fw-say.no { box-shadow: 0 10px 24px -8px rgba(40, 20, 70, 0.6), 0 0 0 2.5px #d5432a; }
 .fw-say.no b { color: #c03520; }
+/* The mic is on: how many of the lanterns burn. */
+.fw-say b.n { font-size: 25px; min-width: 74px; justify-content: center; font-variant-numeric: tabular-nums; gap: 0; }
+.fw-say b.n small { font-size: 17px; opacity: 0.82; margin-left: 5px; }
+.fw .fw-say.live, .fw .fw-say.voice { gap: 19px; }
+.fw-say b.n { animation: fw-word 0.34s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.fw .fw-say[data-new] > span { animation: fw-ask 1.6s 2.4s ease-in-out infinite; }
+.fw .fw-say.live.no, .fw .fw-say.voice.no { background: linear-gradient(#fffdf6, #fdf3dd); }
+.fw-say.no > span { background: #c03520; }
+.fw-say b .kg-ja { font-size: 23px; font-weight: 800; color: inherit; }
+.fw-say > small { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; font-size: 14px; font-weight: 700; color: #8a7660; white-space: nowrap; }
+.fw-say > small .kg-sign { width: 1.15em; height: 1.15em; color: #1f7a44; stroke-width: 3.4; }
+.fw-say > small.best { padding: 2px 8px; border-radius: 10px; background: #ffe08a; color: #7a4a10; }
+/* What was said, on its way up to its lantern. */
+.fw-sparks { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.fw-spark i { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle, #fffbe8 0 13%, rgba(255, 214, 110, 0.95) 20%, rgba(255, 150, 50, 0.42) 40%, rgba(255, 120, 40, 0) 70%); will-change: transform; opacity: 0; }
+.fw-spark.cold i { background: radial-gradient(circle, #dfe8ff 0 11%, rgba(130, 150, 220, 0.75) 20%, rgba(80, 96, 180, 0.3) 42%, rgba(60, 70, 150, 0) 70%); }
+.isle .fw-sheet { transition: transform 0.7s cubic-bezier(0.5, 0, 0.3, 1); }
+.isle.gala .fw-sheet { transform: translateY(calc(100% + 60px)); pointer-events: none; }
+.isle.gala > .fw-back { opacity: 0; pointer-events: none; }
+.fw .fw-skip { position: fixed; inset: 0; z-index: 8; background: none; }
+.isle.live .fw-one, .isle.song .fw-one { pointer-events: none; }
+/* The cell of a lantern that burns has its light, and the one that could be next breathes. */
+.fw .isle .fw-grid .burns:not(.on) { background: linear-gradient(#fff3cc, #ffe3a0); box-shadow: 0 2px 0 #e2b44e, 0 0 0 1px #e2b44e, 0 0 12px rgba(255, 180, 60, 0.35); }
+.fw .isle .fw-grid.live .next { animation: fw-any 1.3s ease-in-out infinite; }
+.fw-blank { display: inline-block; font-style: normal; margin-left: 3px; padding: 0 9px; border-radius: 7px; border: 1.8px dashed #b59a6a; font-size: 0.72em; font-weight: 600; line-height: 1.5; color: #8a7660; vertical-align: 0.08em; }
 .isle .fw-sheet { padding-top: 34px; }
 .fw-tags rt { font-size: 0.4em; letter-spacing: -0.05em; }
 /* On its side: the page to the left, the stage to the right of it. */

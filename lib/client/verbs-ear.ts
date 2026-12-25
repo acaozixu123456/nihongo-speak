@@ -38,7 +38,8 @@ export class Ear {
 
   // expect: about how long the answer takes to say; a pause before that much was said isn't the end yet.
   // pause: how long a silence ends it, once enough was said and before that; most: the longest answer.
-  constructor(private expect: number, private on: EarEvents, private pause: [number, number] = [0.45, 0.9], private most = MAX_S) {}
+  // keep: it stays open and hands over one after another, until it is closed.
+  constructor(private expect: number, private on: EarEvents, private pause: [number, number] = [0.45, 0.9], private most = MAX_S, private keep = false) {}
 
   async open() {
     setAudioSession("play-and-record");
@@ -81,7 +82,7 @@ export class Ear {
     this.bits.push(x);
     this.have += x.length;
     this.age += dur;
-    const loud = this.age > DEAF_S && rms > Math.max(0.011, this.floor * 3);
+    const loud = this.age > DEAF_S && rms > Math.max(0.011, this.floor * 3) * (performance.now() < this.shy ? 2.4 : 1);
     if (!this.from) {
       if (loud) this.loud += dur;
       else {
@@ -106,6 +107,11 @@ export class Ear {
     if (this.hush >= this.pause[enough ? 0 : 1] || this.have / rate > this.most) this.finish(rate);
   }
 
+  // Something is about to sound here for so long: only a voice that is louder than that counts as one.
+  private shy = 0;
+  mind(ms: number) {
+    this.shy = Math.max(this.shy, performance.now() + ms);
+  }
   // Said by hand that it is all. False if nothing has been heard yet.
   end() {
     if (this.closed || !this.from) return false;
@@ -129,7 +135,10 @@ export class Ear {
       for (let j = a; j < b; j++) s += all[j];
       out[i] = s / (b - a);
     }
-    this.close();
+    if (this.keep) {
+      this.bits = [];
+      this.have = this.loud = this.hush = this.voice = this.from = 0;
+    } else this.close();
     this.on.end(encodeWav(out, OUT));
   }
 

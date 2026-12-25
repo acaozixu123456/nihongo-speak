@@ -403,8 +403,9 @@ export type Cell = { ms: number; n: number; ok: number; run: number; at: number 
 export type VerbState = { days: number; last: string; due: string; n: number; miss: number; story?: boolean; at: number };
 export type VerbsDay = { n: number; ok: number; fast: number; ms: number };
 // scale: the ending drilled last time, so the next sitting takes another; tune: how many tunes were played; g: which endings
-// each verb was said in, a bit for each in the order of FORM_IDS (see verbs-isles).
-export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; dragons?: number; tune?: number; scale?: { f: string; at: number }; g?: Record<string, number> };
+// each verb was said in, a bit for each in the order of FORM_IDS (see verbs-isles); fire: in how short a time (ms) all of them
+// were said in one go.
+export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; dragons?: number; tune?: number; scale?: { f: string; at: number }; g?: Record<string, number>; fire?: Record<string, number> };
 export const emptyVerbs = (): VerbsProgress => ({ v: {}, c: {}, log: {} });
 export const cellKey = (form: FormId, fam: string) => `${form}:${fam}`;
 
@@ -446,7 +447,9 @@ export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   for (const [k, v] of Object.entries(b.log)) if (!log[k] || v.n > log[k].n) log[k] = v;
   const g = a.g || b.g ? { ...a.g } : undefined;
   if (g) for (const [k, n] of Object.entries(b.g ?? {})) g[k] = (g[k] ?? 0) | n;
-  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, dragons: Math.max(a.dragons ?? 0, b.dragons ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale, ...(g && { g }) };
+  const fire = a.fire || b.fire ? { ...a.fire } : undefined;
+  if (fire) for (const [k, ms] of Object.entries(b.fire ?? {})) fire[k] = Math.min(fire[k] ?? ms, ms);
+  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, dragons: Math.max(a.dragons ?? 0, b.dragons ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale, ...(g && { g }), ...(fire && { fire }) };
 }
 
 // The time it takes now, over everything played: the one number that should fall.
