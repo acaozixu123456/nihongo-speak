@@ -208,7 +208,7 @@ export class Rack {
     this.live = true;
     this.hang(keys);
     this.rise.value = 0;
-    this.quick = o.quick ? 2.3 : 1;
+    this.quick = o.quick ? 3.3 : 1;
     this.fall = this.sunk = 0;
     const z = -s, a = Math.atan(wayD(z)) + this.phi;
     this.at.set(wayX(z), 0, z);

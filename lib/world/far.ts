@@ -6,7 +6,7 @@ import { toGeo } from "./geo";
 import { Mesher, STILL, hills, mix, rgb, rng, smooth, type P3, type RGB } from "./kit";
 
 // ---- Ridges and Fuji: they keep their distance ----
-export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: number; snow?: boolean; gap?: number }): THREE.BufferGeometry {
+export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: number; snow?: boolean; gap?: number; behind?: boolean }): THREE.BufferGeometry {
   const m = new Mesher(rng(seed)), n = o.n ?? 64, f = hills(seed), span = 2.7;
   m.obj(0, 0, 0, 0, STILL);
   m.foot = 0;
@@ -17,7 +17,7 @@ export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: numb
     return o.h * v * (1 - (o.gap ?? 0.55) * (1 - smooth(0.02, 0.5, a))) * (1 - smooth(1.02, 1.36, a));
   };
   const at = (i: number, y: number, dr: number): P3 => {
-    const a = (i / n - 0.5) * span;
+    const a = (i / n - 0.5) * span + (o.behind ? Math.PI : 0);
     return [Math.sin(a) * (o.r + dr), y, -Math.cos(a) * (o.r + dr)];
   };
   // Spurs run down from the crest, each fold taking the light or the shade.

@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateDeck, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
-  type Card, type Chain, type Play, type Quick, type Result, type Verbs as Shop,
+  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
+  type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
@@ -247,10 +247,10 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const [climb, setClimb] = useState<Chain | null>(null);
   const [breath, setBreath] = useState<Chain[] | null>(null);
   const [fold, setFold] = useState<Chain[] | null>(null);
-  const [gates, setGates] = useState<Quick[][] | null>(null);
+  const [gates, setGates] = useState<GateRun | null>(null);
   const [turn] = useState(() => {
     // 一气呵成 is flown with ways that were climbed before, be it in the same flight.
-    const climb = !!chainDeck(shop.p), has = { fold: foldDeck(shop.p).length > 1, gates: gateDeck(shop.p).length > 1, climb, breath: climb || breathDeck(shop.p).length > 1 }, go = readFolded().gated ? readFolded().go % TURNS.length : 2; // what is new comes first
+    const climb = !!chainDeck(shop.p), has = { fold: foldDeck(shop.p).length > 1, gates: !!gateRun(shop.p), climb, breath: climb || breathDeck(shop.p).length > 1 }, go = readFolded().gated ? readFolded().go % TURNS.length : 2; // what is new comes first
     return { go, stages: cranes(shop.p) < 8 ? [] /* the first flight of all has enough that is new */ : TURNS[go].filter((x) => has[x]) };
   });
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
@@ -340,8 +340,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     setFlown(b.flown);
     setCards(b.cards);
   }
-  function next() {
-    stopAudio();
+  function next(on = false) {
+    if (!on) stopAudio();
     setNote("");
     if (card.k === "meet") shop.update((p) => metVerb(p, card.v.id));
     const s = run.current;
@@ -363,14 +363,14 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     }
     const stage = stageNext();
     if (stage) {
-      const fold = stage === "fold" ? foldDeck(shop.p) : [], gates = stage === "gates" ? gateDeck(shop.p) : [], chain = stage === "climb" ? chainDeck(shop.p) : null, breath = stage === "breath" ? breathDeck(shop.p) : [];
+      const fold = stage === "fold" ? foldDeck(shop.p) : [], gates = stage === "gates" ? gateRun(shop.p) : null, chain = stage === "climb" ? chainDeck(shop.p) : null, breath = stage === "breath" ? breathDeck(shop.p) : [];
       if (!s.been.length) writeFolded({ go: (turn.go + 1) % TURNS.length });
       s.been.push(stage);
-      if (chain || fold.length > 1 || gates.length > 1 || breath.length > 1) {
+      if (chain || fold.length > 1 || gates || breath.length > 1) {
         s.run = s.good = s.apart = 0;
         flight.stow();
         if (chain) return setClimb(chain);
-        if (gates.length) return setGates(gates);
+        if (gates) return setGates(gates);
         return stage === "fold" ? setFold(fold) : setBreath(breath);
       }
     }
@@ -437,7 +437,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     <>
       <header className="fw-bar">
         <button className="fw-x" aria-label="结束" onClick={onClose}><Cross /></button>
-        <div className="fw-dots9" aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
+        <div className={`fw-dots9${gates ? " out" : ""}`} aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
           {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? (f.mended ? "mended" : "miss") : ""}${asking && (card.again ? card.slot === i : i === ahead) ? " at" : ""}`} />)}
         </div>
         {/* Going up, and against the dragon, there are only the windows. */}
@@ -496,7 +496,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         />
       ) : gates ? (
         <Gates
-          deck={gates}
+          run={gates}
           shop={shop}
           flight={flight}
           hand={hand}
@@ -538,8 +538,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
               onNoMic={() => { setVoice(false); setNote("麦克风没打开，先用手点"); }}
             />
           )}
-          {card.k === "meet" && <Meet v={card.v} onNext={next} />}
-          {card.k === "rule" && <Rule form={card.form} onNext={next} />}
+          {card.k === "meet" && <Meet v={card.v} onNext={() => next()} />}
+          {card.k === "rule" && <Rule form={card.form} onNext={() => next()} />}
         </>
       )}
     </>

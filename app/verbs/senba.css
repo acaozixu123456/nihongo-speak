@@ -319,15 +319,21 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-card.breath.told.late { animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .fw .breath .fw-seal { top: 12px; bottom: auto; }
 /* 千门: the verb, what it means, and what is still to come, door after door. */
-.fw .fw-card.gates { min-height: 150px; padding-top: 8px; padding-bottom: 0; justify-content: flex-start; pointer-events: none; transition: opacity 0.22s; }
-.fw .fw-card.gates.title { min-height: 0; padding-block: 8px; }
-.fw .fw-card.gates.look, .fw .fw-card.gates.out { opacity: 0; }
+.fw .fw-card.gates { min-height: 96px; padding-top: 8px; padding-bottom: 0; justify-content: flex-start; pointer-events: none; transition: opacity 0.22s; }
+.fw .fw-card.gates.title, .fw .fw-card.gates.rise, .fw .fw-card.gates.out { min-height: 0; padding-block: 8px; }
+.fw .fw-card.gates.look, .fw .fw-card.gates.out, .fw .fw-card.gates.rise:not(.lit) { opacity: 0; }
 .fw .fw-card.gates.look { transition-delay: 0.45s; }
 .fw .gates .fw-quick { font-size: 34px; line-height: 52px; height: 52px; }
 .fw .gates .fw-zh { line-height: 24px; margin-top: 2px; }
-.fw .gates .fw-steps { margin-top: auto; gap: 4px; container-type: inline-size; }
-.fw .gates .fw-steps li { --n: 0; height: 32px; padding: 0 3px; }
-.fw .gates .fw-steps li span { font-size: min(17px, calc((100cqw - var(--m) * 10px) / var(--k))); }
+.fw .fw-card.gates.rise .fw-shout, .fw .fw-card.gates.out .fw-shout { font-size: 60px; line-height: 1.12; font-variant-numeric: tabular-nums; animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+.fw .gates .fw-shout span { font-size: 24px; margin-left: 4px; }
+.fw .gates.rise .fw-zh b, .fw .gates.rise .best + .fw-zh i { display: none; }
+.fw .gates.rise .fw-zh i { font-style: normal; }
+.fw .gates.rise .best + .fw-zh b { display: inline-block; font-weight: 700; color: var(--shu); animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+/* How many gates it is by now. */
+.fw-combo.fw-far { animation: none; font-variant-numeric: tabular-nums; }
+.fw-combo.fw-far.best b { color: #ffc861; text-shadow: 0 0 16px rgba(255, 120, 20, 0.85), 0 2px 12px var(--shade); }
+.fw .fw-dots9.out { visibility: hidden; }
 /* 一指成词: at the foot of the page a sheet of origami, laid out like the keys of a Japanese phone. The finger may go anywhere. */
 .fw-flick { position: absolute; z-index: 2; inset: 0; touch-action: none; }
 .fw .fw-card.fold.out { opacity: 0; }
