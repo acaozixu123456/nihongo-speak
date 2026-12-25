@@ -9,7 +9,7 @@ export type Light = {
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
-export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki";
+export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake";
 
 // Angle round (0 = straight ahead, right is plus) and up, in degrees.
 const dir = (az: number, el: number): P3 => {
@@ -67,6 +67,13 @@ export const LIGHTS: Record<Season, Light> = {
     sky: [0x9a96e0, 0.5], haze: 0.0022, gnd: [0xc87890, 0.3], key: [0xffb070, 1.05], rim: 1.1, deep: [0x4a4a86, 0.6], mirror: 0.32, lamp: [0xffb060, 0.6],
     exp: 0.96, sat: 1.12, bloom: 0.42, hazeH: 0.014, glowK: 2.4, halo: 0.6, wave: 0.8, river: 0.5,
   },
+  // Before the sun is up, looking away from it: the moon goes down, large and pale, into rose and blue.
+  ake: {
+    zen: [0x2a3c90, 0.85], stars: 0.35, mid: [0x9f84cc, 0.72], milky: 0, low: [0xffb4a4, 0.8], clouds: 0.2, glow: [0xffb8a4, 0.24], tight: 13,
+    sun: dir(2, 9.6), r: 0.19, disc: [0xffe6c8, 0.98], moon: 0.8, cLit: [0xffb49c, 0.95], cOp: 0.8, cDrk: [0x6c5aa6, 0.6], cSize: 1.0,
+    sky: [0x8c90e4, 0.46], haze: 0.0026, gnd: [0x7a5a88, 0.3], key: [0xffd8cc, 0.7], rim: 1.1, deep: [0x1c2458, 0.6], mirror: 0.4, lamp: [0xffa850, 1.0],
+    exp: 1.0, sat: 1.12, bloom: 0.48, hazeH: 0.016, glowK: 2.4, halo: 0.75, wave: 0.8,
+  },
   // The blue hour, for the first page.
   yoi: {
     zen: [0x0b1a4e, 0.95], stars: 0.85, mid: [0x2a3f96, 0.85], milky: 0.3, low: [0xe08fb0, 0.6], clouds: 0.5, glow: [0xffa27a, 0.34], tight: 8,
@@ -102,8 +109,17 @@ export function pack(l: Light, to: Float32Array, at: number) {
 export function blend(a: Light, b: Light, k: number): Light {
   if (k <= 0) return a;
   if (k >= 1) return b;
-  const A = new Float32Array(PAL_N * 4), B = new Float32Array(PAL_N * 4);
-  pack(a, A, 0);
-  pack(b, B, 0);
-  return { ...a, packed: A.map((x, i) => x + (B[i] - x) * k) } as Light;
+  const rows = (l: Light) => {
+    const r = new Float32Array(PAL_N * 4), was = (l as Light & { packed?: Float32Array }).packed;
+    if (was) r.set(was);
+    else pack(l, r, 0);
+    return r;
+  };
+  // A large pale moon and a small fierce sun never meet halfway: the one shrinks before the other shines.
+  const first = Math.min(1, k * 2), then = Math.max(0, k * 2 - 1), less = b.r < a.r;
+  const A = rows(a), B = rows(b), packed = A.map((x, i) => x + (B[i] - x) * (i === 4 * 4 + 3 ? (less ? first : then) : i >= 5 * 4 && i < 6 * 4 ? (less ? then : first) : k));
+  // Sun and moon stay in the sky on their way from one place to the other.
+  const at = 4 * 4, [x, y, z] = packed.slice(at, at + 3), n = Math.max(1e-3, Math.hypot(x, y, z)), sun: P3 = [x / n, y / n, z / n];
+  packed.set(sun, at);
+  return { ...a, sun, packed } as Light;
 }

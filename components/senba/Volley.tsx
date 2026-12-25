@@ -67,7 +67,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   useEffect(() => {
     if (!over) return;
     if (over === "time") flight.dragonGoes();
-    const t = setTimeout(() => cb.current(got.current, missed.current, Math.floor(painted.current / parts)), over === "done" ? 5400 : 2600);
+    const t = setTimeout(() => cb.current(got.current, missed.current, Math.floor(painted.current / parts)), over === "done" ? 3700 : 2600);
     return () => clearTimeout(t);
   }, [over, flight, parts]);
   // The question and its towers are there at the same moment.

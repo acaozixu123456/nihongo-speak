@@ -38,6 +38,9 @@ export class Dragon {
   tall = 20; // how high it winds, and how far to one side
   mid = 0;
   lift = 0; // over the great doors
+  word: { x: number; y: number; z: number; w: number; h: number } | null = null; // what the cranes write in the sky: where its middle is, and half as wide and high
+  private about: Dragon["word"] = null;
+  private round = 0;
   hid = 0; // far off, it is lost in the air while another great thing is there
   private f = 0;
   private s = 0; // where it takes itself to be along the way
@@ -180,10 +183,19 @@ export class Dragon {
         }
         if (t > 3.4) return this.gone();
         break;
-      case "far":
-        this.f += (13 / 40) * dt;
+      case "far": {
+        const w = this.word;
+        this.round = near(this.round, w ? 1 : 0, w ? 1.5 : 1, dt);
+        this.f += (13 / 40 + 0.75 * this.round) * dt;
         h = this.wide(this.f);
+        if (w) this.about = w;
+        if (this.round > 0.002 && this.about) {
+          // z tells how far beyond the crane it is; seen from the glass the ring passes under the word and over it.
+          const q = this.about, c = Math.cos(this.f), z = q.z + 15 * c, up = c > 0 ? ((q.y + q.h + 3) / q.z) * z + 2.5 : ((q.y - q.h - 2) / q.z) * z - 2.5, mid = (q.y / q.z) * z;
+          h = mix3(h, [q.x + (q.w + 9) * Math.sin(this.f), mid + (up - mid) * Math.abs(c) ** 0.7, z], ease(this.round));
+        }
         break;
+      }
     }
     this.head = h;
     R.move(dt, h, this.place);
