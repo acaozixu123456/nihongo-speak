@@ -253,7 +253,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       const spent = performance.now() - t0, a = soundAt(), left = over ? 0 : a.at > 0 && a.of ? a.of - a.at : 9;
       const go = (hurry.current && spent > 350) || ((over || left < 0.35) && spent > least);
       // The next towers come up while the last words are said, except when there is something to see.
-      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1 : spent > least - 1300 && left < 1.6))) {
+      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1 : spent > Math.max(560, least - 1000) && left < 1.5))) {
         posed = true;
         const n = peek();
         if (n) pose(flight, n.card, voice, n.id);

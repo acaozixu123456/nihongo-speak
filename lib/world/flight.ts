@@ -483,6 +483,7 @@ export class Flight {
   // dragons: how many were brought to life so far; the last of them flies there too.
   home(known: { id: string; text: string }[], dragons = 0) {
     this.grounded();
+    this.athome = true;
     this.toLight("yoi", 1.2);
     this.mode = "glide";
     this.cruise = 11;
@@ -538,6 +539,7 @@ export class Flight {
   // Off we go: the world lies down flat ahead, blank paper again, to be opened sentence by sentence.
   start(c: Country = "haru") {
     this.grounded();
+    this.athome = false;
     this.posed = "";
     this.lights = this.lightsAll = 0;
     this.combo = 0;
@@ -575,6 +577,7 @@ export class Flight {
   ask(labels: Labels, o: { keys?: Pane[]; blank?: boolean; quick?: boolean; id?: string; plain?: boolean; level?: number } = {}) {
     // Asked while still in the hall below: where it is to stand is known once we are out.
     if (this.steps && o.level && this.steps.n < o.level) return void (this.onOut = () => this.ask(labels, o));
+    if (this.hall && !this.steps && !this.quickly) return void ((this.posed = o.id ?? ""), (this.onOut = () => this.ask(labels, o)));
     const next = this.racks.find((r) => r !== this.rack) ?? this.racks[0], was = this.rack.s;
     if (!this.bag.length) {
       const all = (Object.keys(STAGES) as StageId[]).filter((k) => k !== "peak");
@@ -712,10 +715,17 @@ export class Flight {
     this.dash = { t: 0, T, s0: this.s, c0: this.s - this.behind, x0: this.x, y0: this.y, key, o, bump: false, done: false };
     this.mode = "dash";
     this.hoop = { s: this.rack.s - seat.back + 1, x: seat.x, y: seat.y, w: 0, past: false };
+    // Nothing is flown through but the window: what stands on the way there, or behind it, folds down before we come.
+    const at = this.rack.s, w = 6.5;
+    if (this.e.u.uWay.value.x !== at - this.hold - 4) this.e.u.uOpen.value = 0;
+    this.e.u.uWay.value.set(at - this.hold - 4, at + 48, Math.min(0, seat.x) - w, Math.max(0, seat.x) + w);
+    this.opening = !this.quickly && !this.steps?.n;
+    this.boughs[this.racks.indexOf(this.rack)].part();
     if (this.quickly) this.band?.fx("rush", 0.5);
     else this.band?.fx("whoosh", 0.55, { rate: clamp(0.55 / T, 0.6, 1.9) });
     return T;
   }
+  protected opening = false;
   // Wrong: the paper of that drum doesn't give. other: it belongs to another verb, and all its tower goes down.
   wrong(key: Pane | null, good: Key[], other = false) {
     if (!this.safe) this.combo = 0;
@@ -1380,6 +1390,7 @@ export class Flight {
   // safe: a miss in it costs nothing of the run so far.
   protected safe = false;
   rush(on: boolean, safe = false) {
+    this.onOut = null;
     this.band?.rush(on);
     this.quickly = on;
     this.safe = on && safe;
@@ -1453,6 +1464,7 @@ export class Flight {
   }
   protected grounded() {
     if (this.steps) this.tow([]);
+    this.linger(false);
     this.steps = null;
     this.onOut = null;
     this.shot = false;
@@ -1519,6 +1531,7 @@ export class Flight {
   // Enough seen up there: down at once, or as soon as it is up.
   dive() {
     const N = this.nodes, k = N.length;
+    this.linger(false);
     if (!this.topped || !this.below || this.hall || k < 3) return;
     const from = Math.max(this.s + 2, N[k - 3].s);
     if (from > N[k - 2].s - 3) return;
@@ -1551,7 +1564,7 @@ export class Flight {
     this.peak!.hide();
     this.e.u.uPeak.value.w = 0;
     this.racks.forEach((r) => (r === this.rack && r.live && up ? r.raise(CLOUD - this.below) : r.hide()));
-    if (!up) this.leap = null;
+    if (!up) (this.leap = null), (this.sacred = 0);
     this.band?.fx(up ? "gold" : "whoosh", up ? 0.4 : 0.5, { rate: up ? 0.8 : 0.6 });
     // Cloud torn along; above, to both sides only, for the windows to be seen.
     for (let i = 0; i < 22; i++) {
@@ -1583,6 +1596,12 @@ export class Flight {
         const a = (i / 26) * 6.283, k = i % 2 ? 1 : 0.55;
         this.puff([x + Math.cos(a) * 3 * k, 1.5, z + Math.sin(a) * 3 * k], [Math.cos(a) * 17 * k, 13 - 5 * k, Math.sin(a) * 17 * k - 14], 1, 3.4 + (i % 3));
       }
+    }
+    // As long as there is something to be done up there, where it dives from keeps its distance.
+    const N = this.nodes, k = N.length;
+    if (this.lingering && this.topped && this.below && k > 3) {
+      const by = this.s + 90 - N[k - 2].s;
+      if (by > 0 && this.s > N[k - 3].s) (N[k - 2].s += by), (N[k - 1].s += by);
     }
     this.clouds.wool.value = near(this.clouds.wool.value, this.topped ? 1 : 0, 2.4, dt);
     if (this.peak!.group.visible) {
@@ -1623,6 +1642,54 @@ export class Flight {
   sing(i: number) {
     if (this.kites) this.kites.sung = i;
   }
+  // ---- 剪线: up there the word is cut shorter again, a piece at a time, by a finger across its string ----
+  // on: the flight goes on above the clouds until dive() is called; beads: the places to cut at are shown.
+  linger(on: boolean, beads = false) {
+    this.lingering = on;
+    if (!this.kites) return;
+    this.kites.beads = beads ? 1 : 0;
+    if (!beads) this.kites.notch = -1;
+  }
+  protected lingering = false;
+  // Which place a finger crosses that went from a to b, 1 being the first between two kites; null: none.
+  slit(a: [number, number], b: [number, number]): number | null {
+    return this.kites?.crossed(a, b) ?? null;
+  }
+  blade(x: number, y: number) {
+    this.kites?.blade(x, y);
+  }
+  // Where that place is on the page.
+  gapAt(i: number): [number, number] {
+    return this.kites?.between(i) ?? [this.W / 2, this.H / 3];
+  }
+  notch(i: number) {
+    if (this.kites) this.kites.notch = i;
+  }
+  snip(at: number, word: Kana[], last = false) {
+    const K = this.kites;
+    if (!K) return;
+    const [x, y] = K.between(at), p = this.onGlass(x, y, 6);
+    K.cut(at, word);
+    this.bits.burst(p, 26, 3.4, [1, 0.84, 0.46], { life: 0.7, size: 0.05, k: 2.4, r: 0.1, v: [0, 0.4, -this.vs] });
+    this.bits.burst(p, 9, 1.8, [1, 0.95, 0.85], { life: 0.6, size: 0.09, k: 2, r: 0.1, kind: 3, v: [0, 0.6, -this.vs] });
+    this.band?.fx("tear", 0.8, { rate: 1.25 });
+    this.band?.fx("gold", 0.36, { rate: last ? 1.26 : 1.06 });
+    this.band?.fx("whoosh", 0.45, { rate: 1.35 });
+    // Lighter by that much, it goes up with a turn.
+    this.spin = 5.4;
+    this.boost = Math.max(this.boost, last ? 0.8 : 0.4);
+    if (last) this.meteors(9);
+  }
+  strain(at: number) {
+    this.kites?.strain(at);
+    this.band?.fx("fizz", 0.35, { rate: 1.3 });
+    this.shake = Math.max(this.shake, 0.18);
+  }
+  // A place on the page, so far before the glass.
+  protected onGlass(x: number, y: number, off: number): P3 {
+    const v = new THREE.Vector3(((2 * x) / this.W - 1) * off / this.e.cam.projectionMatrix.elements[0], ((1 - (2 * y) / this.H) * off) / this.e.cam.projectionMatrix.elements[5], -off).applyMatrix4(this.e.cam.matrixWorld);
+    return [v.x, v.y, v.z];
+  }
   protected wordAt = 0;
   protected kites: Kites | null = null;
   protected word: Kana[] = [];
@@ -1631,7 +1698,7 @@ export class Flight {
   protected leftward = 0; // how far the crane keeps to the left, for there to be room for them
   protected towing(dt: number, X: number, Y: number, Z: number) {
     const K = this.kites, top = this.topped, end = this.nodes[this.nodes.length - 1]?.s ?? 0;
-    const on = !!K?.any && !this.hall && !this.quickly && !this.going && (this.mode === "glide" || (this.mode === "seek" && this.rack.s - this.s > this.hold + 22)) && !(this.landing && end - this.s < 70);
+    const on = !!K?.any && !this.hall && !this.quickly && !this.going && (this.mode === "glide" || (this.mode === "seek" && this.rack.s - this.s > this.hold + 22 && (!!this.steps || this.rack.up < 0.9))) && !(this.landing && end - this.s < 70);
     this.leftward = near(this.leftward, on ? (top ? 0.2 : 0.3) : 0, on ? 1.6 : 3, dt);
     if (!K) return;
     if (this.furl && on) this.furl.out = true;
@@ -1644,9 +1711,11 @@ export class Flight {
       this.bits.burst([x, y, z], 14, 2.6, [1, 0.8, 0.42], { life: 0.9, size: 0.12, k: 2.2, r: 0.7, v: [0, 0.6, -this.vs] });
       this.band?.fx("fold", 0.5, { rate: 1.08 });
     }
+    // Its sentence is over: it doesn't come out again beside another.
+    if (!on && !this.steps && !this.hall && this.mode !== "dash" && K.any && K.out < 0.03) K.set([]);
     // Under the sheet, over the crane; up there alone in the sky.
-    const { matrixWorld, projectionMatrix } = this.e.cam, { W, H } = this, tall = Math.min(W, H) * 0.13;
-    K.step(dt, on, { from: [X, Y + 0.1, Z + 0.1], off: 6.4, row: top ? 0.33 : W > H ? 0.4 : Math.max(0.3, (this.hangs + tall * 1.05) / H), tall, sway: Math.sin(this.now * 0.7) * 3, sight: { m: matrixWorld.elements, p: projectionMatrix.elements, W, H } });
+    const { matrixWorld, projectionMatrix } = this.e.cam, { W, H } = this, tall = Math.min(W, H) * (top ? 0.17 : 0.13), under = (this.hangs + tall * 1.05) / H;
+    K.step(dt, on, { from: [X, Y + 0.1, Z + 0.1], off: 6.4, row: top ? Math.max(0.33, under) : W > H ? 0.4 : Math.max(0.3, under), tall, sway: Math.sin(this.now * 0.7) * 3, sight: { m: matrixWorld.elements, p: projectionMatrix.elements, W, H } });
   }
 
   // ---- One moment ----
@@ -1687,7 +1756,7 @@ export class Flight {
       if (this.steps?.n) {
         const end = this.nodes[this.nodes.length - 1].s, tilt = (this.alt(this.s + 6) - this.alt(this.s - 6)) / 12;
         // Up it goes to where the next towers are to be; down it gathers speed.
-        v = !this.topped ? clamp((end + 8 - this.s) * 1.5, 4, 62) : clamp(44 - 34 * tilt, 30, 84);
+        v = !this.topped ? clamp((end + 8 - this.s) * 1.5, 4, 62) : clamp((this.lingering ? 32 : 44) - 34 * tilt, 26, 84);
       }
       const free = this.now - this.steered > 2.2;
       if (free && !this.going) this.want.y = near(this.want.y, this.idle.y + Math.sin(this.now * 0.5) * this.idle.by, 0.5, dt);
@@ -1775,6 +1844,8 @@ export class Flight {
       const c = u.uClear.value[i];
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
     });
+    if (this.opening) u.uOpen.value = Math.min(1, u.uOpen.value + dt * 3.2);
+    if (this.opening && this.s > u.uWay.value.y + 30) (this.opening = false), (u.uOpen.value = 0);
     u.uHush.value = near(u.uHush.value, this.racks.some((r, i) => r.live && u.uClear.value[i].w > 0.4 && r.s > this.s) ? 1 : 0, 2.2, dt);
     this.catching(dt);
     this.gifting(dt);
@@ -1786,7 +1857,7 @@ export class Flight {
     if (this.chased) {
       this.skyward(dt);
       // It flies up out of the picture for the doors, and for the whale or a koi.
-      const other = this.going || this.leap || this.wonders?.leaps, asks = this.mode === "seek" || this.mode === "hang";
+      const other = this.going || this.leap || this.wonders?.leaps || this.topped, asks = this.mode === "seek" || this.mode === "hang";
       this.chased.two.forEach((d) => ((d.lift = near(d.lift, other ? 30 : HIGH(this.place) ? 6 : 0, 1.4, dt)), (d.hid = near(d.hid, other ? 1 : asks ? 0.3 : 0, other ? 5 : 1, dt))));
       this.chased.step(dt, this.s, this.now, this.rack.live && this.rack.s > this.s ? this.rack.s : null);
     }
@@ -1797,9 +1868,13 @@ export class Flight {
     this.towing(dt, X, Y, Z);
     this.remember();
     this.bits.flush();
+    // Fuji is kept for where it means something: the first page, and above the clouds, which one has to climb for.
+    const seen = this.athome || HIGH(this.place) ? 1 : 0;
+    this.sacred = this.below > 0 ? 1 : near(this.sacred, seen, 1.3, dt);
     for (const b of this.backs) {
+      b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
       const zc = this.camP.z, xc = this.camP.x;
-      b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below, zc - (b.c === "asa" ? 1150 : 1280), 1);
+      b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)), zc - (b.c === "asa" ? 1150 : 1280), 1);
       if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
     }
     this.veiling(dt);
@@ -1808,6 +1883,8 @@ export class Flight {
     e.lens.boost = near(e.lens.boost, Math.min(1, fast * 0.8 + this.boost * 0.7), 9, dt);
     e.tick(dt);
   }
+  protected athome = true;
+  protected sacred = 1; // how far Fuji has come up behind the ridges
   protected dullNow = 0;
   protected wave = 0;
   protected waveC: RGB = [1, 0.62, 0.25];
@@ -1906,6 +1983,9 @@ export class Flight {
     this.nextS = this.rack.s + reach - 14;
     this.dueAt = this.now + secs;
     this.orbsTo(this.nextS - 60);
+    const f = this.onOut;
+    this.onOut = null;
+    f?.();
   }
 
   protected giftLow = 0;
@@ -2032,7 +2112,7 @@ export class Flight {
       if (h.past && h.w <= 0) this.hoop = null;
     }
     // Wherever it swings out to, it never leaves the picture.
-    const far = Math.max(1, this.camP.z - Z), room = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect * (0.76 - 0.28 * (this.kites?.out ?? 0)), over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
+    const far = Math.max(1, this.camP.z - Z), room = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect * (0.76 - (this.topped ? 0.6 : 0.28) * (this.kites?.out ?? 0)), over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
     if (Math.abs(over) > room) {
       const by = (over - Math.sign(over) * room) * (this.hoop && !this.hoop.past ? 1 - this.hoop.w : 1);
       this.camP.x += by;

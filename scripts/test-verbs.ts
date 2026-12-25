@@ -7,7 +7,7 @@ import {
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
 import { chainDeck, openForms, quickKey, volleyDeck } from "../lib/client/verbs";
-import { WAYS, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
+import { WAYS, cutsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -133,6 +133,13 @@ for (const w of WAYS) {
   }
 }
 // Where the last window is mustn't tell which it is.
+// 剪线: cut where it says, what stays is the word as it was before, but for its last kana.
+for (const w of WAYS)
+  for (const v of verbsOf(w))
+    grow(v, w).forEach((l, i, all) => {
+      const was = [...(i ? all[i - 1].ja : v.id)], is = [...l.ja], [lo, hi] = cutsOf(l);
+      if (lo < 1 || hi < lo || hi >= is.length || is.slice(0, lo).join("") !== was.slice(0, lo).join("") || was.length !== lo + (l.join ? 0 : 1)) fail(`剪线 ${l.ja}: ${lo}-${hi}, before ${was.join("")}`);
+    });
 const lasts = WAYS.map((w) => { const l = grow(verbsOf(w)[0], w).at(-1)!; return l.cls + l.key; });
 if (Math.max(...lasts.map((k) => lasts.filter((x) => x === k).length)) > WAYS.length / 3) fail(`连变: the last windows are ${lasts.join(" ")}`);
 if (!WAYS.some((w) => verbsOf(w).some((v) => grow(v, w).some((l) => l.cls === "i" && l.key === "ped")))) fail("连变: −い is never right");
