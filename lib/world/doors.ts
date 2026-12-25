@@ -4,7 +4,8 @@ import { COMMON, DOOR_FRAG, DOOR_VERT, HAZE, wayD, wayX } from "./glsl";
 import type { Engine } from "./engine";
 import { rng } from "./kit";
 
-export const DOOR_W = 26, DOOR_H = 46;
+export const DOOR_W = 26, DOOR_H = 34;
+const CLOUDS = 20; // so high the golden clouds stand on the beam over them
 export class Doors {
   readonly mesh: THREE.Mesh;
   readonly u = { uAtD: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector2(1, 0) }, uOpen: { value: 0 }, uRise: { value: 1 }, uArt: { value: null as THREE.Texture | null } };
@@ -17,7 +18,8 @@ export class Doors {
     g.setIndex(box.index);
     const pan: number[] = [];
     for (const s of [-1, 1]) for (let i = 0; i < 12; i++) pan.push(s * (DOOR_W / 2 + i * DOOR_W), i, DOOR_W, DOOR_H);
-    pan.push(1e-3, 99, 24 * DOOR_W, 3);
+    for (let i = -12; i < 12; i++) pan.push((i + 0.5) * DOOR_W, 50, DOOR_W, CLOUDS);
+    pan.push(1e-3, 99, 24 * DOOR_W, 1.8);
     g.setAttribute("pan", new THREE.InstancedBufferAttribute(new Float32Array(pan), 4));
     g.instanceCount = pan.length / 4;
     this.cv.width = 1024;
@@ -53,7 +55,7 @@ export class Doors {
   // The light of the season behind them begins once they stand higher than the eye; before that its water would lie there
   // under these hills.
   screen(eye: number) {
-    if (this.mesh.visible && this.u.uRise.value * DOOR_H > eye + 5) this.e.u.uDoor.value = this.s;
+    if (this.mesh.visible && DOOR_H - 56 * (1 - this.u.uRise.value) > eye + 5) this.e.u.uDoor.value = this.s;
   }
   hide() {
     this.mesh.visible = false;
@@ -72,13 +74,15 @@ export function paintDoor(cv: HTMLCanvasElement, art: Art) {
   g.fillStyle = lg;
   g.fillRect(0, 0, S, S);
   // Squares of leaf, not quite even.
-  for (let y = 0; y < S; y += 64)
-    for (let x = 0; x < S; x += 64) {
-      g.fillStyle = `rgba(${R() < 0.5 ? "255,240,180" : "120,70,20"},${R() * (dark ? 0.05 : 0.13)})`;
-      g.fillRect(x, y, 64, 64);
-      g.fillStyle = `rgba(90,50,10,${dark ? 0.06 : 0.12})`;
-      g.fillRect(x, y, 64, 1.5);
-      g.fillRect(x, y, 1.5, 64);
+  for (let y = 0; y < S; y += 36)
+    for (let x = 0; x < S; x += 36) {
+      const a = (R() - 0.5) * 2, b = (R() - 0.5) * 2;
+      g.fillStyle = `rgba(${R() < 0.5 ? "255,240,180" : "120,70,20"},${R() * (dark ? 0.04 : 0.09)})`;
+      g.fillRect(x + a, y + b, 36, 36);
+      // Where two of them lie one on the other there is twice the gold.
+      g.fillStyle = `rgba(255,236,170,${dark ? 0.03 : 0.1})`;
+      g.fillRect(x + a, y + b, 36, 2.5);
+      g.fillRect(x + a, y + b, 2.5, 36);
     }
   const limb = (x: number, y: number, a: number, l: number, w: number, d: number, tip: (x: number, y: number) => void) => {
     const x1 = x + Math.cos(a) * l, y1 = y + Math.sin(a) * l;
@@ -168,8 +172,11 @@ export function paintDoor(cv: HTMLCanvasElement, art: Art) {
     sun.addColorStop(1, "#f49a4a");
     g.fillStyle = sun;
     g.beginPath();
-    g.arc(S / 2, 430, 170, 0, 7);
+    g.arc(S * 0.25, 430, 150, 0, 7);
     g.fill();
+    // The sun on one of the two, and the mountain on the other.
+    g.save();
+    g.translate(S * 0.24, 0);
     g.fillStyle = "#2a3f7a";
     g.beginPath();
     g.moveTo(90, 860);
@@ -189,6 +196,7 @@ export function paintDoor(cv: HTMLCanvasElement, art: Art) {
     g.lineTo(478, 606);
     g.lineTo(462, 556);
     g.fill();
+    g.restore();
     cloud(880, "rgba(250,232,196,.95)");
   }
 }

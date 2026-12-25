@@ -636,19 +636,26 @@ void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}
   c*=mix(1.,.42,uDim); c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)*.35*(1.-ink*.8)); o=vec4(c,1.); }`;
 
 // ---- The great doors between the seasons ----
-export const DOOR_VERT = /* glsl */ `in vec4 pan; uniform vec4 uAtD; uniform vec2 uTurn; uniform float uOpen, uRise; out vec2 vP; out vec3 vW; flat out vec4 vI; out float vS2;
-void main(){ vec3 p=position; float side=pan.x<0.?-1.:1.; float idx=pan.y; float W=pan.z,H=pan.w; bool beam=idx>98.; float slide=idx<.5?uOpen:0.; float x=pan.x+p.x*W*.5+side*slide*W*.96; float z=(idx<.5?.35:0.)+p.z*.12; vec3 l=vec3(x,p.y*H-H*(1.-uRise),z); if(beam) l=vec3(p.x*W*.5,p.y*H+44.4-46.*(1.-uRise),p.z*.62+.1); l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 w=l+uAtD.xyz; vP=vec2(p.x*.5+.5,p.y); vI=vec4(side,idx,W,H); vS2=p.z; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
-export const DOOR_FRAG = /* glsl */ `in vec2 vP; in vec3 vW; flat in vec4 vI; in float vS2; out vec4 o; uniform sampler2D uArt, uPaper; uniform float uClip, uOpen; uniform vec3 uCamD;
-void main(){ if(uClip>.5&&vW.y<0.) discard; int i=0; vec3 v=uCam-vW; float dist=length(v); vec2 m=vec2(vP.x*vI.z,vP.y*vI.w);
-  float e=min(min(m.x,vI.z-m.x),min(m.y,vI.w-m.y)); vec3 c; float glow=0.;
-  if(vI.y>98.){ c=vec3(.035,.018,.022)*(1.+vP.y*1.4); c+=vec3(.9,.6,.2)*.22*(step(.78,vP.y)+step(vP.y,.1)); }
+// pan: where its middle is, which it is, how wide and high. Those in the middle slide; from 50 on it is the clouds of gold that
+// stand on the beam, so that the wall doesn't end in a line; 99 is the beam.
+export const DOOR_VERT = /* glsl */ `in vec4 pan; uniform vec4 uAtD; uniform vec2 uTurn; uniform float uOpen, uRise; out vec2 vP; out vec3 vW; flat out vec4 vI; out float vS2; out float vX;
+void main(){ vec3 p=position; float side=pan.x<0.?-1.:1.; float idx=pan.y; float W=pan.z,H=pan.w, down=56.*(1.-uRise); float slide=idx<.5?uOpen:0.; float x=pan.x+p.x*W*.5+side*slide*W*.96; float z=(idx<.5?.35:0.)+p.z*.12; vec3 l=vec3(x,p.y*H-down,z); if(idx>98.) l=vec3(p.x*W*.5,p.y*H+33.2-down,p.z*.62+.1); else if(idx>49.) l=vec3(x,p.y*H+34.4-down,.1); vX=l.x;
+  l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 w=l+uAtD.xyz; vP=vec2(p.x*.5+.5,p.y); vI=vec4(side,idx,W,H); vS2=p.z; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const DOOR_FRAG = /* glsl */ `in vec2 vP; in vec3 vW; flat in vec4 vI; in float vS2; in float vX; out vec4 o; uniform sampler2D uArt, uPaper; uniform float uClip, uOpen; uniform vec3 uCamD;
+float hs(float a){ return fract(sin(a*12.9898)*43758.5453); }
+void main(){ if(uClip>.5&&vW.y<0.) discard; int i=0; vec3 v=uCam-vW; float dist=length(v); vec2 m=vec2(vP.x*vI.z,vP.y*vI.w); bool cloud=vI.y>49.&&vI.y<98.;
+  float e=min(min(m.x,vI.z-m.x),min(m.y,vI.w-m.y)); vec3 c; float glow=0.,mist=0.;
+  if(cloud){ // Long bands with round ends, one row over the other, fewer and shorter the higher they are.
+    float d=m.y-1.2, rim=9., top=0.; for(int r=0;r<5;r++){ float R=float(r), cell=23.-R*1.5, q=vX/cell+R*.43+.2, id=floor(q)+R*17., h=hs(id+3.), k=hs(id*1.7+9.); if(h<.06+R*.15) continue; float f=(fract(q)-.5)*cell+(k-.5)*5., half_=(cell*.5-2.4)*(.45+.55*k), y=2.3+R*2.9; float s=length(vec2(max(abs(f)-half_,0.),m.y-y))-1.75; if(s<d){ d=s; top=clamp((m.y-y)/1.75*.5+.5,0.,1.); } }
+    if(d>0.) discard; vec3 t=texture(uPaper,vec2(vX,m.y)*.02).rgb; c=mix(vec3(.62,.36,.10),vec3(.98,.74,.32),top)*(.7+.5*t.r); c=mix(c,vec3(1.,.86,.52),smoothstep(-.34,-.12,d)*.7); mist=smoothstep(3.,15.,m.y)*.85; }
+  else if(vI.y>98.){ c=vec3(.035,.018,.022)*(1.+vP.y*1.4); c+=vec3(.9,.6,.2)*.22*(step(.78,vP.y)+step(vP.y,.1)); }
   else if(e<.9){ c=vec3(.035,.018,.022)*(1.+smoothstep(.9,.7,e)*smoothstep(.55,.7,e)*3.); c+=vec3(.9,.6,.2)*.25*smoothstep(.80,.84,e)*smoothstep(.9,.86,e); }
-  else { vec2 a=vec2(((vI.x<0.?0.:1.)+vP.x)*.5,vP.y); if(vI.y>.5) a.x=vI.x<0.?.02+.3*vP.x:.68+.3*vP.x; vec3 t=texture(uArt,a).rgb; c=t*t*(.75+.5*texture(uPaper,m*.02).r); }
-  vec3 n=vec3(0.,0.,1.); vec3 lit=ASKY(i).rgb*1.2+KEY(i).rgb*.6+LAMP(i).rgb*.42*exp(-m.y*.05); c*=lit*1.25;
+  else { vec2 a=vec2(((vI.x<0.?0.:1.)+vP.x)*.5,.08+vP.y*.66); if(vI.y>.5) a.x=vI.x<0.?.02+.3*vP.x:.68+.3*vP.x; vec3 t=texture(uArt,a).rgb; c=t*t*(.75+.5*texture(uPaper,m*.02).r); }
+  vec3 lit=ASKY(i).rgb*1.2+KEY(i).rgb*.6+LAMP(i).rgb*.42*exp(-(cloud?30.:m.y)*.05); c*=lit*1.25;
   // Hand holds of gold.
   if(vI.y<.5){ vec2 h=vec2(vI.x<0.?vI.z-m.x:m.x,m.y)-vec2(3.2,9.); float r=length(h); if(r<1.) c=mix(vec3(.55,.36,.1)*lit*1.6,vec3(.05),smoothstep(.62,.5,r)); }
   float seam=(vI.x<0.?1.-vP.x:vP.x)*vI.z; if(vI.y<.5) c+=vec3(1.,.82,.5)*exp(-seam*1.4)*uOpen*2.*(1.-uOpen);
-  c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,dist)*.8); o=vec4(c,1.); }`;
+  c=mix(c,hazeOf(i,normalize(vW-uCam)),max(mist,airOf(i,vW,dist)*.8)); o=vec4(c,1.); }`;
 
 // ---- Lights to catch: small folded stars ----
 export const ORB_VERT = /* glsl */ `in vec4 at; out vec2 vQ; out float vK; out vec3 vW; void main(){ vQ=position.xy; vK=at.w; vW=at.xyz+vec3(0.,sin(uT*2.+at.z*.3)*.12,0.); vec4 v=viewMatrix*vec4(vW,1.); v.xy+=position.xy*.46*(.4+.6*at.w); gl_Position=projectionMatrix*v; }`;

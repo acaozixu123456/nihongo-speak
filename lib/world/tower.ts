@@ -71,7 +71,8 @@ export class Rack {
   protected turn = { value: new THREE.Vector2(1, 0) };
   protected pos = { value: new THREE.Vector4() };
   private dim = { value: 0 };
-  private rise = { value: 0 };
+  protected lamp = { value: 1 }; // how brightly the lamps on it burn
+  protected rise = { value: 0 };
   // Of every storey: how brightly lit, how red, how green, how much it shakes.
   private floors = { value: ORDER.map(() => new THREE.Vector4(1, 0, 0, 0)) };
   private how: THREE.InstancedBufferAttribute;
@@ -106,7 +107,7 @@ export class Rack {
     this.tex.generateMipmaps = true;
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
-    const own = { uRack: this.pos, uTurn: this.turn, uRise: this.rise, uFloor: this.floors };
+    const own = { uRack: this.pos, uTurn: this.turn, uRise: this.rise, uFloor: this.floors, uLamp: this.lamp };
     this.mats = this.spots.map((uAt) => {
       const m = e.paper({ ...own, uAt });
       m.vertexShader = COMMON + TOWER_VERT;
@@ -360,9 +361,9 @@ export class Rack {
   }
 }
 const TOWER_HALO = /* glsl */ `
-in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise; out vec2 vQ; out vec3 vC; out vec3 vW;
+in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise, uLamp; out vec2 vQ; out vec3 vC; out vec3 vW;
 void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
-  vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
+  vC=tint.rgb*on*uLamp*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 const HALO_IN = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;
 void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard; float a=pow(max(1.-r,0.),2.6)*.5+pow(max(1.-r*3.2,0.),2.)*.7; int i=-vW.z>uDoor?15:0; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d)*.75; o=vec4(vC*a*AIR(i).z,0.); }`;

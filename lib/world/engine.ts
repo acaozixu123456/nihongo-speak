@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { COMMON, DOWN, DRIFT_FRAG, DRIFT_VERT, FALL_FRAG, FALL_VERT, FULL, HALO_FRAG, HALO_VERT, HAZE, LENS, MIST_FRAG, MIST_VERT, PAL_N, PAPER_FRAG, PAPER_VERT, RAYS, SKY_BAKE, SKY_FRAG, SKY_VERT, UP, WATER_FRAG, WATER_VERT, way, wayD, wayX } from "./glsl";
 import { rng, type Fall, type Lamp } from "./kit";
-import { LIGHTS, blend, pack, type Light, type Season } from "./light";
+import { LIGHTS, pack, type Light } from "./light";
 
 const GL = THREE.GLSL3;
 const tri = () => {
@@ -199,9 +199,6 @@ export class Engine {
     };
     if (a !== this.lights[0]) put(a, 0);
     if (b !== this.lights[1]) put(b, 1);
-  }
-  light(s: Season, t: Season, k: number) {
-    return blend(LIGHTS[s], LIGHTS[t], k);
   }
   setDrift(kind: DriftKind, n: number, amt = 1) {
     const u = this.driftM.uniforms, g = this.drift.geometry as THREE.InstancedBufferGeometry;
