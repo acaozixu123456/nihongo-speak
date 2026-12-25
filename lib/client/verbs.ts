@@ -417,12 +417,13 @@ export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
 }
 // 一指成词: three words, each step of them one move of the finger; the shortest first. What was folded the longest ago comes first.
 const FOLDED = "nihongo-speak:senba-fold";
-export type Folded = { n: number; last: string[]; go: number }; // go: with which of the stages the next flight begins
+export type Folded = { n: number; last: string[]; go: number; tour: number }; // go: with which of the stages the next flight begins; tour: how many there were, for the way it takes
+const NONE: Folded = { n: 0, last: [], go: 0, tour: 0 };
 export function readFolded(): Folded {
   try {
-    return { n: 0, last: [], go: 0, ...(JSON.parse(localStorage.getItem(FOLDED) ?? "null") as Folded | null) };
+    return { ...NONE, ...(JSON.parse(localStorage.getItem(FOLDED) ?? "null") as Folded | null) };
   } catch {
-    return { n: 0, last: [], go: 0 };
+    return { ...NONE };
   }
 }
 export function writeFolded(x: Partial<Folded>) {

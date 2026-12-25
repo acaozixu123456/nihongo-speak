@@ -42,29 +42,37 @@ export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: numb
 // Its snow gives a little light of its own: with the moon behind it, it is still the palest thing in the land.
 const SNOW = rgb(0xf6f8ff);
 export function fuji(): THREE.BufferGeometry {
-  const m = new Mesher(rng(8)), S = 44, rows = [0, 0.12, 0.26, 0.42, 0.58, 0.72, 0.84, 0.93, 1], R = m.rnd;
+  const m = new Mesher(rng(8)), S = 76, R = m.rnd, H = 300, B = 640, vast = hills(21), fine = hills(33);
   m.obj(0, 0, 0, 0, STILL);
   m.foot = 0;
   m.jitter = 0.03;
-  const H = 300, B = 640, jag = Array.from({ length: S }, () => 0.46 + R() * 0.2);
+  // No two of its gullies are alike: how wide, how deep and how far down the snow lies in each.
+  const turn = Array.from({ length: S }, (_, i) => ((i + (R() - 0.5) * 0.62) / S) * Math.PI * 2);
+  const deep = Array.from({ length: S }, (_, i) => (i % 2 ? -1 : 1) * (0.25 + 0.75 * R()));
+  const line = deep.map((d, i) => 0.52 + (vast(i, 0, 5, S) - 0.5) * 0.24 + (d < 0 ? -0.05 - 0.17 * R() : 0.03 + 0.07 * R()));
   const rad = (t: number) => B * ((1 - t) ** 1.55 * 0.94 + 0.045 * (1 - t) + 0.036);
-  const at = (i: number, j: number): P3 => {
-    const a = (i / S) * Math.PI * 2, t = rows[j], k = 1 + (i % 2 ? 0.05 : -0.03) * (1 - t * 0.6);
-    return [Math.sin(a) * rad(t) * k, -30 + (H + 30) * t - (j === rows.length - 1 ? (i % 3) * 3.4 : 0), Math.cos(a) * rad(t) * k];
+  const at = (q: number, t: number): P3 => {
+    const i = ((q % S) + S) % S, a = turn[i], low = 1 - t;
+    // Great shoulders, the gullies between them, and on one side the bulge that a late eruption left.
+    const k = 1 + (vast(i, 3, 9, S) - 0.5) * 0.3 * low + deep[i] * (0.006 + 0.064 * low) * (0.6 + 0.8 * fine(i, t * 9, 2.3, S)) + 0.1 * Math.exp(-((a - 1.02) ** 2) / 0.03 - (t - 0.47) ** 2 / 0.012);
+    const rim = t > 0.999 ? 9 * (vast(i, 11, 6, S) - 0.35) + (i % 3) * 1.4 : 0;
+    return [Math.sin(a) * rad(t) * k, -30 + (H + 30) * t + rim, Math.cos(a) * rad(t) * k];
   };
-  for (let j = 0; j + 1 < rows.length; j++)
-    for (let i = 0; i < S; i++) {
-      // The snow runs down the gullies in long tongues.
-      const line = jag[i] - (i % 2 ? 0.14 : 0), snow = rows[j] + 0.05 > line, half = !snow && rows[j + 1] > line;
-      const rock = mix(rgb(0x4a5a92), rgb(0x7a74a8), rows[j]), k = i % 2 ? 0.94 : 1.05;
-      if (half) {
-        m.color(rock, 0.24).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
-        const a = at(i, j + 1), b = at(i + 1, j + 1), c0 = at(i, j), c1 = at(i + 1, j), q = 0.62;
-        const tip: P3 = [((a[0] + b[0]) / 2) * (1 - q) + ((c0[0] + c1[0]) / 2) * q, a[1] * (1 - q) + c0[1] * q, ((a[2] + b[2]) / 2) * (1 - q) + ((c0[2] + c1[2]) / 2) * q];
-        const up = 1.012;
-        m.color(SNOW, 0.26).tri([a[0] * up, a[1] + 0.6, a[2] * up], [tip[0] * up, tip[1] + 0.6, tip[2] * up], [b[0] * up, b[1] + 0.6, b[2] * up], [k, k, k]);
-      } else m.color(snow ? SNOW : rock, snow ? 0.34 : 0.24).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
-    }
+  const ROCK = [0, 0.16, 0.34, 0.52, 0.68, 0.84, 1], CAP = [0, 0.2, 0.42, 0.64, 0.84, 1];
+  for (let i = 0; i < S; i++) {
+    const a = line[i], b = line[(i + 1) % S], k = 0.96 + 0.08 * R();
+    // Each fold is broken over one way or the other, as a sheet is that was crushed and smoothed again.
+    const strip = (T: number[], f: (u: number, l: number) => number, col: (t: number) => void) => {
+      for (let j = 0; j + 1 < T.length; j++) {
+        const A = at(i, f(T[j], a)), C = at(i + 1, f(T[j], b)), D = at(i + 1, f(T[j + 1], b)), E = at(i, f(T[j + 1], a));
+        col(f(T[j], (a + b) / 2));
+        if ((i + j) % 2) m.tri(A, C, D, [k, k, k]).tri(A, D, E, [k, k, k]);
+        else m.tri(A, C, E, [k, k, k]).tri(C, D, E, [k, k, k]);
+      }
+    };
+    strip(ROCK, (u, l) => u * l, (t) => m.color(mix(rgb(0x4a5a92), rgb(0x7a74a8), t), 0.24));
+    strip(CAP, (u, l) => l + (1 - l) * u, () => m.color(SNOW, 0.34));
+  }
   return toGeo(m.raw());
 }
 

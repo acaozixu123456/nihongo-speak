@@ -487,14 +487,14 @@ export class Flight {
   // side: 1 in the season we are in, 2 seen through the doors.
   protected back(c: Country, side: 1 | 2): Back {
     const g = new THREE.Group(), free: THREE.Vector4[] = [], mats: THREE.ShaderMaterial[] = [], r = RIDGE[c];
-    const put = (geo: THREE.BufferGeometry, thin: number, veil: THREE.IUniform = { value: 0 }) => {
-      const f = new THREE.Vector4(0, 0, 0, 1), m = this.e.paper({ uStill: { value: 1 }, uThin: { value: thin }, uSide: { value: side }, uVeil: veil, uFree: { value: f } }), q = new THREE.Mesh(geo, m);
+    const put = (geo: THREE.BufferGeometry, thin: number, veil: THREE.IUniform = { value: 0 }, moonlit = 0) => {
+      const f = new THREE.Vector4(0, 0, 0, 1), m = this.e.paper({ uStill: { value: 1 }, uMoonlit: { value: moonlit }, uThin: { value: thin }, uSide: { value: side }, uVeil: veil, uFree: { value: f } }), q = new THREE.Mesh(geo, m);
       q.frustumCulled = false;
       free.push(f);
       mats.push(m);
       g.add(q);
     };
-    put((Flight.fujiG ??= fuji()), c === "asa" ? 0.3 : c === "ten" ? 0.3 : 0.36, this.veil);
+    put((Flight.fujiG ??= fuji()), c === "asa" ? 0.3 : c === "ten" ? 0.3 : 0.36, this.veil, +(c !== "asa"));
     if (r) {
       put(ridges(5, rgb(r[0]), { r: 330, h: 88, snow: r[2] }), 0.8);
       put(ridges(9, rgb(r[1]), { r: 560, h: 180, snow: r[2] }), 0.62);
@@ -575,7 +575,7 @@ export class Flight {
     this.athome = false;
     this.posed = "";
     this.lights = this.lightsAll = 0;
-    this.combo = 0;
+    this.combo = this.whales = 0;
     this.dress(true);
     this.birds = [];
     this.chased?.hide();
@@ -688,6 +688,22 @@ export class Flight {
     });
     return { s0, x0, slope: (x0 - tx) / (z0 - tz), k, eye: r.eye, hor, top: wide ? this.H * 0.03 : this.sheet, mid: at, W: this.W, H: this.H, holes };
   }
+  // Where the windows of a tower lie in the picture they are read in, for the clouds, which keep below them.
+  protected sights(i: number, live: boolean) {
+    const sill = this.e.u.uSill.value[i], r = this.racks[i];
+    if (!live) return void (sill.w = 0);
+    const hold = r === this.rack ? this.hold : this.framing(r).hold, [x0, , z0] = this.world(r.s - hold, 0, 0), eye = r.base + r.eye;
+    let left = 1e9, right = -1e9, low = 1e9, back = 0;
+    for (const k of r.keys) {
+      const [x, y, z] = r.where(k), { w, h } = r.seat(k), f = hold / (z0 - z);
+      left = Math.min(left, x0 + (x - w / 2 - x0) * f);
+      right = Math.max(right, x0 + (x + w / 2 - x0) * f);
+      low = Math.min(low, eye + (y - h / 2 - eye) * f);
+      back = Math.max(back, 1 / f);
+    }
+    this.e.u.uEye.value[i].set(x0, eye, z0, hold);
+    sill.set(left, right, low, back);
+  }
   protected quickly = false;
   protected says: Labels = {};
   label(labels: Labels, blank = false) {
@@ -736,12 +752,22 @@ export class Flight {
     const turn = (wayX(-s) - wayX(-at)) / this.hold;
     this.boughs[this.racks.indexOf(this.rack)].set(this.staging ?? this.countryAt(Math.floor(at / LONG)), s + LEAN, wayX(-s) - turn * LEAN - wayX(-s - LEAN), turn, this.hold, this.rack.all);
   }
+  // Whether a window is still behind the sheet, on the way there.
+  protected get tucked() {
+    if (this.W > this.H || this.rack.s - this.hold - this.s + this.behind < 0.5) return false;
+    const q = new THREE.Vector3();
+    return this.rack.keys.some((k) => {
+      const [x, y, z] = this.rack.where(k);
+      return (1 - q.set(x, y + this.rack.seat(k).h / 2, z).project(this.e.cam).y) * this.H < 2 * this.sheet;
+    });
+  }
   get legible() {
     if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.mode !== "seek" && this.mode !== "hang")) return false;
     if (this.breath?.stops.length) return !this.breath.back && (!this.breath.move || this.breath.move.t > this.breath.move.T * 0.84);
     // What stands in the water itself is still before the windows from further away.
     const n = this.nears.at(this.racks.indexOf(this.rack));
     if (n?.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
+    if (this.tucked) return false;
     return this.mode === "hang" || (this.rack.up > (this.quickly ? 0.5 : 0.9) && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
   }
   // Which question the towers ahead are for.
@@ -1048,10 +1074,13 @@ export class Flight {
   // ---- The whale ----
   protected leap: { t: number; T: number; s: number; side: number; big: number; on?: number; mid?: number } | null = null;
   // big: 0 its back only, 1 out of the clouds, 2 right over us, 3 all of it, from one side of the sky to the other.
+  // It is seen once in a flight, and at its end: what comes every time is no wonder.
+  protected whales = 0;
   whaleUp(big: 0 | 1 | 2 | 3 | 4, side = 1) {
     // Not on the way to the doors: it would swim through the paper.
     // Nor when the next towers stand already: they are what is to be looked at.
     if (this.going || this.painting || this.great || (big < 2 && this.asking)) return;
+    if (big !== 2 && this.whales++) return;
     this.leap = { t: 0, T: [5.6, 5.6, 7.4, 6.6, 5.2][big], s: this.s + [62, 62, 74, 124, 152][big], side, big };
     this.whale.lit.value = [0.35, 0.7, 1.05, 0.8, 1][big];
     this.after(0.8, () => (this.band?.fx("whale", 0.8), this.band?.fx("boomL", 0.36, { rate: 0.7 })));
@@ -1330,7 +1359,7 @@ export class Flight {
     // A run of five, or of ten: more than one of them at once.
     if (!grand) return;
     if (this.combo % 10 === 0) (w.letGo({ ...o, big: 1 }), w.flock({ ...o, big: 1 }));
-    else if (HIGH(this.place)) {
+    else if (HIGH(this.place) && !this.whales) {
       // Close by, and gone under before the next towers.
       const was = this.leap;
       this.whaleUp(1, this.lightA.sun[0] > 0 ? -1 : 1);
@@ -1601,7 +1630,7 @@ export class Flight {
       let to = off + 188;
       for (let k = 0; k < 14 && !this.riverFree(to - 60, to + 10); k++) to += 7;
       N.push({ s: from, y: CLOUD }, { s: top, y: CLOUD + 30 }, { s: off, y: CLOUD + 28 }, { s: to, y: 0 });
-      if (c.clean) this.after(0.5, () => this.steps && this.whaleUp(4, this.lightA.sun[0] > 0 ? -1 : 1));
+      if (c.clean && !this.whales) this.after(0.5, () => this.steps && this.whaleUp(4, this.lightA.sun[0] > 0 ? -1 : 1));
       else this.after(0.6, () => this.steps && this.meteors(12));
       this.clouds.shut.value = h + 96;
       this.glade = to - 20;
@@ -2701,7 +2730,7 @@ export class Flight {
       if (left < 1.2) this.mode = "hang";
       this.want = { x: Math.sin(this.now * 0.8) * 0.35 - this.leftward * 3 + this.faces * ({ ridge: 1.1, boat: -0.8 }[this.bag.near] ?? 0), y: (held?.y ?? this.sill) - (this.quickly ? 0.3 : 0) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
       this.x = near(this.x, this.want.x, this.quickly ? 9 : 3, dt);
-      this.y = near(this.y, this.want.y, this.quickly ? 9 : 3, dt);
+      this.y = near(this.y, this.want.y, this.quickly ? 9 : 5, dt);
     } else if (this.mode === "dash" && this.dash) this.dashing(dt);
     else if (this.mode === "bump") {
       const left = this.rack.s - this.hold + this.ahead - this.s;
@@ -2779,6 +2808,7 @@ export class Flight {
       // What spans the way, or stands where a tower comes up, folds down to make room for it.
       const c = u.uClear.value[i];
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
+      if (i < 4 && (!r.live || this.clouds.mesh.visible)) this.sights(i, r.live);
     });
     if (this.opening) u.uOpen.value = Math.min(1, u.uOpen.value + dt * 3.2);
     if (this.opening && this.s > u.uWay.value.y + 30) (this.opening = false), (u.uOpen.value = 0);
@@ -2948,7 +2978,7 @@ export class Flight {
     const show = ease(clamp(t / 0.35, 0, 1)), fold = clamp((t - 1.15) / 1.0, 0, 1), go = ease(clamp((t - 1.95) / 0.5, 0, 1));
     // Before the next towers it keeps low beside the crane, out of the way of their windows.
     this.giftLow = near(this.giftLow, this.mode === "hang" || (this.mode === "seek" && this.rack.s - this.s < 90) ? 1 : 0, 5, dt);
-    const low = this.giftLow, wide = this.W > this.H, [X, , Z] = this.world(-z + 0.6 + go * 5 * (1 - low), this.x * 0.5 + (wide ? 2.6 * (1 - low) : 0) + 1.7 * low, 0);
+    const low = this.giftLow, wide = this.W > this.H, [X, , Z] = this.world(-z + 0.6 + go * 5 * (1 - low), this.x * 0.5 + (wide ? 2.6 : 1.9 * ease(fold)) * (1 - low) + 1.7 * low, 0); // a bird by now, it leaves the crane its place
     // All of it in the picture, however the glass swings.
     const off = Math.max(1, this.camP.z - Z), mid = this.camP.x + ((this.camL.x - this.camP.x) * off) / Math.max(1, this.camP.z - this.camL.z), room = Math.max(0, off * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect - 1.05);
     b.x = clamp(X, mid - room, mid + room);
