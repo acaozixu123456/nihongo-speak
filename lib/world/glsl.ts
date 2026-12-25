@@ -157,7 +157,7 @@ void main(){
 // ---- Paper ----
 export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
-uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
+uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[4]; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w+11.) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 // On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
@@ -170,7 +170,7 @@ void main(){
   float k0=uStill>.5?1.:clamp((uFront-s)/uSpan,0.,1.);
   float land0=k0*k0*(3.-2.*k0);
   float t=clamp(((uFront-s)/uSpan-.25-r*.8)*1.1,0.,1.); if(still||uStill>.5) t=1.; else if(!land&&abs(s-uDoor)<5.5) t=0.;
-  if(!land&&!still&&uStill<.5) for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)||(fract(f)>.1&&inSight(uSight[k],s,piv.x+wayX(q.z),floor(fract(f)*8.+.5)*2.5))) t*=1.-c.w; }
+  if(!land&&!still&&uStill<.5) for(int k=0;k<4;k++){ vec4 c=uClear[k]; if(c.w<=0.) continue; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)||(k<2&&fract(f)>.1&&inSight(uSight[k&1],s,piv.x+wayX(q.z),floor(fract(f)*8.+.5)*2.5))) t*=1.-c.w; }
   // Nothing stands where a mountain comes up. uPeak: where along the way, how far to the sides, how far along, how much.
   if(!land&&!still&&uStill<.5&&uPeak.w>0.){ vec2 d=vec2(piv.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) t*=1.-uPeak.w; }
   if(!land&&!still&&uStill<.5&&uOpen>0.&&onWay(s,piv.x)) t*=1.-uOpen;
@@ -245,14 +245,14 @@ void main(){
 
 // ---- Halos round the lamps ----
 export const HALO_VERT = /* glsl */ `
-in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
+in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[4]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w+11.) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 // On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
 bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
-  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } if(uOpen>0.&&onWay(s,at.x)) on*=1.-uOpen; vQ=position.xy; vW=q;
+  for(int k=0;k<4;k++){ vec4 c=uClear[k]; if(c.w<=0.) continue; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(k<2&&at.y>2.&&inSight(uSight[k&1],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } if(uOpen>0.&&onWay(s,at.x)) on*=1.-uOpen; vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.z));
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `
@@ -421,7 +421,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 export const CLOUD_ROW = 5.4;
 export const CLOUD_VERT = /* glsl */ `
 // Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 knee 2 edge, row.
-uniform vec3 uCam; uniform vec4 uHole, uClear[2]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
+uniform vec3 uCam; uniform vec4 uHole, uClear[4]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k, m=1.;
   // Far off they stand in ever wider rows, out to where they meet the sky.
@@ -437,7 +437,7 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1);
   // They bank up softly at both sides of a tower. The river before it stays open, and has the tower standing in it upside down.
   float shore=smoothstep(10.,14.,side);
-  for(int n=0;n<2;n++){ vec4 c=uClear[n]; c.w*=shore; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
+  for(int n=0;n<4;n++){ vec4 c=uClear[n]; c.w*=shore; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
     // But never up to the lowest windows. What stands nearer than the tower is seen beside it.
     float lid=.35+a*.10+b*.08; top=mix(top,min(top,lid),c.w*smoothstep(-11.,-7.,ds)*smoothstep(3.,.5,ds)*smoothstep(18.,14.,side)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));

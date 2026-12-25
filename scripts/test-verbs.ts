@@ -6,7 +6,7 @@ import {
   FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
-import { chainDeck, openForms, quickKey, volleyDeck } from "../lib/client/verbs";
+import { breathDeck, chainDeck, openForms, quickKey, sitting, volleyDeck } from "../lib/client/verbs";
 import { WAYS, cutsBack, cutsOf, endsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
@@ -151,12 +151,28 @@ for (let i = 0; i < 40; i++) for (const of of [3, 4]) {
 const lasts = WAYS.map((w) => { const l = grow(verbsOf(w)[0], w).at(-1)!; return l.cls + l.key; });
 if (Math.max(...lasts.map((k) => lasts.filter((x) => x === k).length)) > WAYS.length / 3) fail(`连变: the last windows are ${lasts.join(" ")}`);
 if (!WAYS.some((w) => verbsOf(w).some((v) => grow(v, w).some((l) => l.cls === "i" && l.key === "ped")))) fail("连变: −い is never right");
+// What a browser keeps by itself: two ways were climbed before.
+const kept: Record<string, string> = { "nihongo-speak:senba-grown": JSON.stringify({ last: WAYS.slice(0, 2).map((w) => w.id) }) };
+Object.defineProperty(globalThis, "localStorage", { value: { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v) }, configurable: true });
 let known = emptyVerbs();
+for (let i = 0; i < 40; i++) {
+  // The first card of all: nothing that only looks as if it dropped its る.
+  const c = sitting(known).find((x) => x.k === "play");
+  if (c?.k !== "play" || ["る", "う"].includes(c.ask.v.fam)) fail(`the first card is ${c?.k === "play" ? c.ask.v.id : "none"}`);
+}
 for (const f of ["nai", "te", "masu", "ba"] as const) known = { ...known, c: { ...known.c, ...Object.fromEntries(VERB_LIST.map((v) => [cellKey(f, v.fam), playedCell(undefined, true, 1500, 1)])) } };
+const all = { ...known, c: Object.fromEntries((Object.keys(FORMS) as (keyof typeof FORMS)[]).flatMap((f) => VERB_LIST.map((v) => [cellKey(f, v.fam), { ...playedCell(undefined, true, 1500, 1), ok: 9 }]))), v: Object.fromEntries(VERB_LIST.map((v) => [v.id, { days: 1, last: "", due: "", n: 1, miss: 0, story: true, at: 1 }])) };
 for (let i = 0; i < 60; i++) {
   const c = chainDeck(known), open = openForms(known);
   if (!c || c.links.length < 3) fail("登天: nothing to grow");
   else if (c.links.some((l) => l.cell && !open.includes(l.cell.form))) fail(`登天, not open yet: ${c.links.map((l) => l.ja).join(" ")}`);
+  // 一气呵成: words of three windows or four, no verb twice, nothing that isn't open yet; three of them once all is known.
+  for (const p of [known, all]) {
+    const b = breathDeck(p), may = openForms(p);
+    if (b.length < (p === all ? 3 : 2) || new Set(b.map((x) => x.v.id)).size !== b.length || b.some((x) => x.links.length < 3 || x.links.length > 4)) fail(`一气呵成: ${b.map((x) => x.links.at(-1)!.ja).join(" ")}`);
+    if (b.some((x) => x.links.some((l) => l.cell && !may.includes(l.cell.form)))) fail("一气呵成, not open yet");
+  }
+  if (volleyDeck(all, "tai").some((x) => x.form === "tai" && ["遅れる", "悩む"].includes(x.v.id))) fail("画龙: 遅れたい");
   // 画龙: that ending and two more, and never the same window twice running.
   const d = volleyDeck(known, "te");
   if (d.length < 30 || new Set(d.map((x) => x.form)).size !== 3) fail(`画龙: ${d.length} of ${[...new Set(d.map((x) => x.form))].join(" ")}`);
