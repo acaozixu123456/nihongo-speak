@@ -255,7 +255,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard
 export const WATER_VERT = /* glsl */ `out vec3 vW; uniform vec3 uCam; void main(){ vec3 p=position; p.xz+=uCam.xz; p.y=0.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const WATER_FRAG = /* glsl */ `
 ${SOUND}
-in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake;
+in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake; uniform float uRiver;
 // The river of heaven: threads of light drawn out along the way, and stars that lie at different depths below.
 vec3 starry(int i,vec2 p,vec3 v,vec2 n,float dist,float k){
   vec2 q=vec2(p.x,p.y-uT*1.5)+n*1.6; float core=exp(-sq(p.x*.17+(vn(vec2(p.y*.035,3.))-.5)*1.1));
@@ -275,7 +275,7 @@ void main(){
   n+=(texture(uWaves,p*.24+vec2(uT*.02,uT*.045)).xy-.5)*.55*exp(-dist*.02);
   n*=AIR(i).w;
   // Above the clouds it is not water that flows there but light, and quicker.
-  float sky=AGND(i).a, in1=i>0&&AGND(0).a<=0.?smoothstep(0.,16.,-vW.z-uDoor):1.; if(sky>0.) n+=(texture(uWaves,vec2((vW.x-w)*.11,vW.z*.027-uT*.05)).xy-.5)*.35*sky*exp(-dist*.012);
+  float sky=AGND(i).a*uRiver, in1=i>0&&AGND(0).a<=0.?smoothstep(0.,16.,-vW.z-uDoor):1.; if(sky>0.) n+=(texture(uWaves,vec2((vW.x-w)*.11,vW.z*.027-uT*.05)).xy-.5)*.35*sky*exp(-dist*.012);
   float foam=0.;
   for(int k=0;k<10;k++){ vec4 r=uRip[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3; float R=r.z*3.4; float q=(l-R)*2.2; float a=r.w*exp(-q*q*.35)*exp(-r.z*1.15); n+=d/l*sin(q*2.6)*a*.55; foam+=a*max(sin(q*2.6),0.)*.12; }
   // Under something held up in the air: rings run out from its foot, and the light that holds it lies on them.

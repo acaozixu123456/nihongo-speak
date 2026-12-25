@@ -509,6 +509,7 @@ export class Flight {
   protected sea() {
     const a = HIGH(this.place), b = this.going ? HIGH(this.going.c) : a;
     this.clouds.mesh.visible = a || b;
+    this.e.u.uRiver.value = a || b ? 1 : 0;
     this.e.u.uSplit.value = a === b ? 0 : b ? 1 : 2;
   }
   protected toLight(to: Season, T = 2.5) {
