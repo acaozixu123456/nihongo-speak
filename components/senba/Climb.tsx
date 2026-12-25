@@ -33,6 +33,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   const [good, setGood] = useState<boolean[]>([]);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const now = useRef<Phase>("title");
+  const soon = useRef<Key | null>(null); // a window touched in the moment before the sheet asks for it
   // Up there. goal: how many steps the word has that is asked for; have: that is on the kites.
   const [goal, setGoal] = useState(of);
   const have = useRef(of);
@@ -83,10 +84,16 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   useEffect(() => {
     if (phase !== "ask") return;
     let raf = 0;
+    // Answers count from here on, not a moment earlier: they would be held against the question before.
+    now.current = "ask";
+    const early = soon.current;
+    soon.current = null;
+    if (early) queueMicrotask(() => hand.current?.(early));
     from.current = performance.now();
     const look = () => (flight.legible ? void (from.current = performance.now()) : void (raf = requestAnimationFrame(look)));
     look();
     return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, k, flight]);
   const { tell, still } = useTell(chain, flight);
   // What was right stays there until the next windows can be read: nothing is asked that can't be answered yet.
@@ -100,7 +107,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
       setAt(null);
       setMade(null);
       setK(k + 1);
-      to("ask");
+      setPhase("ask");
     };
     look();
     return () => cancelAnimationFrame(raf);
@@ -287,6 +294,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   }
   function press(w: Pane | null) {
     if (now.current === "over") return;
+    if (w && !isOther(w) && now.current === "right" && flight.posed === `climb${k + 1}` && flight.legible) return void (soon.current = w);
     if (!w || isOther(w) || (now.current !== "ask" && now.current !== "slip")) return;
     void flight.sound();
     const got = putIn(l, w);

@@ -91,6 +91,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
 
   const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, l.cell!.fam, ms));
   const onward = () => {
+    due.current++;
     const [w, k] = now.current.at;
     if (k + 1 < deck[w].links.length) return to("ask", [w, k + 1]);
     if (w + 1 < deck.length) {
@@ -153,10 +154,15 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
       then(at[0] + 1 === deck.length ? 1.9 : 1.6, onward);
     });
   }
+  const latest = useRef<(way: Flick) => void>(() => {});
   const answer = (way: Flick) => {
     const p = now.current.phase;
+    // The next step is not on the sheet yet: it is that one that is meant.
+    if (now.current.at !== at) return void requestAnimationFrame(() => alive.current && latest.current(way));
     if (p === "ask" || p === "slip") when(() => flight.turnable && (go(way), true));
   };
+
+  latest.current = answer;
 
   // ---- The finger ----
   type Held = { id: number; x: number; y: number; dx: number; dy: number; on: Flick | null; got: boolean; raf: number };
