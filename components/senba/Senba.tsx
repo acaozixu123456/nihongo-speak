@@ -400,7 +400,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         <div className="fw-dots9" aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
           {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? "miss" : ""}${card.k === "play" && card.slot === i && !rush && !climb ? " at" : ""}`} />)}
         </div>
-        <div className="fw-seg" role="group" aria-label="怎么回答">
+        {/* Going up, and against the dragon, there are only the windows. */}
+        <div className={`fw-seg${rush || climb ? " out" : ""}`} role="group" aria-label="怎么回答">
           <button aria-pressed={!voice} onClick={() => voice && toggle()}>点</button>
           <button aria-pressed={voice} onClick={() => !voice && toggle()}>说</button>
         </div>

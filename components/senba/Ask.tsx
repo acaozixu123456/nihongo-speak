@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, tagOf, whyWrong, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { hearVerb, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz, verdict } from "@/lib/client/fx";
+import { rich } from "@/lib/kintsugi-model";
 import { progress as soundAt } from "@/lib/client/player";
 import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
@@ -287,16 +288,22 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     cb.current.onResult({ right: false, ms: null, wrongWord: true }, best.key);
   }
 
-  // The line stays as it is while the answer comes in. Once the crane is through it draws together, where that breaks no
-  // line anew.
+  // The line breaks where it did before, whatever the answer's length, and draws together round it.
+  const [cuts, setCuts] = useState<number[]>();
   const hold = () => {
     const k = keep.current;
-    if (k) k.style.minWidth = `${k.offsetWidth}px`;
+    if (!k || cuts) return;
+    k.style.minWidth = `${k.offsetWidth}px`;
+    requestAnimationFrame(() => requestAnimationFrame(() => (k.style.minWidth = "0px")));
+    const foot = [...k.parentElement!.children].map((e) => (e as HTMLElement).offsetTop + (e as HTMLElement).offsetHeight);
+    setCuts(foot.flatMap((y, i) => (i && y - foot[i - 1] > 20 ? [i] : [])));
   };
-  useEffect(() => {
-    const k = keep.current;
-    if (flown && k && k.parentElement!.offsetHeight < 70) k.style.minWidth = "0px";
-  }, [flown]);
+  // Unless the answer is so much longer that the line runs over the edge.
+  useLayoutEffect(() => {
+    const p = keep.current?.parentElement;
+    if (cuts?.length && p && p.scrollWidth > p.clientWidth + 1) setCuts([]);
+  }, [cuts, shown]);
+  const nth = rich(ask.before).length;
   // From the drum into the box.
   function send(s: { key: Pane; hit: string }, tone: "ok" | "bad") {
     const r = box.current?.getBoundingClientRect(), d = flight.spot(s.key);
@@ -366,8 +373,9 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       <div ref={sheet} className={`fw-card ask${away ? " away" : ""}${up ? "" : " yet"}`}>
         <div className={`fw-fuse${run && phase === "ask" && !calm ? " run" : ""}`}><i /></div>
         <p className="fw-zh" lang="zh-Hans">{ask.zh}</p>
-        <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`} lang="ja">
-          <Tiles src={ask.before} />
+        <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}${cuts?.length ? " cut" : ""}`} lang="ja">
+          <Tiles src={ask.before} cuts={cuts} />
+          {cuts?.includes(nth) && <br />}
           {/* A line never begins with a comma. */}
           <span className="fw-keep" ref={keep}>
           {shown ? (
@@ -381,7 +389,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           )}
           {stop}
           </span>
-          <Tiles src={ask.after.slice(stop.length)} />
+          <Tiles src={ask.after.slice(stop.length)} at={nth + 1} cuts={cuts} />
         </p>
         <div className={`fw-under${(open || soon) && !chip ? " none" : ""}`}>
           {(open || soon) && chip && <span className="fw-chip tail" lang="zh-Hans">{chip}</span>}

@@ -411,11 +411,11 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 export const CLOUD_ROW = 5.4;
 export const CLOUD_VERT = /* glsl */ `
 // Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 knee 2 edge, row.
-uniform vec3 uCam; uniform vec4 uHole, uClear[2]; uniform float uShut; out vec3 vW; out vec2 vE;
+uniform vec3 uCam; uniform vec4 uHole, uClear[2]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k; float dx=.34+k*.075; float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
-  float side=abs(x-wayX(z))+smoothstep(uShut,uShut+26.,-z)*22.; float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
+  float side=abs(x-wayX(z))+max(smoothstep(uShut,uShut+26.,-z),uWool)*22.; float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
   float top=mix(-2.6, -1.9+a*.44+b*.40+swell*2.1, smoothstep(6.5,13.5,side+(vn(vec2(q*.09,row*.31))-.5)*3.))+smoothstep(12.,60.,side)*2.4;
   // Heaps of a middling size nearer by, standing alone.
@@ -428,8 +428,10 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
     // But never up to the lowest windows. What stands nearer than the tower is seen beside it.
     float lid=.35+a*.10+b*.08; top=mix(top,min(top,lid),c.w*smoothstep(-11.,-7.,ds)*smoothstep(3.,.5,ds)*smoothstep(18.,14.,side)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
-  // Seen from high above each lies down towards the next, so that no gap shows between them.
-  float lean=max(smoothstep(11.,24.,uCam.y),step(uShut,1e8)*step(0.,uCam.y)), y=position.y; vec3 p=vec3(x,y<.5?-9.5:y<1.5?mix(mix(-9.5,top,.5),min(top-.5,-.25),lean):top,z-y*.25+(y<1.5?lean*6.6:0.)); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+  // Seen from high above each lies down towards the next, so that no gap shows between them, and its rounds are laid out
+  // flat: bank behind bank, as clouds are drawn on a folding screen.
+  float lean=max(smoothstep(11.,24.,uCam.y),step(uShut,1e8)*step(0.,uCam.y)), y=position.y; float W=mix(9.,16.,big), puffed=uWool*(max(rounds(q,W,s+5.),W*.36)*.66+b*.22);
+  top=mix(top,top*.55+puffed*.34,uWool); vec3 p=vec3(x,y<.5?-9.5:y<1.5?mix(mix(-9.5,top,.5),min(top-.5,-.25),lean):top,z-y*.25-(y>1.5?puffed:0.)+(y<1.5?lean*6.6:0.)); vW=p; vE=vec2(mix(top-p.y,(y<1.5?6.6+puffed:0.)*.62,uWool),h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
 in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform float uClip, uWool;
 void main(){ if((uSplit>.5&&uSplit<1.5&&-vW.z<uDoor)||(uSplit>1.5&&-vW.z>uDoor)||(uClip>.5&&vW.y<0.)) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; float e=max(vE.x,0.);
@@ -438,8 +440,9 @@ void main(){ if((uSplit>.5&&uSplit<1.5&&-vW.z<uDoor)||(uSplit>1.5&&-vW.z>uDoor)|
   vec3 c=mix(shade,lit,body*(.80+.20*vE.y)); c*=.90+.20*texture(uPaper,vW.xy*.11).r;
   // The light behind them comes through at the edge.
   c+=(KEY(i).rgb*.55+GLOW(i).rgb*.35)*rim*(.35+2.2*pow(s,5.)); c+=GLOW(i).rgb*pow(s,9.)*body*.7;
-  // From above they are not cut paper but wool: heaped, lit on top, blue in the folds.
-  float over=max(smoothstep(12.,26.,uCam.y),uWool); if(over>0.){ vec2 q=vec2(vW.x,vW.z-vW.y*1.4); q+=(vec2(vn(q*.13),vn(q*.13+9.))-.5)*7.; float w=fbm(q*vec2(.16,.24)), f=vn(q*.9+3.)*.5+vn(q*2.1)*.3; w=smoothstep(.22,.78,w*.8+f*.28); c=mix(c,mix(mix(shade,ASKY(i).rgb,.55),lit*1.22+KEY(i).rgb*.18,clamp(w*.75+rim*.4,0.,1.)),over*.72); }
+  // From above: white where the light lies on the rounds, cool in the folds between them.
+  float over=uWool; if(over>0.){ float w=dot(lit,vec3(.33)); vec3 hi=mix(lit,vec3(w)*mix(vec3(1.),KEY(i).rgb/max(dot(KEY(i).rgb,vec3(.33)),.01),.35),.5)*1.12, lo=mix(ASKY(i).rgb,DEEP(i).rgb,.25)*.95+hi*.12;
+    float m=vn(vW.xz*vec2(.045,.06)+vE.y*3.), f=smoothstep(4.6,0.,e+(m-.5)*1.6); c=mix(c,mix(lo,hi,f*f*(3.-2.*f)*(.72+.38*m))+KEY(i).rgb*rim*.22,over); }
   float ln=fwidth(e)+1e-4; float l1=1.-smoothstep(0.,1.4,abs(e-.55)/ln), l2=1.-smoothstep(0.,1.4,abs(e-1.05)/ln); c*=1.-(.13*l1+.08*l2)*exp(-dist*.02)*(1.-over);
   vec3 q=uStar.xyz-vW; float d2=dot(q,q); c+=uStarC.rgb*uStar.w*.07*body/(1.+d2*.06); q=uBurst.xyz-vW; d2=dot(q,q); c+=lit*uBurstC.rgb*uBurst.w*.11*body/(1.+d2*.004);
   float a=airOf(i,vec3(vW.x,0.,vW.z),dist); c=mix(c,hazeOf(i,-v),a); o=vec4(c,1.); }`;

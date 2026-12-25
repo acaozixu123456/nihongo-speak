@@ -90,6 +90,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-line { min-height: 1.7em; }
 .fw-keep { display: inline-block; white-space: nowrap; transition: min-width 0.35s ease-out; }
 .fw .fw-line { font-size: clamp(21px, 6.3vw, 26px); line-height: 1.75; padding: 2px 0 4px; text-wrap: balance; }
+.fw .fw-line.cut { white-space: nowrap; }
 .fw .fw-line.long { font-size: clamp(18px, 5.4vw, 22px); }
 /* The verb with what has to change in a box */
 .fw-verb { white-space: nowrap; display: inline-block; margin: 0 0.1em; }
@@ -244,22 +245,33 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-pips i.on { background: #e0532f; }
 .fw .fw-shout { font-family: var(--min); font-weight: 700; font-size: 46px; line-height: 1.3; color: var(--shu); animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
 
-/* 登天: three steps, each higher than the one before, green once they are behind one */
-.fw-card.climb { min-height: 150px; }
-/* Out above the clouds it stands in the sky itself. */
-.fw .fw-card.climb.sky { min-height: 0; background: none; box-shadow: none; transform: none; pointer-events: none; animation: fw-fade 0.5s 2.6s ease-in both; }
-.fw .climb.sky::before, .fw .climb.sky::after { display: none; }
-.fw .climb.sky .fw-shout { font-size: 60px; letter-spacing: 0.06em; margin-right: -0.06em; color: #fffaf0; text-shadow: 0 0 5px rgba(255, 196, 96, 0.95), 0 0 24px rgba(255, 150, 40, 0.75), 0 3px 14px rgba(20, 14, 50, 0.6); }
-@keyframes fw-fade { to { opacity: 0; } }
-.fw-steps { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-top: 6px; padding: 0; list-style: none; }
-.fw-steps li { display: flex; align-items: center; justify-content: center; gap: 3px; width: 66px; height: 26px; border-radius: 5px 5px 0 0; color: #a3916b; background: rgba(120, 95, 50, 0.14); box-shadow: inset 0 -2px 0 rgba(120, 95, 50, 0.26); transition: background 0.25s, color 0.25s; }
-.fw-steps li:nth-child(2) { height: 32px; }
-.fw-steps li:nth-child(3) { height: 38px; }
-.fw-steps .now { background: #26356b; color: #fff; box-shadow: inset 0 -2px 0 #131c44; }
+/* 登天: three steps, each higher than the one before. On each stands its ending, and then what became of it. */
+.fw-card.climb { min-height: 154px; padding-bottom: 0; }
+.fw .climb.title .fw-shout { font-size: 34px; line-height: 1.25; }
+.fw .climb.title .fw-quick { font-size: 26px; line-height: 1.5; }
+.fw-steps { display: flex; align-items: flex-end; justify-content: center; gap: 5px; margin: 5px -8px 0; padding: 0; list-style: none; }
+.fw-steps li { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; height: 32px; border-radius: 6px 6px 0 0; font-size: 16px; font-weight: 700; white-space: nowrap; color: #8a7853; background: rgba(120, 95, 50, 0.14); transition: background 0.25s, color 0.25s; }
+.fw-steps li:nth-child(2) { height: 40px; }
+.fw-steps li:nth-child(3) { height: 48px; }
+.fw-steps li span:lang(ja), .fw-steps li b { font-family: var(--min); font-size: 18px; font-weight: 700; }
+.fw-steps .now { background: #26356b; color: #fff; }
 .fw-steps .now path + path[fill] { fill: #26356b; }
-.fw-steps .done { background: #dff0dc; color: var(--good); box-shadow: inset 0 -2px 0 var(--good); }
-.fw-steps svg { width: 26px; height: 17px; }
-.fw-steps svg + svg { width: 17px; height: 17px; }
+.fw-steps .done { background: #dff0dc; color: var(--good); }
+.fw-steps .done b { font-size: var(--one); animation: fw-pop 0.35s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+.fw-steps li svg { flex: none; width: 24px; height: 16px; }
+.fw-steps .done svg { width: 16px; height: 16px; }
+/* Out above the clouds it stands in the sky itself, the three with it, until it goes down again. */
+.fw .fw-card.climb.sky { min-height: 0; padding-inline: 4px; background: none; box-shadow: none; transform: none; pointer-events: none; animation: fw-fade 0.5s 4.6s ease-in both; }
+.fw .fw-card.climb.brief { animation-delay: 2.7s; }
+.fw .climb.sky::before, .fw .climb.sky::after { display: none; }
+.fw .climb.sky .fw-shout { font-size: 52px; line-height: 1.2; letter-spacing: 0.06em; margin-right: -0.06em; color: #fffaf0; text-shadow: 0 0 5px rgba(255, 196, 96, 0.95), 0 0 24px rgba(255, 150, 40, 0.75), 0 3px 14px rgba(20, 14, 50, 0.6); }
+.fw .climb.sky .fw-steps { gap: 0; margin: 2px 0 0; align-items: center; }
+.fw .climb.sky .fw-steps li { flex: 0 1 auto; height: auto; padding: 0 9px; gap: 0; background: none; color: #fffaf0; transition: none; }
+.fw .climb.sky .fw-steps b { font-size: var(--all); color: inherit; line-height: 1.5; text-shadow: 0 0 4px rgba(24, 16, 60, 0.75), 0 2px 12px rgba(20, 14, 50, 0.75); transition: transform 0.2s, color 0.2s; }
+.fw .climb.sky .fw-steps svg { display: none; }
+.fw .climb.sky .fw-steps .said b { transform: scale(1.16); color: #ffe08a; }
+@keyframes fw-fade { to { opacity: 0; } }
+.fw .fw-seg.out { visibility: hidden; }
 
 /* A new verb, a rule */
 .fw-washi { display: block; margin: 0 auto; box-shadow: 0 3px 7px rgba(90, 60, 10, 0.3); }
