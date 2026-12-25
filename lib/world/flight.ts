@@ -740,8 +740,8 @@ export class Flight {
     if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.mode !== "seek" && this.mode !== "hang")) return false;
     if (this.breath?.stops.length) return !this.breath.back && (!this.breath.move || this.breath.move.t > this.breath.move.T * 0.84);
     // What stands in the water itself is still before the windows from further away.
-    const n = this.nears[this.racks.indexOf(this.rack)];
-    if (n.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
+    const n = this.nears.at(this.racks.indexOf(this.rack));
+    if (n?.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
     return this.mode === "hang" || (this.rack.up > (this.quickly ? 0.5 : 0.9) && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
   }
   // Which question the towers ahead are for.
@@ -3053,10 +3053,11 @@ export class Flight {
     this.camL.z = lz;
     if (Math.abs(this.camL.x - lx) > 30) this.camL.x = lx;
     // On a right answer we go through the same ring as the crane does, slowly past what is close by.
-    const close = this.nears[this.racks.indexOf(this.rack)];
+    // On the line there are more towers than two, and nothing stands close by.
+    const close = this.nears.at(this.racks.indexOf(this.rack));
     const h = this.hoop;
     if (h) {
-      h.w = h.past ? Math.max(0, h.w - dt * (this.quickly ? 16 : 2.3)) : Math.min(1, Math.max(h.w, ease(clamp(((this.dash ? this.dash.t / this.dash.T : 1) - 0.2) / 0.72, 0, 1)) ** (close.group.visible ? 1.4 : 1)));
+      h.w = h.past ? Math.max(0, h.w - dt * (this.quickly ? 16 : 2.3)) : Math.min(1, Math.max(h.w, ease(clamp(((this.dash ? this.dash.t / this.dash.T : 1) - 0.2) / 0.72, 0, 1)) ** (close?.group.visible ? 1.4 : 1)));
       if (sc > h.s + 0.8) h.past = true;
       const w = h.past ? ease(h.w) : h.w, [hx] = this.world(sc, h.x, 0), [gx] = this.world(sc + ahead, h.x * 0.75, 0);
       if (h.from && !h.past && this.dash) {
@@ -3118,12 +3119,12 @@ export class Flight {
     this.shift(stand, dt, flown ? after : null);
     // The sheet has more on it than before, or less: what stands close by moves with the towers.
     const look = this.per * 7 + this.foot + this.W * 3;
-    if (hang && !flown && close.group.visible && Math.abs(look - this.looked) > 0.5) {
+    if (hang && !flown && close?.group.visible && Math.abs(look - this.looked) > 0.5) {
       this.looked = look;
       close.fit(this.outlook());
     }
-    if (this.mode === "seek") close.ride(this.camP.x, this.camP.y, sc, (this.camL.x - this.camP.x) / Math.min(-1, this.camL.z - this.camP.z));
-    else close.alight(flown);
+    if (this.mode === "seek") close?.ride(this.camP.x, this.camP.y, sc, (this.camL.x - this.camP.x) / Math.min(-1, this.camL.z - this.camP.z));
+    else close?.alight(flown);
   }
 
   // For the tests: what is going on.
