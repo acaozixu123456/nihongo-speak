@@ -560,9 +560,9 @@ void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iH
 export const WINDOW_FRAG = /* glsl */ `
 in vec2 vQ; in vec2 vM; in vec3 vW; in vec4 vH; in float vT; flat in vec4 vF; out vec4 o; uniform sampler2D uSigns, uPaper; uniform float uClip, uDim;
 void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam), br=vH.w;
-  // Torn from the middle outwards.
-  if(br>0.){ float a=atan(vM.y,vM.x), l=length(vM/vec2(vF.w,1.51)); float tear=.45+.45*vn(vec2(a*2.6+3.,2.))+.2*vn(vec2(a*9.,7.)); if(l<2.*smoothstep(0.,.5,br)*tear) discard; }
-  float ci=floor(vH.x+.5); vec2 cell=vec2(mod(ci,4.),floor(ci/4.)); vec2 u=vM/3.02+.5; float inq=step(abs(vM.x),1.5); float ink=texture(uSigns,(cell+clamp(u,.01,.99))/4.).r*inq;
+  // The sheet with the kana on it is off at once, whole; what is left goes from there outwards.
+  if(br>0.){ if(max(abs(vM.x),abs(vM.y)-.0)<1.36+.13*vn(vM*2.3)) discard; float a=atan(vM.y,vM.x), l=length(vM/vec2(vF.w,1.51)); float tear=.45+.45*vn(vec2(a*2.6+3.,2.))+.2*vn(vec2(a*9.,7.)); if(l<2.*smoothstep(0.,.5,br)*tear) discard; }
+  float ci=floor(vH.x+.5); vec2 cell=vec2(mod(ci,4.),floor(ci/4.)); vec2 u=vM/3.02+.5; float inq=step(abs(vM.x),1.5); vec2 sign=texture(uSigns,(cell+clamp(u,.01,.99))/4.).rg*inq; float ink=sign.x;
   float fib=texture(uPaper,vM*.23+vH.x*.13).r, fib2=texture(uPaper,vM*.07+vH.x*.31).r;
   // A lamp stands inside, low in the middle.
   float lamp=exp(-dot(vM*vec2(.30,.42)+vec2(0.,.22),vM*vec2(.30,.42)+vec2(0.,.22))); float fl=.96+.04*sin(uT*5.+ci*2.)*sin(uT*3.1+ci);
@@ -572,7 +572,7 @@ void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}
   // The lattice to both sides of it, and the frame.
   vec2 g=vec2((abs(vM.x)-1.55)/.56,(vM.y+1.51)/.755), fw=fwidth(g)+1e-4; vec2 ln=abs(fract(g+.5)-.5)/fw; float w2=max(1.,.07/.56/fw.x*.5); float bar=step(1.5,abs(vM.x))*(1.-smoothstep(w2-.5,w2+.5,min(ln.x,ln.y*1.)));
   vec2 ed=vec2(vF.w,1.51)-abs(vM); float fr=1.-smoothstep(.10,.13,min(ed.x,ed.y)); float side=1.-smoothstep(.05,.09,abs(abs(vM.x)-1.55));
-  vec3 wood=vec3(.05,.02,.02)+pap*.05; vec3 c=mix(pap,wood,max(bar*.72,max(fr,side))); c=mix(c,vec3(.006,.002,.004),ink);
+  vec3 wood=vec3(.05,.02,.02)+pap*.05; vec3 c=mix(pap,wood,max(bar*.72,max(fr,side))); c=mix(c,vec3(.006,.002,.004),ink); c=mix(c,vec3(.62,.012,.02),sign.y);
   c*=mix(1.,.42,uDim); c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)*.35*(1.-ink*.8)); o=vec4(c,1.); }`;
 
 // ---- The great doors between the seasons ----

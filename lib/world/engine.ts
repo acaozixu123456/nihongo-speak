@@ -345,7 +345,10 @@ export class Engine {
     lens.uniforms.uDull.value = this.lens.dull;
     lens.uniforms.uAsp.value = cam.aspect;
     this.pass(lens, null);
+    // What is still to be seen in the thick of a cloud.
+    if (this.over && this.lens.fade > 0.01 && this.over.on) this.over.draw(this.gl, cam, this.lens.fade);
   }
+  over: { on: boolean; draw(gl: THREE.WebGLRenderer, cam: THREE.Camera, k: number): void } | null = null;
   private cp?: THREE.ShaderMaterial;
   private copy(a: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, k: number) {
     this.cp ??= new THREE.ShaderMaterial({ glslVersion: GL, vertexShader: FULL, fragmentShader: "precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform float uK; void main(){ o=vec4(texture(uTex,vUv).rgb*uK,1.); }", uniforms: { uTex: { value: null }, uK: { value: 1 } }, depthTest: false, depthWrite: false });

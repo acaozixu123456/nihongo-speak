@@ -26,21 +26,21 @@ const ALL = [...FIVE, ...THREE_, GATE, ...SECOND];
 const ORDER: Pane[] = ALL.map((s) => s.key);
 const paneW = (s: Storey) => (s.key === "ped" ? 4.4 : s.w * 0.74);
 export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
-// How they stand this time: the middle of the high one, of the low one or of the second high one, to the side and
-// towards the glass; how high the glass hangs before them; how far they are turned; how large they are in the picture, 1
+// How they stand this time: the middle of the high one, of the gate by itself, of the tower of three and of the second
+// high one, to the side and towards the glass; how high the glass hangs before them; how far they are turned; how large they are in the picture, 1
 // being all of them between the sheet and the ground, and how far up the page the ground is moved for them.
 type Spot2 = readonly [x: number, z: number];
-type Stage = { high: Spot2; low: Spot2; twin: Spot2; eye: number; turn: number; size: number; up: number };
+type Stage = { high: Spot2; low: Spot2; small: Spot2; twin: Spot2; eye: number; turn: number; size: number; up: number };
 export const STAGES = {
-  front: { high: [4.3, 1], low: [-7.1, 0], twin: [-9.6, -16], eye: 7, turn: 0, size: 1, up: 0 },
+  front: { high: [4.3, 1], low: [-7.1, 0], small: [-10.1, -11], twin: [-9.6, -16], eye: 7, turn: 0, size: 1, up: 0 },
   // From just over the water, the low one near and before the other: their roofs go up behind the sheet.
-  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-10, -18], eye: 2.6, turn: 0, size: 1.2, up: 0 },
+  water: { high: [4.4, -2], low: [-6.3, 5], small: [-10.6, -13], twin: [-10, -18], eye: 2.6, turn: 0, size: 1.2, up: 0 },
   // From up in the air, the low one behind: the river lies below, and they stand in it.
-  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-10.4, -17], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
+  air: { high: [4.1, 1], low: [-7.6, -7], small: [-11.6, -12], twin: [-10.4, -17], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
   // Round a bend: one sees their sides.
-  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-6.6, -20], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
+  bend: { high: [4.6, -4], low: [-6.6, 2], small: [-7.4, -15], twin: [-6.6, -20], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
   // On the top of a mountain, seen from a little higher: the land lies far below. Not for the river.
-  peak: { high: [3.4, 0], low: [-6.6, -4], twin: [-8.6, -4], eye: 13, turn: -0.08, size: 0.94, up: 0.1 },
+  peak: { high: [3.4, 0], low: [-6.6, -4], small: [-8.8, -5], twin: [-8.6, -4], eye: 13, turn: -0.08, size: 0.94, up: 0.1 },
 } satisfies Record<string, Stage>;
 export type StageId = keyof typeof STAGES;
 const HOLD = 41; // about how far off the glass waits
@@ -662,7 +662,8 @@ export class Rack {
   place(id: StageId, flip: boolean, keys: Pane[] = KEYS, swap = false) {
     const g: Stage = STAGES[id], f = flip ? -1 : 1, mid = -1.5, at = ([x, z]: Spot2): [number, number] => [flip ? 2 * mid - x : x, z];
     const five = keys.includes("a"), other = keys.includes("xa"), two = five && other;
-    const high = at(g.high), low = at(g.low), twin = at(g.twin);
+    // Two real towers never stand shoulder to shoulder: the smaller of them far behind, with sky between.
+    const high = at(g.high), twin = at(g.twin), low = five && BLACK.some((k) => keys.includes(k)) ? at(g.small) : at(g.low);
     const spots = [two && swap ? twin : high, low, two ? (swap ? high : twin) : high], base = [FIVE[0].cx, GATE.cx, FIVE[0].cx];
     spots.forEach(([x, z], i) => this.spots[i].value.set(x - base[i], z, this.spots[i].value.z, 0));
     this.phi = g.turn * f;
@@ -751,17 +752,21 @@ export class Rack {
       g.rect(x - S / 2, y - S / 2, S, S);
       g.clip();
       g.translate(x, y);
+      // What goes is written pale, and struck through in red, which is the second colour of the picture.
       const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = two ? 176 : 226;
       g.scale(two ? 0.71 : 1, -1); // the picture is laid in bottom up; two kana stand narrow side by side
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
+      g.fillStyle = cut ? "#e40000" : "#f00";
       g.fillText(w1, 0, fs * 0.04);
       if (cut) {
-        const w = fs * 0.5;
-        g.lineWidth = 17;
-        g.strokeStyle = "#fff";
+        const w = fs * 0.46;
+        g.globalCompositeOperation = "lighter";
+        g.lineCap = "round";
+        g.lineWidth = 21;
+        g.strokeStyle = "#0f0";
         g.beginPath();
-        g.moveTo(-w, 8);
-        g.lineTo(w, -12);
+        g.moveTo(-w, w * 0.92);
+        g.lineTo(w, -w * 0.92);
         g.stroke();
       }
       g.restore();

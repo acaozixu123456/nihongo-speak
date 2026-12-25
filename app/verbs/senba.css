@@ -105,11 +105,11 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-verb.ghost > :not(.fw-ghost) { animation: fw-unghost 2s ease-in-out both; }
 .fw-verb.ghost > .fw-box { animation: fw-unghost 2s ease-in-out both, fw-box 1.5s 2s ease-out infinite; }
 @keyframes fw-unghost { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }
-.fw-open { display: inline-block; min-width: 2.2em; line-height: 1.3; text-align: center; color: var(--shu); border-bottom: 2.5px dashed var(--shu); }
+.fw-open { display: inline-block; font-family: var(--sans); font-size: 0.66em; font-weight: 600; line-height: 1.7; padding: 0 0.7em; margin-left: 0.15em; text-align: center; color: var(--sub); border: 2px dashed rgba(125, 114, 101, 0.6); border-radius: 0.4em; vertical-align: 0.1em; }
 .fw-verb.bad .fw-box { color: var(--bad); background: #fdeae5; box-shadow: 0 0 0 2.5px var(--bad); animation: fw-no 0.36s both; }
 @keyframes fw-no { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .fw-box > i { position: absolute; right: -0.44em; top: -0.5em; width: 0.86em; height: 0.86em; border-radius: 50%; display: grid; place-items: center; font-size: 0.74em; font-style: normal; line-height: 1; color: #fff; background: var(--bad); }
-.fw-box s .kg-t { text-decoration: line-through; text-decoration-thickness: 2.5px; }
+.fw-box s { text-decoration: none; background: linear-gradient(to top right, transparent calc(50% - 1.6px), var(--bad) calc(50% - 1.6px) calc(50% + 1.6px), transparent calc(50% + 1.6px)); }
 .fw-verb.wait .fw-box { color: var(--good); background: #e6f6ea; box-shadow: 0 0 0 2.5px var(--good), 0 0 0 0 rgba(35, 121, 75, 0.45); animation: fw-boxok 1.2s ease-out infinite; }
 .fw-verb.good .fw-box, .fw-verb.ink .fw-box { transition: all 0.35s ease-out; animation: none; }
 .fw-verb.good .fw-box { color: var(--good); background: #e6f6ea; box-shadow: 0 0 0 2.5px var(--good); }
@@ -265,21 +265,23 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-steps li:nth-child(3) { --n: 2; }
 .fw-steps li:nth-child(4) { --n: 3; }
 .fw-steps li span { font-family: var(--min); font-size: 18px; font-weight: 700; }
+.fw-steps li i { font-style: normal; font-size: 0.72em; opacity: 0.75; margin: 0 0.06em; }
+.fw-in { display: inline-block; }
+.fw-verb.joins > .fw-in { animation: fw-land 0.4s 0.12s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fw-verb.joins > .fw-box { animation: fw-land 0.4s 0.12s cubic-bezier(0.2, 1.5, 0.4, 1) both, fw-box 1.5s 0.6s ease-out infinite; }
 .fw-steps .now { background: #26356b; color: #fff; }
 .fw-steps .done { background: #dff0dc; color: var(--good); }
 .fw-steps .fixed { background: #fbe6c4; color: #a4580c; }
 .fw-steps li svg { flex: none; width: 16px; height: 16px; animation: fw-pop 0.35s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
 /* Out above the clouds all of it stands in the sky, from what it was to what it is. */
-.fw .fw-heaven { position: absolute; z-index: 3; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 50px); text-align: center; color: #fffaf0; pointer-events: none; text-shadow: 0 0 4px rgba(24, 16, 60, 0.8), 0 2px 12px rgba(20, 14, 50, 0.8); }
-.fw .fw-heaven .fw-shout { font-size: 44px; line-height: 1.2; letter-spacing: 0.06em; margin-right: -0.06em; color: #fffaf0; text-shadow: 0 0 5px rgba(255, 196, 96, 0.95), 0 0 24px rgba(255, 150, 40, 0.75), 0 3px 14px rgba(20, 14, 50, 0.6); }
-.fw .fw-heaven ol { margin: 0; padding: 0; list-style: none; }
-.fw .fw-heaven li { font-size: var(--fs); line-height: 1.42; animation: fw-land 0.3s calc(var(--i) * 0.11s) cubic-bezier(0.2, 1.5, 0.4, 1) both; }
-.fw .fw-heaven li b { display: inline-block; font-weight: 700; color: inherit; transition: transform 0.2s, color 0.2s; }
-.fw .fw-heaven li:last-child { line-height: 1.4; }
-.fw .fw-heaven li:last-child { color: #ffe08a; }
-.fw .fw-heaven .slipped { color: #ffab5e; }
-.fw .fw-heaven .said b { transform: scale(1.07); }
-.fw .fw-heaven p { font-size: 17px; font-weight: 600; line-height: 1.3; animation: fw-land 0.3s calc(var(--i) * 0.11s) ease-out both; }
+.fw .fw-heaven { position: absolute; z-index: 3; inset: 0; text-align: center; color: #fffaf0; pointer-events: none; text-shadow: 0 0 4px rgba(24, 16, 60, 0.8), 0 2px 12px rgba(20, 14, 50, 0.8); }
+.fw .fw-heaven .fw-shout { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 72px); font-size: 52px; line-height: 1.2; letter-spacing: 0.06em; margin-right: -0.06em; color: #fffaf0; text-shadow: 0 0 5px rgba(255, 196, 96, 0.95), 0 0 24px rgba(255, 150, 40, 0.75), 0 3px 14px rgba(20, 14, 50, 0.6); animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both, fw-leave 0.45s 2.1s ease-in forwards; }
+@keyframes fw-leave { to { opacity: 0; transform: translateY(-14px); } }
+/* Right under the kites, which lib/world/flight.ts puts at a third of the page. */
+.fw .fw-heaven p { position: absolute; left: 0; right: 0; top: 43%; font-size: 21px; font-weight: 700; line-height: 1.3; animation: fw-land 0.3s 0.25s ease-out both; }
+.fw .fw-heaven p.whole { animation-delay: 0.65s; }
+.fw .fw-heaven p.out { opacity: 0; transition: opacity 0.3s 0.5s; }
+.fw .fw-dive { width: auto; min-width: 132px; min-height: 48px; padding: 0 30px; pointer-events: auto; animation: fw-up 0.35s 0.9s ease-out both; }
 .fw .fw-seg.out { visibility: hidden; }
 
 /* A new verb, a rule */
@@ -396,6 +398,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @media (orientation: landscape) {
   .fw-card.ask, .fw-card.volley { width: min(41%, 480px); margin: 0 0 0 18px; }
   .fw-low { right: 60%; }
+  .fw-low:has(.fw-dive) { right: 0; }
+  .fw .fw-heaven p { top: 51%; }
   .fw-mid { max-width: 620px; }
   .fw-foot, .fw-dock { max-width: 420px; margin: 0 24px 0 auto; }
   .fw .fw-title { right: auto; left: 8%; }

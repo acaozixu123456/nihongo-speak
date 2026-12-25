@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
-import {
+import { BLACK,
   FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
@@ -267,14 +267,14 @@ export const drilled = (p: VerbsProgress, cards: Card[]): VerbsProgress => {
 // ---- Knowing how to play ----
 // How many drums were ever touched rightly on this phone, and whether the one without る was: until then a hand shows it.
 const TAUGHT = "nihongo-speak:senba-taught";
-// hid: how many cards there were with only the meaning of the verb: at first it is shown for a moment.
-export type Taught = { n: number; ped: boolean; hid: number };
+// small: whether a window of the tower of three was. hid: how many cards there were with only the meaning of the verb: at first it is shown for a moment.
+export type Taught = { n: number; ped: boolean; small: boolean; hid: number };
 export function readTaught(): Taught {
   try {
     const t = JSON.parse(localStorage.getItem(TAUGHT) ?? "null") as Taught | null;
-    return { n: t?.n ?? 0, ped: !!t?.ped, hid: t?.hid ?? 0 };
+    return { n: t?.n ?? 0, ped: !!t?.ped, small: t?.small ?? (t?.n ?? 0) > 20, hid: t?.hid ?? 0 };
   } catch {
-    return { n: 0, ped: false, hid: 0 };
+    return { n: 0, ped: false, small: false, hid: 0 };
   }
 }
 const keep = (q: Taught): Taught => {
@@ -285,7 +285,7 @@ const keep = (q: Taught): Taught => {
 };
 export const learnt = (key: Key) => {
   const t = readTaught();
-  return keep({ ...t, n: Math.min(99, t.n + 1), ped: t.ped || key === "ped" });
+  return keep({ ...t, n: Math.min(99, t.n + 1), ped: t.ped || key === "ped", small: t.small || BLACK.includes(key) });
 };
 export const hidOnce = () => {
   const t = readTaught();
