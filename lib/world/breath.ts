@@ -16,14 +16,15 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 export const ease = (k: number) => k * k * (3 - 2 * k);
 const N = 150; // pieces of the line
 
-// Straight before a window and through its hall, and in between from one to the next.
-export function along(from: Spot3, stops: Stop[], s: number, before = 5, after = 2): [number, number] {
+// Straight before a window and through its hall, and in between from one to the next. It comes to a window in a straight
+// line, not in a bow: seen from below a bow ends over the window, and it looks as if the line went in one storey higher.
+export function along(from: Spot3, stops: Stop[], s: number, before = 1.6, after = 2): [number, number] {
   let a = { s: from.s, x: from.x, y: from.y };
   for (const q of stops) {
     const b = Math.max(a.s + 1, q.from - before);
     if (s < b) {
-      const k = ease(clamp((s - a.s) / (b - a.s), 0, 1));
-      return [a.x + (q.x - a.x) * k, a.y + (q.y - a.y) * k];
+      const u = clamp((s - a.s) / (b - a.s), 0, 1), k = ease(u), up = q.y > a.y ? u ** 1.12 : k;
+      return [a.x + (q.x - a.x) * (before > 4 ? k : (k + u) / 2), a.y + (q.y - a.y) * (before > 4 ? k : up)];
     }
     a = { s: q.to + after, x: q.x, y: q.y };
     if (s < a.s) return [q.x, q.y];
@@ -61,10 +62,10 @@ void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(p.xyz,1.), b=projectionMatr
   vec2 A=a.xy/max(a.w,.05), B=b.xy/max(b.w,.05); vec2 d=(B-A)/uPx; float l=length(d); d=l>1e-4?d/l:vec2(0.,1.); vec2 n=vec2(-d.y,d.x);
   float w=max(uWide*projectionMatrix[1][1]/max(c.w,.05)/uPx.y,3.2); c.xy+=n*position.x*w*uPx*c.w; if(min(a.w,b.w)<.3) c=vec4(0.,0.,-9.,1.); vQ=vec2(position.x,position.y); vW=mix(p.xyz,q.xyz,position.y); vS=mix(p.w,q.w,position.y); gl_Position=c; }`;
 const FRAG = /* glsl */ `
-in vec2 vQ; in vec3 vW; in float vS; out vec4 o; uniform float uClip, uFrom, uTo, uLit, uRun; uniform vec3 uTint;
+in vec2 vQ; in vec3 vW; in float vS; out vec4 o; uniform float uClip, uFrom, uTo, uLit, uRun; uniform vec2 uTail; uniform vec3 uTint;
 void main(){ if(uClip>.5&&vW.y<0.) discard; if(vS<uFrom||vS>uTo) discard; float e=max(1.-abs(vQ.x),0.); float core=pow(e,9.), soft=pow(e,2.2)*.30;
   float beat=.72+.28*sin(vS*.55-uT*11.); float run=exp(-pow((vS-uRun)*.075,2.)); float head=exp(-max(vS-uFrom,0.)*.35)*step(1.,uFrom);
-  float d=distance(vW,uCam); float a=smoothstep(2.,9.,d); vec3 c=uTint*(core*1.5+soft)*beat*(1.+run*2.6+head*1.5)+vec3(1.,.95,.85)*pow(e,16.)*(.7+run*2.); o=vec4(c*a*uLit,min(1.,core*.8*uLit*a)); }`;
+  float d=distance(vW,uCam); float a=smoothstep(2.,9.,d)*smoothstep(uTail.x,uTail.x+12.,vS)*(1.-smoothstep(uTail.y-16.,uTail.y,vS)); vec3 c=uTint*(core*1.5+soft)*beat*(1.+run*2.6+head*1.5)+vec3(1.,.95,.85)*pow(e,16.)*(.7+run*2.); o=vec4(c*a*uLit,min(1.,core*.8*uLit*a)); }`;
 // Its end: a small star.
 const SPARK_VERT = /* glsl */ `uniform vec4 uAtS; out vec2 vQ; out vec3 vW; void main(){ vQ=position.xy; vW=uAtS.xyz; vec4 v=viewMatrix*vec4(uAtS.xyz,1.); v.xy+=position.xy*max(uAtS.w,-v.z*.05*step(.001,uAtS.w)); gl_Position=projectionMatrix*v; }`;
 const SPARK_FRAG = /* glsl */ `in vec2 vQ; in vec3 vW; out vec4 o; uniform float uClip, uLit; uniform vec3 uTint; void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard; float t=uT*1.4; vec2 q=mat2(cos(t),-sin(t),sin(t),cos(t))*vQ; float ray=max(0.,1.-abs(q.x)*14.)*max(0.,1.-abs(q.y)*1.3)+max(0.,1.-abs(q.y)*14.)*max(0.,1.-abs(q.x)*1.3); float core=smoothstep(.16,.07,r); vec3 c=vec3(1.,.96,.88)*core*2.2+uTint*(pow(1.-r,3.)*.8+ray*.7*(1.-r)); o=vec4(c*uLit*smoothstep(2.,8.,distance(vW,uCam)),core*uLit); }`;
@@ -73,7 +74,7 @@ export class Thread {
   readonly group = new THREE.Group();
   private p: THREE.InstancedBufferAttribute;
   private q: THREE.InstancedBufferAttribute;
-  readonly u = { uPx: { value: new THREE.Vector2(0.005, 0.003) }, uWide: { value: 0.16 }, uFrom: { value: -1 }, uTo: { value: 1e9 }, uLit: { value: 0 }, uRun: { value: -1e4 }, uTint: { value: new THREE.Vector3(1, 0.62, 0.22) }, uAtS: { value: new THREE.Vector4() } };
+  readonly u = { uPx: { value: new THREE.Vector2(0.005, 0.003) }, uWide: { value: 0.16 }, uFrom: { value: -1 }, uTo: { value: 1e9 }, uLit: { value: 0 }, uRun: { value: -1e4 }, uTail: { value: new THREE.Vector2(-1e5, 1e6) }, uTint: { value: new THREE.Vector3(1, 0.62, 0.22) }, uAtS: { value: new THREE.Vector4() } };
   constructor(e: Engine) {
     const g = new THREE.InstancedBufferGeometry(), mk = (n: string) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);

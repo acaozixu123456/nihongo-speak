@@ -78,7 +78,7 @@ export class Mending extends Flight {
     this.backs.forEach((b) => this.dropBack(b));
     this.backs = [this.back("mizu", 1)];
     this.lamp = new PotLight(e.gl, e.scene);
-    this.thread = new Trail(e, 120, 0.34);
+    this.thread = new Trail(e, 220, 0.34);
     this.thread.tint.value.set(1, 0.72, 0.3, 0);
     this.porters = new Cranes(e, 8, this.sheets.tex, CELLS);
     e.scene.add(this.thread.mesh, this.porters.mesh);

@@ -218,11 +218,18 @@ export class Trail {
   }
   add(p: P3, a: number) {
     this.pts.unshift({ p, a });
-    if (this.pts.length > this.n) this.pts.pop();
+    if (this.pts.length > this.n / 2 + 2) this.pts.pop();
+    // Two pieces from each place to the next, on a bow through them: a roll goes so fast that straight ones look like bent wire.
+    const P = this.pts, end = P.length - 1;
     for (let i = 0; i < this.n; i++) {
-      const q = this.pts[Math.min(i, this.pts.length - 1)], k = 1 - i / this.n, w = this.wide * (0.4 + k * 0.6), al = i < this.pts.length ? q.a * k * k : 0;
-      this.buf.setXYZW(i * 2, q.p[0] - w, q.p[1], q.p[2], al);
-      this.buf.setXYZW(i * 2 + 1, q.p[0] + w, q.p[1], q.p[2], al);
+      const j = Math.min(i >> 1, end), q = P[j], k = 1 - i / this.n, w = this.wide * (0.4 + k * 0.6), al = i >> 1 <= end ? q.a * k * k : 0;
+      let [x, y, z] = q.p;
+      if (i & 1 && j < end) {
+        const a = P[Math.max(0, j - 1)].p, b = P[j + 1].p, c = P[Math.min(end, j + 2)].p, at = (m: 0 | 1 | 2) => (9 * (q.p[m] + b[m]) - a[m] - c[m]) / 16;
+        [x, y, z] = [at(0), at(1), at(2)];
+      }
+      this.buf.setXYZW(i * 2, x - w, y, z, al);
+      this.buf.setXYZW(i * 2 + 1, x + w, y, z, al);
     }
     this.buf.needsUpdate = true;
   }
