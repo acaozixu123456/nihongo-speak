@@ -111,15 +111,16 @@ export class Dragon {
   private wide(f: number): P3 {
     return [44 * Math.sin(f), this.tall + 26 + this.lift + 6 * Math.sin(f * 2 + 1), 152 + 24 * Math.cos(f)];
   }
-  // s: where we are.
-  step(dt: number, s: number, now: number) {
+  // s: where we are; tower: where the next towers stand. Its rounds are always behind them, never before their windows.
+  step(dt: number, s: number, now: number, tower: number | null = null) {
     const R = this.r;
     R.mesh.visible = this.here;
     if (!this.here) return;
     this.t += dt;
     const t = this.t, was = this.head;
     // It keeps ahead of us, but not on a string.
-    this.s = this.mode === "wake" ? near(this.s, s, 9, dt) : near(this.s, s, 3.2, dt);
+    const by = tower === null || this.mode === "wake" ? s : Math.max(s, tower - 42);
+    this.s = near(this.s, by, this.mode === "wake" || by > this.s + 8 ? 9 : 3.2, dt);
     let h: P3 = was;
     switch (this.mode) {
       case "rise": {
@@ -242,20 +243,27 @@ export class Chase {
     this.drops = [];
     this.two.forEach((d) => d.gone());
   }
-  step(dt: number, s: number, now: number) {
-    this.two.forEach((d) => d.step(dt, s, now));
+  step(dt: number, s: number, now: number, tower: number | null = null) {
+    this.two.forEach((d) => d.step(dt, s, now, tower));
     const live: Drop[] = [];
     for (const q of this.drops) {
+      const b = q.d.r.brush(q.k), was = q.t / q.T;
       q.t += dt;
-      const k = clamp(q.t / q.T, 0, 1), b = q.d.r.brush(q.k), e = k * k * (1.6 - 0.6 * k), p = mix3(q.a, b, e);
-      p[1] += Math.sin(Math.PI * k) * q.up;
-      for (let i = 0; i < 5; i++) this.sky.bits.one([p[0] + (Math.random() - 0.5) * 0.7, p[1] + (Math.random() - 0.5) * 0.7, p[2] + (Math.random() - 0.5) * 0.7], [0, 0, 0], q.c, 3, 0.35 + Math.random() * 0.25, 0.4 + k * 0.6, 1);
+      const k = clamp(q.t / q.T, 0, 1);
+      // One stroke of a brush through the air: a fine line of colour that swells to where it lands, and falls to dust.
+      const n = Math.ceil((k - was) * 190);
+      for (let i = 1; i <= n; i++) {
+        const j = was + ((k - was) * i) / n, p = mix3(q.a, b, j * j * (1.6 - 0.6 * j)), r = 0.1 + j * 0.5;
+        p[1] += Math.sin(Math.PI * j) * q.up;
+        this.sky.bits.one([p[0] + (Math.random() - 0.5) * r, p[1] + (Math.random() - 0.5) * r, p[2] + (Math.random() - 0.5) * r], [(Math.random() - 0.5) * 1.6, -0.6 - Math.random(), (Math.random() - 0.5) * 1.6], q.c, 1.5, 0.35 + Math.random() * 0.5, (0.1 + Math.random() * 0.12) * (1 + j), 1);
+      }
       if (k < 1) {
         live.push(q);
         continue;
       }
       q.d.stroke(q.k);
-      this.sky.bits.burst(b, 26, 9, q.c, { life: 0.9, size: 0.6, k: 2.6, kind: 3, r: 2 });
+      this.sky.bits.burst(b, 40, 9, q.c, { life: 0.9, size: 0.3, k: 1.6, r: 2.4 });
+      this.sky.bits.burst(b, 8, 6, q.c, { life: 0.8, size: 0.4, k: 1.6, kind: 3, r: 2 });
       q.then?.();
     }
     this.drops = live;

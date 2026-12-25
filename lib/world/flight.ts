@@ -689,7 +689,7 @@ export class Flight {
       this.dash = { t: 0, T: Math.max(0.28, (this.rack.s - this.s) / 110), s0: this.s, x0: this.x, y0: this.y, key, o: { grade: "ok" }, bump: true, done: false };
       this.mode = "dash";
       this.band?.fx("rush", 0.4);
-      this.after(this.dash.T + 0.55, () => good.forEach((k) => this.rack.mark(k, 3)));
+      this.after(this.dash.T + 0.3, () => good.forEach((k) => this.rack.mark(k, 3)));
     } else {
       this.band?.fx("fizz", 0.4);
       good.forEach((k) => this.rack.mark(k, 3));
@@ -1245,6 +1245,7 @@ export class Flight {
     const P = this.plumes, b = this.heroB;
     b.size = near(b.size, 0.98 + this.rank * 0.05, 3, dt);
     if (!P) return;
+    P.waits = this.mode === "seek" || this.mode === "hang";
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(b.pitch, b.yaw, b.roll, "YXZ")), v = new THREE.Vector3();
     const root = (p: P3): P3 => (v.set(p[0], p[1], p[2]).multiplyScalar(b.size).applyMatrix4(m), [v.x + b.x, v.y + b.y, v.z + b.z]);
     // The same bend as the wings are drawn with.
@@ -1345,9 +1346,9 @@ export class Flight {
       this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : 2.1), 0, this.quickly ? 150 : 50), this.quickly ? 24 : 6, dt);
       this.s += this.vs * dt;
       if (left < 1.2) this.mode = "hang";
-      this.want = { x: Math.sin(this.now * 0.8) * 0.35, y: 3.6 + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
-      this.x = near(this.x, this.want.x, 3, dt);
-      this.y = near(this.y, this.want.y, 3, dt);
+      this.want = { x: Math.sin(this.now * 0.8) * 0.35, y: (this.quickly ? 3.3 : 3.6) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
+      this.x = near(this.x, this.want.x, this.quickly ? 9 : 3, dt);
+      this.y = near(this.y, this.want.y, this.quickly ? 9 : 3, dt);
     } else if (this.mode === "dash" && this.dash) this.dashing(dt);
     else if (this.mode === "bump") {
       const left = this.rack.s - this.hold + this.ahead - this.s;
@@ -1419,7 +1420,7 @@ export class Flight {
     if (this.chased) {
       const up = this.going ? 20 : HIGH(this.place) ? 6 : 0;
       this.chased.two.forEach((d) => (d.lift = near(d.lift, up, 1.4, dt)));
-      this.chased.step(dt, this.s, this.now);
+      this.chased.step(dt, this.s, this.now, this.rack.live && this.rack.s > this.s ? this.rack.s : null);
     }
     this.hanabi?.flush();
     this.puffing(dt);

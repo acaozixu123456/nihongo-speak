@@ -343,7 +343,7 @@ void main(){
   vec2 uv=vUv; vec2 d=uv-uCentre; float r2=dot(d*vec2(uAsp,1.),d*vec2(uAsp,1.));
   vec3 c;
   if(uBoost>.01){ // speed smears the edges
-    c=vec3(0.); float w=0.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float k=uBoost*min(r2*1.8,.5)*.16;
+    c=vec3(0.); float w=0.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float k=uBoost*min(r2*1.8,.5)*.12;
     for(int i=0;i<7;i++){ float t=(float(i)+j)/7.; vec2 q=uv-d*k*t; float ca=k*.12*(t-.5); c+=vec3(texture(uTex,q+d*ca).r,texture(uTex,q).g,texture(uTex,q-d*ca).b); w+=1.; } c/=w;
   } else c=texture(uTex,uv).rgb;
   c=sound(c);

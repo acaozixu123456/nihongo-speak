@@ -41,6 +41,8 @@ export class Plumes {
   private p: THREE.BufferAttribute;
   private q: THREE.BufferAttribute;
   private gold = { value: 0 };
+  waits = false; // before the towers it lets its feathers hang, so that they are never before a window
+  private hang = 0;
   constructor(e: Engine) {
     const g = new THREE.BufferGeometry(), n = LIST.length * PTS * 2, at = new Float32Array(n * 3), ix: number[] = [];
     LIST.forEach((_, k) => {
@@ -64,6 +66,8 @@ export class Plumes {
   step(dt: number, now: number, root: (p: P3) => P3, size: number, wing: (x: number) => P3) {
     let any = false;
     this.gold.value += (Math.min(1, Math.max(0, this.rank - 1)) - this.gold.value) * Math.min(1, dt * 4);
+    this.hang += ((this.waits ? 1 : 0) - this.hang) * Math.min(1, dt * (this.waits ? 7 : 4));
+    const H = this.hang;
     LIST.forEach((f, k) => {
       const on = this.rank >= f.rank ? 1 : 0;
       this.grown[k] += (on - this.grown[k]) * Math.min(1, dt * (on ? 2.2 : 9));
@@ -73,7 +77,7 @@ export class Plumes {
       // On a wing: at its hind edge, wherever the beat has it.
       const x = 1.17 - f.i * 0.27, k1 = (x - 0.085) / 1.135, w0 = wing(x);
       const r0 = f.at === "tail" ? root([f.side * 0.03, 0.62 - f.i * 0.05, 0.82]) : f.at === "head" ? root([f.side * 0.035, 0.76, -0.84]) : root([f.side * w0[0], 0.135 + 0.08 * k1 + w0[1], 0.27 - 0.18 * k1 + w0[2]]);
-      const seg = (f.long * size * (0.25 + 0.75 * g)) / (PTS - 1);
+      const seg = (f.long * size * (0.25 + 0.75 * g) * (1 - H * (f.at === "head" ? 0.3 : 0.42))) / (PTS - 1);
       if (!P.length) for (let i = 0; i < PTS; i++) P.push([r0[0], r0[1], r0[2] + i * seg * 0.5]);
       P[0] = r0;
       const w = now * 2.1 + k * 1.7;
@@ -81,7 +85,7 @@ export class Plumes {
         const u = i / PTS, a = P[i], b = P[i - 1];
         // The air drags it back, its weight draws it down, and it is never quite still.
         const fan = f.at === "tail" ? f.side * (2.9 + 1.6 * u) : f.at === "head" ? f.side * 2 : f.side * 0.7;
-        let nx = a[0] + (fan + Math.sin(w - u * 5) * 1.0 * u) * dt, ny = a[1] + ((f.at === "head" ? 2.4 * (1 - u) : f.at === "tail" ? 1.5 * (1 - u) + 0.25 * (1 - Math.abs(f.side) * 0.5) - 1.5 * u * u : -0.5) + Math.cos(w * 0.8 - u * 4) * 0.7 * u) * dt, nz = a[2] + 3.4 * dt;
+        let nx = a[0] + (fan + Math.sin(w - u * 5) * 1.0 * u) * dt, ny = a[1] + (-H * (f.at === "head" ? 1.6 : 4.2) + (f.at === "head" ? 2.4 * (1 - u) : f.at === "tail" ? 1.5 * (1 - u) + 0.25 * (1 - Math.abs(f.side) * 0.5) - 1.5 * u * u : -0.5) + Math.cos(w * 0.8 - u * 4) * 0.7 * u) * dt, nz = a[2] + 3.4 * dt;
         let dx = nx - b[0], dy = ny - b[1], dz = nz - b[2];
         // Never folded back over itself.
         if (dz < seg * 0.25) dz = seg * 0.25;

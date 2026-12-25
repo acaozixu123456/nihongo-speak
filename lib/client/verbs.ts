@@ -241,7 +241,8 @@ export function verbSitting(p: VerbsProgress, v: Verb): Card[] {
 }
 
 // ---- Keeping the result ----
-export type Result = { right: boolean; ms: number | null; gaveWord?: boolean; wrongWord?: boolean };
+// ms: without the time it takes to read the sheet, which is what is learnt from; whole: as it is shown.
+export type Result = { right: boolean; ms: number | null; whole?: number; gaveWord?: boolean; wrongWord?: boolean };
 export function count(p: VerbsProgress, c: Play, r: Result): VerbsProgress {
   const now = Date.now();
   const day = jstToday();

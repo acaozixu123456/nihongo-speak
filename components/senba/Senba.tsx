@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  count, cranes, drilled, formSitting, isFast, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
+  count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -276,7 +276,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (c.again) r = { ...r, ms: null };
     shop.update((p) => count(p, c, r));
     if (r.right) {
-      if (r.ms !== null) ms.current.push(r.ms);
+      if (r.ms !== null) ms.current.push(r.whole ?? r.ms);
       if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms) });
       s.n++;
       s.run++;
@@ -486,7 +486,7 @@ function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProg
       <div className="fw-card done">
         <div className="fw-star3" aria-label={`${stars} 颗星`}>{[1, 2, 3].map((i) => <Star key={i} on={i <= stars} i={i} />)}</div>
         <dl>
-          {!!avg && <div className={isFast(avg) ? "fast" : ""}><dt>平均</dt><dd><b>{secs(avg)}</b> 秒</dd></div>}
+          {!!avg && <div className={fast * 2 >= flown.length ? "fast" : ""}><dt>平均</dt><dd><b>{secs(avg)}</b> 秒</dd></div>}
           <div><dt>瞬</dt><dd><b>{fast}</b> / {flown.length}</dd></div>
           {lights[1] > 0 && <div><dt>光</dt><dd><b>{lights[0]}</b> / {lights[1]}</dd></div>}
           {!!dragons && <div><dt>龙</dt><dd><b>{dragons}</b></dd></div>}

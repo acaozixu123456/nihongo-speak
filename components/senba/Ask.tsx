@@ -51,7 +51,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   const [turn, setTurn] = useState(0); // the mic opened once more
   const [away, setAway] = useState(false); // the sheet has been read
   const [up, setUp] = useState(false); // it comes down once the towers can be read
-  const [whole, setWhole] = useState<number | null>(null); // from the sheet's coming down to the answer
+  const [whole, setWhole] = useState<number | null>(null), wholeAt = useRef<number | undefined>(undefined); // from the sheet's coming down to the answer
   const upAt = useRef(0);
   const hurry = useRef(false);
   const goAt = useRef(0);
@@ -125,7 +125,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       },
       start: (at) => {
         took.current = Math.max(200, at - goAt.current);
-        setWhole(at - upAt.current);
+        setWhole((wholeAt.current = at - upAt.current));
         setMic("voice");
       },
       level: (x) => {
@@ -236,14 +236,14 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   }
   function finish(s: Shape, t: number | null, said?: Promise<void>) {
     if (t !== null) t = Math.round(t);
-    if (!said && t !== null) setWhole(performance.now() - upAt.current);
+    if (!said && t !== null) setWhole((wholeAt.current = performance.now() - upAt.current));
     to("right");
     setShown(s);
     setMs(t);
     verdict("right", true);
     buzz();
     const grade = word && !card.word ? "ok" : gradeOf(t);
-    cb.current.onResult({ right: true, ms: t, gaveWord: word && !card.word }, s.key);
+    cb.current.onResult({ right: true, ms: t, whole: wholeAt.current, gaveWord: word && !card.word }, s.key);
     void through(s.key, { grade }, said);
   }
 
