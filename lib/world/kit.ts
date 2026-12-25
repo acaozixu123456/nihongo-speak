@@ -51,6 +51,7 @@ export class Mesher {
   private c: RGB = [1, 1, 1];
   private e = 0;
   sway = 0;
+  flow: ((p: P3) => number) | null = null; // the sway where it differs from corner to corner, by where that is from the pivot
   jitter = 0.05;
   // Darker towards the foot: the shade things have where they meet the ground.
   foot = 0.35;
@@ -64,6 +65,7 @@ export class Mesher {
     this.m = [...ID];
     this.stack = [];
     this.sway = 0;
+    this.flow = null;
     this.e = 0;
     this.foot = 0.35;
     this.footH = 1.6;
@@ -136,7 +138,7 @@ export class Mesher {
     this.col[i * 4 + 3] = this.e * 255;
     this.aux[i * 4] = u;
     this.aux[i * 4 + 1] = v;
-    this.aux[i * 4 + 2] = clamp(this.sway) * 255;
+    this.aux[i * 4 + 2] = clamp(this.flow ? this.flow(p) : this.sway) * 255;
     this.aux[i * 4 + 3] = 0;
     return i;
   }

@@ -39,6 +39,18 @@ export const STAGES = {
   air: { high: [4.1, 1], low: [-7.6, -7], small: [-11.6, -12], twin: [-10.4, -17], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
   // Round a bend: one sees their sides.
   bend: { high: [4.6, -4], low: [-6.6, 2], small: [-7.4, -15], twin: [-6.6, -20], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
+  // Low, from under a bridge.
+  under: { high: [4.2, -3], low: [-6.5, 4], small: [-10.2, -13], twin: [-9.8, -18], eye: 2.5, turn: 0, size: 0.98, up: 0 },
+  // Through a gate that stands a little askew.
+  through: { high: [4.2, 0], low: [-7, 1], small: [-10.2, -12], twin: [-9.6, -17], eye: 5.4, turn: -0.16, size: 0.9, up: 0.01 },
+  // Sitting in a boat.
+  aboard: { high: [4.4, -2], low: [-6.8, 3], small: [-9.4, -14], twin: [-8.6, -19], eye: 4.4, turn: 0.16, size: 0.93, up: 0.03 },
+  // Over a roof.
+  above: { high: [4.2, 2], low: [-7.4, -8], small: [-11.4, -12], twin: [-10.4, -17], eye: 17, turn: -0.12, size: 0.86, up: 0.12 },
+  // Round a corner, the lantern of a gate overhead.
+  corner: { high: [4.8, -2], low: [-6.4, 0], small: [-7.6, -15], twin: [-6.8, -20], eye: 6.2, turn: 0.34, size: 0.93, up: 0.01 },
+  // Among what grows in the water.
+  shallows: { high: [4.3, -2], low: [-6.6, 5], small: [-10.4, -13], twin: [-9.8, -18], eye: 1.7, turn: -0.06, size: 1.08, up: 0.02 },
   // On the top of a mountain, seen from a little higher: the land lies far below. Not for the river.
   peak: { high: [3.4, 0], low: [-6.6, -4], small: [-8.8, -5], twin: [-8.6, -4], eye: 13, turn: -0.08, size: 0.94, up: 0.1 },
 } satisfies Record<string, Stage>;
@@ -685,11 +697,11 @@ export class Rack {
       this.iSize.setW(i, z);
       this.seats[s.key] = { x: x * c + z * n, y: s.y0 + SILL + PANE / 2, z: q * c - x * n, w: paneW(s), h: PANE, y0: s.y0, back: (z - s.w / 2) * c - x * n };
       if (!keys.includes(s.key)) return;
-      const k = far / (far - z), half = (s.w / 2 + 2) * k, m = x * c * k;
+      const near = z * c - x * n, k = far / (far - near), half = (s.w / 2 + 2) * k, m = (x * c + z * n) * k;
       span.left = Math.min(span.left, m - half);
       span.right = Math.max(span.right, m + half);
       span.top = Math.max(span.top, g.eye + (s.y0 + WALL + 1.6 - g.eye) * k);
-      span.win = Math.max(span.win, g.eye + ((s.y0 + SILL + PANE + 0.4 - g.eye) * far) / (far - q));
+      span.win = Math.max(span.win, g.eye + ((s.y0 + SILL + PANE + 0.4 - g.eye) * far) / (far - near - s.w / 2));
     });
     // Alone, it leaves room beside it for the land.
     if (!keys.some((k) => (five || other ? k === "ped" || BLACK.includes(k as Key) || two : false))) flip ? (span.right = 9.4) : (span.left = -12.4);

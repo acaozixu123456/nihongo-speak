@@ -26,7 +26,8 @@ import { Thread, along, blend, ease as eased, eyeOf, hold as held, lookAt, type 
 import { Doors, type Art } from "./doors";
 import { Folio, SCRAP, angleOf, type Way } from "./folio";
 import { DYES, PAPERS, pageAfter, type Page } from "./pages";
-import { Rack, STAGES, STOREY, type High, type Labels, type StageId } from "./tower";
+import { Near, VIEWS, type View } from "./near";
+import { Rack, STOREY, type High, type Labels, type StageId } from "./tower";
 import { phrasesFor, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
 import { Wonders, type Begin, type WonderName } from "./wonder";
@@ -167,6 +168,7 @@ export class Flight {
     this.trailR = new Trail(e, 50, 0.03);
     this.racks = [new Rack(e), new Rack(e)];
     this.boughs = [new Boughs(e), new Boughs(e)];
+    this.nears = [new Near(e), new Near(e)];
     this.rack = this.racks[0];
     this.doors = new Doors(e);
     this.clouds = new Clouds(e);
@@ -176,7 +178,7 @@ export class Flight {
     const pm = e.mist([...at], [...how], { value: 0 }, true), g = pm.geometry as THREE.InstancedBufferGeometry;
     this.puffs = { at: g.getAttribute("at") as THREE.InstancedBufferAttribute, how: g.getAttribute("how") as THREE.InstancedBufferAttribute, mesh: pm, list: [] };
     this.orbs = this.makeOrbs();
-    e.scene.add(this.hero.mesh, this.gift.mesh, this.flock.mesh, this.bits.mesh, this.trail.mesh, this.trailL.mesh, this.trailR.mesh, this.racks[0].group, this.racks[1].group, this.boughs[0].group, this.boughs[1].group, this.doors.mesh, this.clouds.mesh, this.whale.mesh, pm, this.orbs.mesh);
+    e.scene.add(this.hero.mesh, this.gift.mesh, this.flock.mesh, this.bits.mesh, this.trail.mesh, this.trailL.mesh, this.trailR.mesh, this.racks[0].group, this.racks[1].group, this.boughs[0].group, this.boughs[1].group, this.nears[0].group, this.nears[1].group, this.doors.mesh, this.clouds.mesh, this.whale.mesh, pm, this.orbs.mesh);
     try {
       this.worker = new Worker(new URL("./fold.worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (m: MessageEvent<{ id: number; r: Raw }>) => {
@@ -258,7 +260,7 @@ export class Flight {
   protected framing(r: Rack) {
     const span = r.span, wide = this.W > this.H, top = wide ? this.H * 0.18 : this.sheet + 10 + 0.08 * this.H, low = this.H - (wide ? 56 : clamp(this.H * 0.125, 70, 96)), foot = low - r.lift * this.H;
     // A roof may go up behind the sheet, a window never.
-    const per = Math.min(((low - top) / span.top) * r.size * (1 - this.room * 0.2), (foot - (wide ? 52 : this.sheet + 16)) / span.win, (this.W * (wide ? 0.6 : 0.99)) / (span.right - span.left));
+    const per = Math.min(((low - top) / span.top) * r.size * (1 - this.room * 0.2), (foot - (wide ? 52 : this.sheet + 16)) / span.win, (this.W * (wide ? 0.6 : 0.97)) / (span.right - span.left));
     return { foot, per, hold: this.H / 2 / this.tan / per };
   }
   protected per = 14; // pixels to a metre, at the towers
@@ -292,6 +294,7 @@ export class Flight {
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
   protected boughs: Boughs[];
+  protected nears: Near[];
   protected framed = 0;
   protected lifted = 0;
   protected fov = 60;
@@ -448,7 +451,7 @@ export class Flight {
   }
   protected unmirrored(s: number) {
     const far = Math.floor(s / LONG) + 2;
-    this.e.notMirrored = [...[...this.leaves.values()].filter((l) => l.i >= far).flatMap((l) => l.all), ...this.boughs.map((b) => b.group)];
+    this.e.notMirrored = [...[...this.leaves.values()].filter((l) => l.i >= far).flatMap((l) => l.all), ...this.boughs.map((b) => b.group), ...this.nears.filter((n) => !n.stands).map((n) => n.group)];
   }
   // One piece of the land put where it belongs, if it is folded already.
   protected leaf(i: number, c: Country): Leaf | null {
@@ -579,6 +582,8 @@ export class Flight {
     this.wonders?.clear();
     this.due = null;
     this.gaze = 0;
+    this.nears.forEach((n) => n.hide());
+    this.bag.c = null;
     this.resting = false;
     this.idle = { y: 3, by: 0.5 };
     this.warm();
@@ -610,17 +615,11 @@ export class Flight {
     if (this.steps && o.level && this.steps.n < o.level) return void (this.onOut = () => this.ask(labels, o));
     if (this.hall && !this.steps && !this.quickly) return void ((this.posed = o.id ?? ""), (this.onOut = () => this.ask(labels, o)));
     const next = this.racks[this.rack === this.racks[0] ? 1 : 0], was = this.rack.s;
-    if (!this.bag.length) {
-      const all = (Object.keys(STAGES) as StageId[]).filter((k) => k !== "peak");
-      while (all.length) this.bag.push(all.splice(Math.floor(Math.random() * all.length), 1)[0]);
-      if (this.bag[0] === this.staged) this.bag.reverse();
-    }
-    this.staged = o.quick || o.plain ? "front" : this.bag.shift()!;
-    // Among the gates in the wood the glass would go through their beams up there.
-    if (this.staged === "air" && this.place === "natsu") this.staged = this.bag.shift() ?? "front";
-    const going = this.steps && o.level !== undefined, up = (going ? Math.min(2, o.level!) : 0) as High;
-    if (going) this.staged = (["water", "peak", "front"] as const)[up];
-    next.place(this.staged, !o.quick && !o.plain && Math.random() < 0.5, o.keys, Math.random() < 0.5);
+    const going = this.steps && o.level !== undefined, up = (going ? Math.min(2, o.level!) : 0) as High, plain = o.quick || o.plain, flip = !plain && Math.random() < 0.5;
+    const view = going || plain ? null : this.another();
+    this.staged = going ? (["water", "peak", "front"] as const)[up] : (view?.stage ?? "front");
+    this.bag.near = view?.near ?? "";
+    next.place(this.staged, flip, o.keys, Math.random() < 0.5);
     this.rack = next;
     this.frame();
     // One after another they stand just so far apart that the glass, waiting for the answer, has left the last one behind it.
@@ -642,8 +641,11 @@ export class Flight {
       this.rack.raise(up === 1 ? this.peak!.top : CLOUD - this.below, up === 2 && !this.below);
       this.nodes[this.nodes.length - 1].s = at - this.hold;
     }
-    this.boughs[this.racks.indexOf(this.rack)].group.visible = false;
-    this.bare = this.staged === "front" && !o.quick && !going;
+    const own = this.racks.indexOf(this.rack);
+    this.boughs[own].group.visible = false;
+    this.nears[own].hide();
+    if (view && view.near !== "trees") this.nears[own].set(view.near, this.staging ?? this.countryAt(Math.floor(at / LONG)), this.outlook(), flip, (s) => wayX(-s));
+    this.bare = o.plain || view?.near === "trees";
     if (this.bare) grown(this.staging ?? this.countryAt(Math.floor(at / LONG)), this.hold, this.rack.all);
     this.nextS = at;
     this.mode = "seek";
@@ -653,7 +655,36 @@ export class Flight {
     this.want = { x: 0, y: 2.5 };
   }
   protected staged: StageId = "front";
-  protected bag: StageId[] = [];
+  protected looked = 0;
+  // From where the next question is looked at: each country has its own places, and all have their turn before one comes again.
+  protected another() {
+    const c = this.staging ?? this.place, all = VIEWS[c], b = this.bag;
+    if (b.c !== c || !b.left.length) {
+      b.left = [...all];
+      for (let i = b.left.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [b.left[i], b.left[j]] = [b.left[j], b.left[i]];
+      }
+      // Not with what was close by last, wherever that was.
+      if (b.left[0].near === b.last) b.left.push(b.left.shift()!);
+      b.c = c;
+    }
+    const v = b.left.shift()!;
+    b.last = v.near;
+    return v;
+  }
+  protected bag: { c: Country | null; left: (typeof VIEWS)[Country]; last: string; near: string } = { c: null, left: [], last: "", near: "" };
+  // The page as it is to be once the glass waits before the towers, and where their windows will be on it.
+  protected outlook(): View {
+    const r = this.rack, s0 = r.s - this.hold, mid = (r.span.left + r.span.right) / 2, wide = this.W > this.H, k = this.per * this.hold;
+    const [x0, , z0] = this.world(s0, 0, 0), [tx, , tz] = this.world(r.s, mid, 0), l = Math.hypot(tx - x0, tz - z0), fx = (tx - x0) / l, fz = (tz - z0) / l;
+    const at = wide ? (this.W / 2) * (1 + SLIDE) : this.W / 2, hor = this.foot - r.eye * this.per;
+    const holes = r.keys.map((key) => {
+      const [x, y, z] = r.where(key), per = k / ((x - x0) * fx + (z - z0) * fz);
+      return { x: at + ((x - x0) * -fz + (z - z0) * fx) * per, y: hor - (y - r.eye) * per, w: (r.seat(key).w / 2) * per, h: (r.seat(key).h / 2) * per };
+    });
+    return { s0, x0, slope: (x0 - tx) / (z0 - tz), k, eye: r.eye, hor, top: wide ? this.H * 0.03 : this.sheet, mid: at, W: this.W, H: this.H, holes };
+  }
   protected quickly = false;
   protected says: Labels = {};
   label(labels: Labels, blank = false) {
@@ -747,7 +778,7 @@ export class Flight {
     while (T < Math.max(0.22, far / v)) T += this.quickly ? 0.03 : beat / 2;
     this.dash = { t: 0, T, s0: this.s, c0: this.s - this.behind, x0: this.x, y0: this.y, key, o, bump: false, done: false };
     this.mode = "dash";
-    this.hoop = { s: this.rack.s - seat.back + 1, x: seat.x, y: seat.y, w: 0, past: false };
+    this.hoop = { s: this.rack.s - seat.back + 1, x: seat.x, y: seat.y, w: 0, past: false, from: this.quickly ? undefined : { x: this.camP.x, y: this.camP.y } };
     // Nothing is flown through but the window: what stands on the way there, or behind it, folds down before we come.
     const at = this.rack.s, w = 6.5;
     if (this.e.u.uWay.value.x !== at - this.hold - 4) this.e.u.uOpen.value = 0;
@@ -1836,6 +1867,7 @@ export class Flight {
       else up();
       if (i < 2) u.uSight.value[i].set(-1e9, 0, 0, 1);
       this.boughs[i] && (this.boughs[i].group.visible = false);
+      this.nears[i]?.hide();
     });
     this.rack = R[0];
     this.frame();
@@ -1845,6 +1877,7 @@ export class Flight {
     this.nextS = at;
     this.mode = "seek";
     this.staged = "front";
+    this.bag.near = "";
     this.hall = this.onOut = null;
     this.bare = this.quickly = false;
     this.posed = id;
@@ -2655,7 +2688,7 @@ export class Flight {
     } else if (this.breath?.run) this.breathing(dt);
     else if (this.mode === "seek" || this.mode === "hang") {
       const held = this.breath?.stops.length ? this.breath.from : null, left = held ? held.s - this.s : this.rack.s - this.hold + this.ahead - this.s;
-      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : 2.1), 0, this.quickly ? 150 : this.landing ? 80 : this.steps ? 58 : 50), this.quickly ? 24 : 6, dt);
+      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : 2.1), -7, this.quickly ? 150 : this.landing ? 80 : this.steps ? 58 : 50), this.quickly ? 24 : 6, dt);
       this.s += this.vs * dt;
       if (left < 1.2) this.mode = "hang";
       this.want = { x: Math.sin(this.now * 0.8) * 0.35 - this.leftward * 3, y: (held?.y ?? this.sill) - (this.quickly ? 0.3 : 0) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
@@ -2732,6 +2765,7 @@ export class Flight {
     this.racks.forEach((r, i) => {
       r.update(dt);
       this.boughs[i]?.step(this.s - this.behind, dt);
+      this.nears[i]?.step(-this.camP.z, dt, (this.mode === "seek" || this.mode === "hang") && r === this.rack && r.s - this.hold - this.s + this.behind < 5);
       // What spans the way, or stands where a tower comes up, folds down to make room for it.
       const c = u.uClear.value[i];
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
@@ -2953,10 +2987,10 @@ export class Flight {
     this.flock.draw(this.sign ? [] : this.birds);
   }
 
-  // How high the crane waits: below the windows, however high the glass hangs.
+  // How high the crane waits: below the windows, however high the glass hangs, and clear of a roof or a rail that is close by.
   protected get sill() {
-    const eye = this.rack.eye;
-    return Math.max(1.15, Math.min(eye - 3.4, eye - ((eye + 1.9 + this.rack.lift * 45) * this.ahead) / this.hold));
+    const eye = this.rack.eye, over = { ridge: 0.75, boat: 0.4 }[this.bag.near] ?? 0;
+    return Math.max(1.15, Math.min(eye - 3.4, eye - ((eye + 1.9 + this.rack.lift * 45) * this.ahead) / this.hold)) + over;
   }
   // Standing clear beside the towers Fuji is the best of the picture; behind them, or seen in the gap, it only breaks it up.
   protected veiling(dt: number) {
@@ -2972,7 +3006,7 @@ export class Flight {
   }
 
   protected behind = 7.6; // how far behind the crane the glass is
-  protected hoop: { s: number; x: number; y: number; w: number; past: boolean } | null = null;
+  protected hoop: { s: number; x: number; y: number; w: number; past: boolean; from?: { x: number; y: number } } | null = null;
   protected camera(dt: number, X: number, Y: number, Z: number) {
     const own = this.breath?.eye;
     if (own) return this.lookAs(own, dt);
@@ -3006,8 +3040,15 @@ export class Flight {
       h.w = h.past ? Math.max(0, h.w - dt * (this.quickly ? 16 : 2.3)) : Math.min(1, Math.max(h.w, ease(clamp(((this.dash ? this.dash.t / this.dash.T : 1) - 0.2) / 0.72, 0, 1))));
       if (sc > h.s + 0.8) h.past = true;
       const w = h.past ? ease(h.w) : h.w, [hx] = this.world(sc, h.x, 0), [gx] = this.world(sc + ahead, h.x * 0.75, 0);
-      this.camP.x += (hx - this.camP.x) * w;
-      this.camP.y += (h.y + 0.16 - this.camP.y) * w;
+      if (h.from && !h.past && this.dash) {
+        // Along the very line on which the window is seen: whatever stands close by and leaves it free is flown past, never into.
+        const u = clamp((sc - this.dash.c0) / Math.max(1, h.s - this.dash.c0), 0, 1), [tx] = this.world(h.s, h.x, 0);
+        this.camP.x = h.from.x + (tx - h.from.x) * u;
+        this.camP.y = h.from.y + (h.y + 0.16 - h.from.y) * u;
+      } else {
+        this.camP.x += (hx - this.camP.x) * w;
+        this.camP.y += (h.y + 0.16 - this.camP.y) * w;
+      }
       this.camL.x += (gx - this.camL.x) * w;
       this.camL.y += (h.y - this.camL.y) * w;
       if (h.past && h.w <= 0) this.hoop = null;
@@ -3015,9 +3056,13 @@ export class Flight {
     // Wherever it swings out to, it never leaves the picture.
     const far = Math.max(1, this.camP.z - Z), room = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect * (0.76 - (this.topped ? 0.6 : 0.28) * (this.kites?.out ?? 0)), over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
     if (Math.abs(over) > room) {
-      const by = (over - Math.sign(over) * room) * (this.hoop && !this.hoop.past ? 1 - this.hoop.w : 1);
-      this.camP.x += by;
-      this.camL.x += by;
+      const h = this.hoop, by = (over - Math.sign(over) * room) * (h && !h.past ? 1 - h.w : 1);
+      // On its way to a window it keeps to its line and only turns after the crane.
+      if (h?.from && !h.past) this.camL.x += (by * Math.max(1, this.camP.z - this.camL.z)) / far;
+      else {
+        this.camP.x += by;
+        this.camL.x += by;
+      }
     }
     this.shake = near(this.shake, 0, 5, dt);
     const q = this.shake, t = this.now * 34, p = new THREE.Vector3(this.camP.x + Math.sin(t) * q * 0.22, this.camP.y + Math.cos(t * 1.3) * q * 0.2, this.camP.z), at = this.camL.clone();
@@ -3052,6 +3097,12 @@ export class Flight {
     this.e.cam.fov = near(this.e.cam.fov, stand ? this.fov : f, stand && this.quickly ? 13 : 5, dt);
     this.e.cam.updateProjectionMatrix();
     this.shift(stand, dt, flown ? after : null);
+    // The sheet has more on it than before, or less: what stands close by moves with the towers.
+    const close = this.nears[this.racks.indexOf(this.rack)], look = this.per * 7 + this.foot + this.W * 3;
+    if (hang && !flown && close.group.visible && Math.abs(look - this.looked) > 0.5) {
+      this.looked = look;
+      close.fit(this.outlook());
+    }
   }
 
   // For the tests: what is going on.
