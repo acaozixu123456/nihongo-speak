@@ -58,12 +58,12 @@ export function fuji(): THREE.BufferGeometry {
       const line = jag[i] - (i % 2 ? 0.14 : 0), snow = rows[j] + 0.05 > line, half = !snow && rows[j + 1] > line;
       const rock = mix(rgb(0x4a5a92), rgb(0x7a74a8), rows[j]), k = i % 2 ? 0.94 : 1.05;
       if (half) {
-        m.color(rock).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
+        m.color(rock, 0.1).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
         const a = at(i, j + 1), b = at(i + 1, j + 1), c0 = at(i, j), c1 = at(i + 1, j), q = 0.62;
         const tip: P3 = [((a[0] + b[0]) / 2) * (1 - q) + ((c0[0] + c1[0]) / 2) * q, a[1] * (1 - q) + c0[1] * q, ((a[2] + b[2]) / 2) * (1 - q) + ((c0[2] + c1[2]) / 2) * q];
         const up = 1.012;
-        m.color(SNOW, 0.34).tri([a[0] * up, a[1] + 0.6, a[2] * up], [tip[0] * up, tip[1] + 0.6, tip[2] * up], [b[0] * up, b[1] + 0.6, b[2] * up], [k, k, k]);
-      } else m.color(snow ? SNOW : rock, snow ? 0.34 : 0).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
+        m.color(SNOW, 0.26).tri([a[0] * up, a[1] + 0.6, a[2] * up], [tip[0] * up, tip[1] + 0.6, tip[2] * up], [b[0] * up, b[1] + 0.6, b[2] * up], [k, k, k]);
+      } else m.color(snow ? SNOW : rock, snow ? 0.34 : 0.1).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
     }
   return toGeo(m.raw());
 }

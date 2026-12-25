@@ -9,7 +9,7 @@ export type Light = {
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
-export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi";
+export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki";
 
 // Angle round (0 = straight ahead, right is plus) and up, in degrees.
 const dir = (az: number, el: number): P3 => {
@@ -52,6 +52,13 @@ export const LIGHTS: Record<Season, Light> = {
     sun: dir(-14, 27), r: 0.052, disc: [0xf6f4ff, 1.35], moon: true, cLit: [0x8f98f0, 0.7], cOp: 0.5, cDrk: [0x20205e, 0.7], cSize: 1.0,
     sky: [0x5c66d8, 0.34], haze: 0.0024, gnd: [0x3a3c8c, 0.36], key: [0xd5d8ff, 0.62], rim: 1.2, deep: [0x05061f, 0.6], mirror: 0.3, lamp: [0xffb45a, 1.2],
     exp: 1.1, sat: 1.14, bloom: 0.78, hazeH: 0.012, glowK: 2.7, halo: 0.8, wave: 0.4, river: 1,
+  },
+  // Above the clouds as well, on the night when the moon is nearest: it stands on the clouds, larger than anything else.
+  tsuki: {
+    zen: [0x050a2c, 0.95], stars: 1.1, mid: [0x1a2470, 0.9], milky: 0.9, low: [0x6c68d0, 0.52], clouds: 0, glow: [0xb4a8ff, 0.24], tight: 13,
+    sun: dir(-2, 10.6), r: 0.235, disc: [0xffe6c2, 1.22], moon: 0.74, cLit: [0x8f98f0, 0.7], cOp: 0.5, cDrk: [0x20205e, 0.7], cSize: 1.0,
+    sky: [0x6a70e0, 0.38], haze: 0.0026, gnd: [0x3a3c8c, 0.36], key: [0xf0e4ff, 0.74], rim: 1.3, deep: [0x05061f, 0.6], mirror: 0.5, lamp: [0xffb45a, 1.2],
+    exp: 1.04, sat: 1.12, bloom: 0.6, hazeH: 0.014, glowK: 2.7, halo: 0.9, wave: 0.4, river: 1,
   },
   // The first sunrise.
   asa: {

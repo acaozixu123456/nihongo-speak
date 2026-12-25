@@ -24,7 +24,7 @@ const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 const RIDGE: Record<Season, [number, number, boolean]> = {
   haru: [0x6a5a9a, 0x7a6aa8, false], natsu: [0x1d4a58, 0x24586a, false], aki: [0x5a3a5a, 0x6a4a72, false], fuyu: [0x5a7ab0, 0x7a98c8, true],
-  ten: [0x2c3276, 0x3a4288, true], asa: [0x8a6aa4, 0xa07ab0, false], yoi: [0x3a3c7a, 0x4a4a8c, false],
+  ten: [0x2c3276, 0x3a4288, true], tsuki: [0x2c3276, 0x3a4288, true], asa: [0x8a6aa4, 0xa07ab0, false], yoi: [0x3a3c7a, 0x4a4a8c, false],
 };
 // The same hours as over the river, the water lying stiller.
 const still = new Map<Season, Light>();

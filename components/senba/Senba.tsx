@@ -216,7 +216,7 @@ const VOLLEY_SECS = 20;
 const CLIMB_AT = 0.45; // how far into a flight 登天 comes, once to each
 const BREATH_AT = 0.6; // and 一气呵成, or
 const FOLD_AT = 0.28; // 一指成词: one of the two to a flight, by turns
-const SHEETS: Country[] = ["haru", "fuyu", "aki", "natsu", "asa", "ten"]; // the countries it is folded out of
+const SHEETS: Country[] = ["haru", "ten", "aki", "asa", "fuyu", "natsu"]; // the countries it is folded out of
 // The first dragons are soon done; those after them take more.
 const partsOf = (dragons: number) => (dragons < 2 ? 5 : dragons < 6 ? 6 : 8);
 

@@ -60,7 +60,7 @@ const asVerb = (src: Src, cls: "5" | "1"): Verb => {
   return { id, src, cls, zh: "", known: true, fam: cls === "1" ? "1" : id.at(-1)! } as Verb;
 };
 // The endings that a verb without its る takes in a longer shape: 食べ られる, 食べ させる.
-const long = (add: string, cls: Cls) => (cls !== "1" ? add : add.replace(/^え(?=る)/, "られ").replace(/^え(?=ない)/, "られ").replace(/^れる/, "られる").replace(/^せる/, "させる").replace(/^される/, "させられる"));
+const long = (add: string, cls: Cls) => (cls !== "1" ? add : add.replace(/^え(?=る)/, "られ").replace(/^え(?=ない)/, "られ").replace(/^れる/, "られる").replace(/^せる/, "させる").replace(/^される/, "させられる").replace(/^う$/, "よう"));
 
 // What it means, where it is told by itself.
 export const zhOf = (v: Verb) => ZH[v.id] ?? v.zh.replace(/[(（].*?[)）]/, "");
@@ -132,32 +132,46 @@ export function whyLink(l: Link): string {
   return `${l.last} 变「${l.hit}」，${put}`;
 }
 // ---- 一指成词: words whose every step is one move of a finger, as on a Japanese phone: the kana in the middle by a tap, い to the
-// left, う up, え to the right, お down. A verb goes along its row: か き く け こ; and what comes after it moves in the same way,
-// く up and けれ to the right. So there are only verbs of five rows here, and nothing with っ in the verb itself.
-const five = "行く 書く 話す 飲む 買う 帰る 読む 待つ 使う 働く 泳ぐ 走る 払う 手伝う";
+// left, う up, え to the right, お down; and beside them the key that takes a kana away. A verb goes along its row: か き く け こ;
+// before て and た there lie っ, い and ん, and the い of ない and たい has かっ, く and けれ. No ending says by itself where the
+// finger goes: ない is a tap after 書く, and takes the る of 食べる away. So each of these has verbs of both kinds, and 帰る and 走る
+// among those that only look like the others.
 export const FOLDS: Way[] = [
-  { id: "f-nakatta", verbs: five, puts: [{ add: "ない", zh: "不＿" }, { add: "た", zh: "当时没＿" }] },
-  { id: "f-takatta", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "た", zh: "当时想＿" }] },
-  { id: "f-nakunarimashita", verbs: "行く 話す 飲む 買う 読む 使う 働く 走る 笑う 手伝う", puts: [{ add: "ない", zh: "不＿" }, { add: "なりました", zh: "不再＿了" }] },
-  { id: "f-takunarimashita", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "なりました", zh: "变得想＿了" }] },
-  { id: "f-toomoimasu", verbs: five, puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "ます", zh: "打算＿" }] },
-  { id: "f-bayokatta", verbs: "行く 書く 話す 買う 帰る 読む 待つ 使う 払う 手伝う", puts: [{ add: "ば", zh: "＿的话" }, { join: "よい", add: "た", zh: "要是＿了就好了" }] },
-  { id: "f-nakerebayokatta", verbs: "行く 話す 飲む 買う 帰る 読む 使う 払う 笑う", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "よい", add: "た", zh: "要是没＿就好了" }] },
-  { id: "f-takunakatta", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
-  { id: "f-takunakereba", verbs: "行く 買う 飲む 話す 働く 走る 泳ぐ 払う", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
-  { id: "f-nakerebanarimasen", verbs: "行く 書く 待つ 帰る 買う 払う 働く 謝る 急ぐ 休む", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
+  { id: "f-nakatta", verbs: "行く 書く 話す 飲む 買う 帰る 走る 待つ 使う 謝る 食べる 見る 起きる 寝る 覚える 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "た", zh: "当时没＿" }] },
+  { id: "f-takatta", verbs: "行く 話す 飲む 買う 帰る 作る 乗る 働く 泳ぐ 食べる 見る 寝る 着る 辞める", puts: [{ add: "たい", zh: "想＿" }, { add: "た", zh: "当时想＿" }] },
+  { id: "f-nakunarimashita", verbs: "話す 飲む 買う 読む 使う 走る 笑う 食べる 見る 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "なりました", zh: "不再＿了" }] },
+  { id: "f-takunarimashita", verbs: "行く 飲む 買う 帰る 走る 泳ぐ 食べる 見る 寝る 辞める", puts: [{ add: "たい", zh: "想＿" }, { add: "なりました", zh: "变得想＿了" }] },
+  { id: "f-toomoimasu", verbs: "行く 書く 話す 買う 帰る 作る 食べる 見る 寝る 起きる 辞める 続ける", puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "ます", zh: "打算＿" }] },
+  { id: "f-bayokatta", verbs: "行く 書く 話す 買う 帰る 待つ 食べる 見る 寝る 覚える", puts: [{ add: "ば", zh: "＿的话" }, { join: "よい", add: "た", zh: "要是＿了就好了" }] },
+  { id: "f-teimasen", verbs: "書く 話す 飲む 読む 働く 泳ぐ 待つ 使う 聞く 食べる 見る 寝る 覚える", puts: [{ add: "ている", zh: "正在＿" }, { add: "ません", zh: "没在＿" }] },
+  { id: "f-temitai", verbs: "行く 飲む 書く 話す 使う 作る 乗る 泳ぐ 触る 食べる 着る 見る", puts: [{ add: "てみる", zh: "试着＿" }, { add: "たい", zh: "想试着＿" }] },
+  { id: "f-teshimatta", verbs: "話す 飲む 買う 使う 笑う 怒る 食べる 忘れる 寝る", puts: [{ add: "てしまう", zh: "会不小心＿" }, { add: "た", zh: "不小心＿了" }] },
+  { id: "f-sugita", verbs: "飲む 買う 話す 働く 作る 笑う 走る 食べる 寝る 考える", puts: [{ add: "すぎる", zh: "＿太多" }, { add: "た", zh: "＿太多了" }] },
+  { id: "f-tasou", verbs: "行く 話す 飲む 帰る 泳ぐ 食べる 見る 寝る", puts: [{ add: "たい", zh: "想＿" }, { add: "そう", zh: "看起来很想＿" }] },
+  { id: "f-nakerebayokatta", verbs: "行く 話す 飲む 買う 帰る 使う 食べる 見る 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "よい", add: "た", zh: "要是没＿就好了" }] },
+  { id: "f-takunakatta", verbs: "行く 買う 書く 待つ 帰る 話す 謝る 働く 食べる 見る 起きる 着る 覚える", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
+  { id: "f-takunakereba", verbs: "行く 買う 飲む 話す 走る 払う 触る 食べる 起きる 見る", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
+  { id: "f-nakerebanarimasen", verbs: "行く 書く 待つ 帰る 買う 払う 謝る 急ぐ 休む 食べる 起きる 調べる 決める 覚える", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
+  { id: "f-enakatta", verbs: "行く 書く 待つ 作る 話す 泳ぐ 帰る 走る 休む 食べる 起きる 決める 覚える", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "た", zh: "没能＿" }] },
+  { id: "f-teinakatta", verbs: "飲む 書く 話す 読む 働く 待つ 使う 聞く 食べる 見る 寝る", puts: [{ add: "ている", zh: "正在＿" }, { add: "ない", zh: "没在＿" }, { add: "た", zh: "当时没在＿" }] },
 ];
-export const FLICKS = ["tap", "left", "up", "right", "down"] as const;
+export const FLICKS = ["tap", "left", "up", "right", "down", "cut"] as const;
 export type Flick = (typeof FLICKS)[number];
 export type Fold = { kana: string; hit: string; tail: string; ja: string };
-// What lies in each direction, and what would come of it; nothing below for an adjective.
+const ROW: Partial<Record<Flick, Key>> = { tap: "a", left: "i", up: "u", right: "e", down: "o", cut: "ped" };
+const ONBIN: Partial<Record<Flick, Key>> = { tap: "tsu", left: "ii", up: "n", right: "i", cut: "ped" };
+const AFTER: Partial<Record<Flick, Key>> = { tap: "tsu", up: "n", right: "ii", cut: "ped" };
+const movesOf = (l: Link) => (l.cls === "i" ? AFTER : l.cell!.form === "te" || l.cell!.form === "ta" ? ONBIN : ROW);
+// What lies in each direction, and what would come of it.
 export function foldsOf(l: Link): Partial<Record<Flick, Fold>> {
-  if (l.cls === "i") {
-    const put = (hit: string): Fold => ({ kana: hit, hit, tail: l.add, ja: plain(l.base + hit + l.add) });
-    return { tap: put("かっ"), left: put("い"), up: put("く"), right: put("けれ") };
+  const says = towersOf(l).labels, out: Partial<Record<Flick, Fold>> = {}, moves = movesOf(l);
+  for (const f of FLICKS) {
+    const k = moves[f], kana = k === "ped" ? "" : k && says[k];
+    if (k && kana !== undefined && !Object.values(out).some((x) => x.kana === kana)) out[f] = { ...putIn(l, k), kana };
   }
-  const row = towersOf(l).labels;
-  return Object.fromEntries(FLICKS.map((f, i) => [f, { ...putIn(l, WHITE[i]), kana: row[WHITE[i]]! }])) as Record<Flick, Fold>;
+  return out;
 }
 export const flickOf = (l: Link): Flick => FLICKS.find((f) => foldsOf(l)[f]?.ja === l.ja)!;
+// The move that a key of the piano stands for here.
+export const flickFor = (l: Link, k: Key): Flick | undefined => FLICKS.find((f) => movesOf(l)[f] === k);
 export const verbsOf = (w: Way): Verb[] => w.verbs.split(" ").map((id) => VERB.get(id)!);

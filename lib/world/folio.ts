@@ -1,6 +1,7 @@
 // 一指成词: the whole picture on the glass is one sheet of paper. A finger pulls it over from the side, along a crease that is
 // always square to the way the finger goes, and under it lies the next country, alive already. A tap folds its four corners in
-// and then its two ends, and what is left of it flies off. The crane belongs to none of the sheets: it stays above them all.
+// and then its two ends; and where a kana is taken away, the sheet is torn in two. The cranes belong to none of the sheets:
+// they stay above them all.
 // Here is only the paper; what world is under it, and which way is right, is known elsewhere. Places are in pixels of the page.
 import * as THREE from "three";
 import { FULL, PAL_N } from "./glsl";
@@ -12,11 +13,11 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (k: number) => k * k * (3 - 2 * k);
 
 const FRAG = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uA, uB, uInk, uFibre; uniform vec2 uS; uniform float uPx;
+uniform sampler2D uA, uB, uFibre; uniform vec2 uS; uniform float uPx;
 uniform vec3 uL[4]; uniform vec4 uUp; // creases: across them, and how far off; how high each flap stands, below 0 there is none
 uniform vec3 uM[2]; uniform vec2 uUp2; // the same for what is folded once already
 uniform vec4 uAt; // the sheet's size, its turn, and where its middle is
-uniform vec4 uKana; // where on the flap it is written, how large, how dark
+uniform vec4 uRip; // how far down it is torn, how wide it gapes there, how far the halves have turned, and gone
 uniform vec3 uDye, uLine; uniform float uKind, uBad, uOn; uniform vec4 uBird;
 const float F=900.; const vec3 SUN=vec3(-.36,-.52,.775);
 float rect(vec2 p){ vec2 d=max(-p,p-uS); return max(d.x,d.y); }
@@ -26,6 +27,11 @@ float left2(vec2 p){ float d=left1(p); for(int i=0;i<2;i++) if(uUp2[i]>=0.) d=ma
 // Which place of the sheet has come to lie over p, and how far from the crease. It stands up towards the eye, so it is
 // larger the farther out it is.
 vec3 over(vec2 p, vec3 l, float a){ float t=l.z-dot(p,l.xy), sa=sin(a), u=t/(cos(a)+max(t,0.)*sa/F); vec2 x=vec2(-l.y,l.x); float m=dot(uS*.5,x), v=m+(dot(p,x)-m)*(1.-max(u,0.)*sa/F); return vec3(l.xy*(l.z+u)+x*v,t); }
+// Where the tear runs, and what lies at a place of either half.
+float h1(float n){ return fract(sin(n*91.345)*4758.545); }
+float n1(float x){ float i=floor(x), f=x-i; f=f*f*(3.-2.*f); return mix(h1(i),h1(i+1.),f)-.5; }
+float jag(float y){ return uS.x*.5+uS.x*.07*n1(y/170.+3.)+26.*n1(y/71.+9.)+11.*n1(y/27.+4.)+4.6*n1(y/11.)+2.4*n1(y/4.6+7.)+1.2*n1(y/2.1+1.); }
+vec2 half_(vec2 p, float d){ p-=vec2(d,.62)*uRip.w*uS.x; float a=-d*uRip.z, c=cos(a), s=sin(a); vec2 v=vec2(uS.x*.5,uS.y*1.12); p=v+mat2(c,s,-s,c)*(p-v); float o=max(0.,uRip.x-p.y); p.x-=d*uRip.y*o*(.35+.65*o/max(uRip.x,1.)); return p; }
 float aa(float d){ return clamp(.5+d*uAt.x/uPx,0.,1.); }
 float hair(float d, float w){ return smoothstep(w+.7,w-.5,abs(d)); }
 float waves(vec2 p){ const float R=30.; float g=0.; for(int k=0;k<3;k++){ float r=floor(p.y/(R*.5))+float(k), q=mod(r,2.)*.5; vec2 c=vec2((floor(p.x/(R*2.)-q)+.5+q)*R*2.,(r+1.)*R*.5); float d=length(p-c); if(d<R) g=max(hair(mod(d+R/6.,R/3.)-R/6.,.7),hair(d-R+1.,1.1)); } return g; }
@@ -49,28 +55,44 @@ void main(){
   high=max(high,0.);
   // What lies under it all is in its shadow, which falls away from the light.
   float s=left2(q+sun*(6.+30.*min(1.,high+off*2.))/uAt.x)*uAt.x, lies=aa(-left2(q));
-  c*=1.-(.5*exp(-max(s,0.)/(7.+20.*high+30.*min(1.,off*8.)))+.16*exp(-max(s,0.)/90.))*(1.-smoothstep(.5,.96,off));
+  c*=1.-(.5*exp(-max(s,0.)/(7.+20.*high+30.*min(1.,off*8.)))+.16*exp(-max(s,0.)/90.))*(1.-smoothstep(.5,.96,off))*(1.-smoothstep(0.,40.,uRip.y*uRip.x));
   vec3 top=texture(uA,vec2(q.x/uS.x,1.-q.y/uS.y)).rgb; top=mix(top,vec3(.98,.95,.87),smoothstep(3.2,2.,-rect(q))*smoothstep(0.,.012,off)*.9);
-  float all=lies, ink=0.;
+  float all=lies, flap=0.;
   for(int i=0;i<4;i++) if(uUp[i]>=0.){ float h=uUp[i]; vec3 r=over(q+sun*(4.+34.*h),uL[i],h); float e=max(rect(r.xy),-r.z); top*=1.-.5*exp(-max(e,0.)/(4.+26.*h));
-    r=over(q,uL[i],h); e=rect(r.xy); float k=aa(-e)*aa(r.z); if(k>0.){ vec3 b=back(r.xy,r.z,h,uL[i].xy,-e); top=mix(all>0.?top:b,b,k); all=max(all,k); ink=max(ink,k); } }
+    r=over(q,uL[i],h); e=rect(r.xy); float k=aa(-e)*aa(r.z); if(k>0.){ vec3 b=back(r.xy,r.z,h,uL[i].xy,-e); top=mix(all>0.?top:b,b,k); all=max(all,k); flap=max(flap,k); } }
   for(int i=0;i<2;i++) if(uUp2[i]>=0.){ float h=uUp2[i]; vec3 r=over(q+sun*(4.+34.*h),uM[i],h); float e=max(left1(r.xy),-r.z); top*=1.-.5*exp(-max(e,0.)/(4.+26.*h));
-    r=over(q,uM[i],h); e=left1(r.xy); float k=aa(-e)*aa(r.z); if(k>0.){ vec3 b=back(r.xy+uS*.37,r.z,h,uM[i].xy,-e); top=mix(all>0.?top:b,b,k); all=max(all,k); ink=max(ink,k); } }
+    r=over(q,uM[i],h); e=left1(r.xy); float k=aa(-e)*aa(r.z); if(k>0.){ vec3 b=back(r.xy+uS*.37,r.z,h,uM[i].xy,-e); top=mix(all>0.?top:b,b,k); all=max(all,k); flap=max(flap,k); } }
   if(uUp2.x>=0.&&left2(q)>0.) { float k=0.; for(int i=0;i<2;i++){ vec3 r=over(q,uM[i],uUp2[i]); k=max(k,aa(-left1(r.xy))*aa(r.z)); } all=max(lies,k); }
-  if(uKana.w>0.){ vec2 k=(q-uKana.xy)/uKana.z+.5; if(k.x>0.&&k.x<1.&&k.y>0.&&k.y<1.){ float a=texture(uInk,vec2(k.x,1.-k.y)).r*uKana.w*ink; top=mix(top,vec3(1.,.97,.89)*(.7+.42*dot(top,vec3(.34))),a); } }
-  // The crane over it all has its shadow on the paper.
-  vec2 b=(p0-uBird.xy)/uBird.z; b=vec2(b.x*.92,(b.y+.34*abs(b.x)-.12)*2.7); top*=1.-uBird.w*exp(-dot(b,b))*vec3(.8,1.,.72);
+  if(uRip.x>0.){
+    // Torn: two halves. Along the tear the white inside of the paper shows, broad on the one half, narrow on the other.
+    all=0.; vec3 rim=mix(vec3(.98,.95,.87),vec3(.86,.22,.15),uBad*.85); float dim=0.;
+    for(int i=0;i<2;i++){ float d=float(i)*2.-1.; vec2 r=half_(q,d), w=half_(q+sun*(7.+uRip.y*60.+uRip.w*70.),d);
+      dim=max(dim,.5*exp(-max(max(rect(w),-d*(w.x-jag(w.y))),0.)/(6.+34.*uRip.w)));
+      float e=d*(r.x-jag(r.y))+3.*smoothstep(-6.,2.,r.y-uRip.x), k=aa(min(e,-rect(r))), f=texture(uFibre,r/120.).r; if(k<=0.) continue;
+      vec3 t=texture(uA,vec2(r.x/uS.x,1.-r.y/uS.y)).rgb; t=mix(t,rim*(.82+.36*f),smoothstep(3.2,2.,-rect(r))*.9);
+      float open_=smoothstep(0.,14.,uRip.x-r.y), wide=i==0?2.2+3.*(n1(r.y/19.+5.)+.5)+1.6*n1(r.y/5.):6.+11.*(n1(r.y/31.)+.5)+4.*n1(r.y/9.)+2.*n1(r.y/3.);
+      // The torn fibres lie thin towards the edge, and the coloured skin ends in a small step above them.
+      t*=1.-.3*open_*exp(-max(e-wide,0.)/14.); vec3 core=rim*(.86+.34*(f-.5)-.16*smoothstep(wide*.55,wide,e)+.05*n1(r.y/2.+r.x*.4)); t=mix(t,core,open_*smoothstep(wide+.7,wide-.7,e));
+      top=mix(all>0.?top:t,t,k); all=max(all,k); }
+    c*=1.-dim;
+  }
+  // The crane over it all has its shadow on the back of the paper; on a picture of the sky it would be a stain.
+  vec2 b=(p0-uBird.xy)/uBird.z; b=vec2(b.x*.92,(b.y+.34*abs(b.x)-.12)*2.7); top*=1.-uBird.w*flap*exp(-dot(b,b))*vec3(.8,1.,.72);
   o=vec4(mix(c,top,all),1.); }`;
 
 // What is over the paper is drawn by itself, on the finished picture: what the lens does to a picture is done to it at once.
+// Its edge is as soft as it can be: gCover is how much of a pixel it takes, and what is left on this picture is how much is seen through it.
 const LAST = `uniform vec4 uGrade;
-void main(){ bird(); vec3 x=o.rgb*uGrade.x*.62, c=clamp(x*(x*2.51+.03)/(x*(x*2.43+.59)+.14),0.,1.); float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uGrade.y); c=mix(c,c*c*(3.-2.*c),.3); o=vec4(pow(c,vec3(1./2.2)),1.); }`;
+void main(){ bird(); vec3 x=o.rgb*uGrade.x*.62, c=clamp(x*(x*2.51+.03)/(x*(x*2.43+.59)+.14),0.,1.); float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uGrade.y); c=mix(c,c*c*(3.-2.*c),.3); o=vec4(pow(c,vec3(1./2.2)),gCover); }`;
 
 // The back of a sheet: its colour, the colour of its lines, and which of the old patterns: waves, hemp leaves, rings.
 export type Dye = { c: RGB; line: RGB; kind: 0 | 1 | 2 };
-export type Way = "tap" | "left" | "up" | "right" | "down";
-const TO: Record<Exclude<Way, "tap">, [number, number]> = { left: [-1, 0], up: [0, -1], right: [1, 0], down: [0, 1] };
-export const angleOf = (w: Exclude<Way, "tap">) => Math.atan2(TO[w][1], TO[w][0]);
+export type Way = "tap" | "left" | "up" | "right" | "down" | "cut";
+type Side = Exclude<Way, "tap" | "cut">;
+const TO: Record<Side, [number, number]> = { left: [-1, 0], up: [0, -1], right: [1, 0], down: [0, 1] };
+// So many points wide is what is left of a sheet when it turns into a crane.
+export const SCRAP = 44;
+export const angleOf = (w: Side) => Math.atan2(TO[w][1], TO[w][0]);
 
 export class Folio {
   on = false;
@@ -82,25 +104,25 @@ export class Folio {
   private clear = new Float32Array(PAL_N * 4);
   private grade = { value: new THREE.Vector4(1, 1, 0.6, 0) };
   private made = new Map<THREE.Mesh, THREE.ShaderMaterial>();
-  private ink = document.createElement("canvas");
-  private tex: THREE.CanvasTexture;
-  private written = "";
+  // The cranes are drawn by themselves, with soft edges, and then laid on the picture; how solid the glass is stays as it was,
+  // or the page behind it would shine through them.
+  private c!: THREE.WebGLRenderTarget;
+  private lay = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, vertexShader: FULL, depthTest: false, depthWrite: false, transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    fragmentShader: "precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uC; void main(){ o=texture(uC,vUv); }", uniforms: { uC: { value: null } },
+  });
   private W = 1;
   private H = 1;
   // over: what stays above the paper: the crane, and its feathers.
   constructor(private e: Engine, private over: () => THREE.Mesh[]) {
-    this.ink.width = this.ink.height = 256;
     pack(LIGHTS.fuyu, this.clear, 0);
-    this.tex = new THREE.CanvasTexture(this.ink);
-    this.tex.generateMipmaps = true;
-    this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     const v3 = () => new THREE.Vector3(), v4 = () => new THREE.Vector4();
     this.mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: FRAG, depthTest: false, depthWrite: false,
       uniforms: {
-        uA: { value: null }, uB: { value: null }, uInk: { value: this.tex }, uFibre: e.u.uPaper, uS: { value: new THREE.Vector2(1, 1) },
+        uA: { value: null }, uB: { value: null }, uFibre: e.u.uPaper, uS: { value: new THREE.Vector2(1, 1) },
         uL: { value: [v3(), v3(), v3(), v3()] }, uUp: { value: new THREE.Vector4(-1, -1, -1, -1) }, uM: { value: [v3(), v3()] }, uUp2: { value: new THREE.Vector2(-1, -1) },
-        uAt: { value: new THREE.Vector4(1, 0, 0, 0) }, uKana: { value: v4() }, uDye: { value: v3() }, uPx: { value: 1 }, uLine: { value: v3() }, uKind: { value: 0 }, uBad: { value: 0 }, uOn: { value: 0 }, uBird: { value: new THREE.Vector4(0, 0, 1, 0) },
+        uAt: { value: new THREE.Vector4(1, 0, 0, 0) }, uRip: { value: v4() }, uDye: { value: v3() }, uPx: { value: 1 }, uLine: { value: v3() }, uKind: { value: 0 }, uBad: { value: 0 }, uOn: { value: 0 }, uBird: { value: new THREE.Vector4(0, 0, 1, 0) },
       },
     });
     this.size();
@@ -110,9 +132,11 @@ export class Folio {
     if (this.a?.width === v.x && this.a.height === v.y) return;
     this.a?.dispose();
     this.b?.dispose();
+    this.c?.dispose();
     const mk = () => new THREE.WebGLRenderTarget(v.x, v.y, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.a = mk();
     this.b = mk();
+    this.c = new THREE.WebGLRenderTarget(v.x, v.y, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   }
   warm(cam: THREE.Camera) {
     this.each((m) => this.e.gl.compile(m, cam));
@@ -123,8 +147,11 @@ export class Folio {
       const was = m.material as THREE.ShaderMaterial;
       let own = this.made.get(m);
       if (!own) {
-        const end = was.fragmentShader.lastIndexOf("void main()");
-        own = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: was.vertexShader, fragmentShader: `${was.fragmentShader.slice(0, end)}void bird()${was.fragmentShader.slice(end + 11)}\n${LAST}`, uniforms: { ...was.uniforms, P: this.light, uGrade: this.grade } });
+        const text = was.fragmentShader.replace("if(x>prof) discard;", "gCover=clamp((prof-x)/max(fwidth(x-prof),1e-4)+.5,0.,1.); if(gCover<=0.) discard;"), end = text.lastIndexOf("void main()");
+        own = new THREE.ShaderMaterial({
+          glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: was.vertexShader, fragmentShader: `${text.slice(0, end)}float gCover=1.;\nvoid bird()${text.slice(end + 11)}\n${LAST}`, uniforms: { ...was.uniforms, P: this.light, uGrade: this.grade },
+          alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
+        });
         this.made.set(m, own);
       }
       m.material = own;
@@ -153,12 +180,14 @@ export class Folio {
     this.show(true);
     this.a.dispose();
     this.b.dispose();
-    this.a = this.b = undefined!;
+    this.c.dispose();
+    this.a = this.b = this.c = undefined!;
   }
   destroy() {
     this.a?.dispose();
     this.b?.dispose();
-    this.tex.dispose();
+    this.c?.dispose();
+    this.lay.dispose();
     this.mat.dispose();
     this.made.forEach((m) => m.dispose());
   }
@@ -180,20 +209,7 @@ export class Folio {
     u.uUp.value.set(-1, -1, -1, -1);
     u.uUp2.value.set(-1, -1);
     u.uAt.value.set(1, 0, this.W / 2, this.H / 2);
-    u.uKana.value.w = 0;
-  }
-  write(kana: string) {
-    if (kana === this.written) return;
-    this.written = kana;
-    const g = this.ink.getContext("2d")!, n = [...kana].length;
-    g.fillStyle = "#000";
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = "#fff";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.font = `800 ${n > 1 ? 236 / n : 214}px "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif`;
-    g.fillText(kana, 128, 134);
-    this.tex.needsUpdate = true;
+    u.uRip.value.set(0, 0, 0, 0);
   }
   // The finger is on it: it comes away from what is under it.
   lifted(k: number) {
@@ -203,22 +219,19 @@ export class Folio {
     this.mat.uniforms.uBad.value = k;
   }
   // Pulled over. to: which way, as an angle; m: how far the crease has gone, 0 to 1; up: how high the flap stands.
-  pull(to: number, m: number, up: number, ink = 1) {
+  pull(to: number, m: number, up: number) {
     const u = this.mat.uniforms, { W, H } = this, c = Math.cos(to), s = Math.sin(to), n = [-c, -s];
-    const reach = (x: number, y: number) => Math.max(0, W * x) + Math.max(0, H * y), far = reach(n[0], n[1]), all = far + reach(c, s), at = far - m * all;
-    u.uL.value[0].set(n[0], n[1], at);
+    const reach = (x: number, y: number) => Math.max(0, W * x) + Math.max(0, H * y), far = reach(n[0], n[1]);
+    u.uL.value[0].set(n[0], n[1], far - m * (far + reach(c, s)));
     u.uUp.value.set(m > 0 ? up : -1, -1, -1, -1);
-    // It is written at one place on the back, so it comes in with the flap and goes out with it: over the crane or beside it, never behind.
-    const flap = m * all, size = Math.min(W, H) * 0.32, in1 = Math.min(flap * 0.5, size * 0.62), tall = H >= W, mx = W * (tall ? 0.8 : 0.5), my = H * (tall ? 0.39 : 0.64), off = at - in1 - (mx * n[0] + my * n[1]), big = clamp(flap * 0.86, 1, size);
-    u.uKana.value.set(mx + n[0] * off, my + n[1] * off, big, ink * clamp((flap - 40) / 60, 0, 1));
   }
   static all(to: number, W: number, H: number) {
     return Math.abs(Math.cos(to)) * W + Math.abs(Math.sin(to)) * H;
   }
-  // The four corners come in, then both ends, then it goes to where the crane is and is gone. k: 0 to 1.
-  pack(k: number, bird: [number, number]) {
+  // The four corners come in, then both ends, and what is left of it goes to where its crane is to be. k: 0 to 1.
+  pack(k: number, to: [number, number]) {
     const u = this.mat.uniforms, { W, H } = this, w = Math.min(W, H), long = Math.max(W, H), R = Math.SQRT1_2;
-    const first = [0, 1, 2, 3].map((i) => ease(clamp((k - 0.035 * i) / 0.34, 0, 1))), ends = [0, 1].map((i) => ease(clamp((k - 0.4 - 0.05 * i) / 0.26, 0, 1))), go = clamp((k - 0.66) / 0.34, 0, 1);
+    const first = [0, 1, 2, 3].map((i) => ease(clamp((k - 0.03 * i) / 0.36, 0, 1))), ends = [0, 1].map((i) => ease(clamp((k - 0.36 - 0.05 * i) / 0.27, 0, 1))), go = clamp((k - 0.6) / 0.4, 0, 1);
     [[0, 0], [W, H], [W, 0], [0, H]].forEach(([x, y], i) => {
       const n: [number, number] = [(x ? 1 : -1) * R, (y ? 1 : -1) * R], far = x * n[0] + y * n[1];
       u.uL.value[i].set(n[0], n[1], far - first[i] * w * R * 0.5);
@@ -231,9 +244,14 @@ export class Folio {
       u.uM.value[i].set(n[0], n[1], far * d - ends[i] * long * 0.25);
       u.uUp2.value.setComponent(i, ends[i] > 0.001 ? Math.sin(Math.PI * ends[i]) : -1);
     });
-    const e = go * go, size = (1 - 0.035) * (1 - 0.1 * ease(clamp(k / 0.6, 0, 1))) * (1 - e) + 0.05 * e;
-    u.uAt.value.set(size, e * 2.4, W / 2 + (bird[0] - W / 2) * ease(go), H / 2 + (bird[1] - H / 2) * ease(go) - Math.sin(Math.PI * go) * H * 0.05);
-    u.uKana.value.w = 0;
+    const e = 1 - (1 - go) ** 2.2, size = (1 - 0.035) * (1 - 0.1 * ease(clamp(k / 0.6, 0, 1))) * (1 - e) + (SCRAP / w) * e;
+    u.uAt.value.set(size, ease(go) * 0.785, W / 2 + (to[0] - W / 2) * ease(go), H / 2 + (to[1] - H / 2) * ease(go) - Math.sin(Math.PI * go) * H * 0.04);
+    if (k >= 1) this.flat();
+  }
+  // Torn in two from the top down, and the halves fall away to both sides. k: 0 to 1; to 0.3 it could still be left.
+  rip(k: number) {
+    const { W, H } = this, a = clamp(k / 0.42, 0, 1), b = ease(clamp((k - 0.2) / 0.8, 0, 1));
+    this.mat.uniforms.uRip.value.set(H * 1.25 * a, 0.03 + 0.1 * a, 0.62 * b * b, (W > H ? 0.42 : 0.78) * b * b);
     if (k >= 1) this.flat();
   }
   // k: how far it is out of the flight and up here.
@@ -256,9 +274,17 @@ export class Folio {
     u.uS.value.set(this.W, this.H);
     u.uPx.value = this.W / this.b.width;
     this.e.pass(this.mat, null);
-    gl.clearDepth();
+    const was = gl.getRenderTarget(), old = gl.getClearColor(new THREE.Color()), oldA = gl.getClearAlpha();
+    gl.setRenderTarget(this.c);
+    gl.setClearColor(0x000000, 1);
+    gl.clear();
     this.show(true);
-    this.each((m) => gl.render(m, cam));
+    // One after the other from the back: the feathers never lie over the body they grow from.
+    this.each((m) => (gl.clearDepth(), gl.render(m, cam)));
+    gl.setRenderTarget(was);
+    gl.setClearColor(old, oldA);
+    this.lay.uniforms.uC.value = this.c.texture;
+    this.e.pass(this.lay, null);
     this.show(false);
   }
 }

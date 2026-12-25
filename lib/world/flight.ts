@@ -24,8 +24,8 @@ import { Plumes } from "./plume";
 import { Boughs, grown, LEAN } from "./bough";
 import { Thread, along, blend, ease as eased, eyeOf, hold as held, lookAt, type Eye, type Spot3, type Stop } from "./breath";
 import { Doors, type Art } from "./doors";
-import { Folio, angleOf, type Way } from "./folio";
-import { DYES, pageAfter, type Page } from "./pages";
+import { Folio, SCRAP, angleOf, type Way } from "./folio";
+import { DYES, PAPERS, pageAfter, type Page } from "./pages";
 import { Rack, STAGES, STOREY, type High, type Labels, type StageId } from "./tower";
 import { phrasesFor, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
@@ -2133,17 +2133,28 @@ export class Flight {
   // The first sheet is the flight as it is, and so is the last; those between are views of their own, far apart along the way.
   // The crane is on none of them: it is always at the same place before the glass.
   protected folio: Folio | null = null;
+  protected mates: Cranes | null = null;
   protected book: {
     now: Spread; next: Spread | null; left: number; done: Country[]; seed: number; home: Country;
     held: boolean; // the finger is on it: what is under it is alive already
     way: number; m: number; up: number; heard: number; // as far as it is pulled over
-    turn: { way: Way; t: number; T: number; how: "over" | "back" | "no"; a: [number, number, number]; m: number; up: number } | null;
+    turn: { way: Way; t: number; T: number; how: "over" | "back" | "no"; a: [number, number, number]; m: number; up: number; nip: number } | null;
     pose: number; to: number; at: [number, number]; lean: [number, number]; roll: number; hidden: THREE.Object3D[]; leaving: boolean;
+    nip: number; // the finger is on what takes a kana away: so far it is torn already
+    flew: { t: number; from: [number, number]; to?: [number, number]; b: Bird }[]; cheer: number; // every sheet turned over flies along as a crane
   } | null = null;
   // Open at the view we have now. n: how many sheets there will be; in the end we are in the country that we came from.
   bind(n: number, seed = 0) {
     if (!this.folio) {
-      this.folio = new Folio(this.e, () => (this.plumes ? [this.hero.mesh, this.plumes.mesh] : [this.hero.mesh]));
+      // One plain sheet for each country's paper.
+      const cells = 3, d = new Uint8Array(cells * cells * 4).fill(255);
+      PAPERS.forEach((c, i) => DYES[c].c.forEach((x, k) => (d[i * 4 + k] = x * 255)));
+      const tex = new THREE.DataTexture(d, cells, cells, THREE.RGBAFormat);
+      tex.needsUpdate = true;
+      this.mates = new Cranes(this.e, 12, tex, cells);
+      this.mates.mesh.visible = false;
+      this.e.scene.add(this.mates.mesh);
+      this.folio = new Folio(this.e, () => [this.mates!.mesh, ...(this.plumes ? [this.plumes.mesh] : []), this.hero.mesh]);
       this.folio.warm(this.e.cam);
     }
     this.wonders?.clear();
@@ -2154,7 +2165,7 @@ export class Flight {
     this.onOut = null;
     this.book = {
       now: { c: this.place, page: null, i: 0, s: this.s, t: 0, back: this.backs[0] }, next: null, left: n, done: [this.place], seed, home: this.place, held: false, way: 0, m: 0, up: 0, heard: 0, turn: null,
-      pose: 0, to: 1, at: [this.W / 2, this.H / 2], lean: [0, 0], roll: 0, hidden: [], leaving: false,
+      pose: 0, to: 1, at: [this.W / 2, this.H / 2], lean: [0, 0], roll: 0, hidden: [], leaving: false, nip: 0, flew: [], cheer: 9,
     };
     this.trails(false);
     this.folio.open(this.W, this.H);
@@ -2172,8 +2183,8 @@ export class Flight {
     return !this.going && !this.steps && (["haru", "natsu", "aki", "fuyu", "ten", "asa"] as Country[]).filter((c) => this.folded(c)).length > 2;
   }
   protected spot0(): [number, number] {
-    const wide = this.W > this.H;
-    return [this.W * (wide ? 0.6 : 0.5), wide ? this.H * 0.36 : (Math.max(this.sheet, this.hangs, 0.24 * this.H) + this.H * 0.6) / 2];
+    const wide = this.W > this.H, [x, y] = this.book?.now.page?.bird ?? [0, 0];
+    return [this.W * (wide ? 0.6 + x * 0.5 : 0.5 + x), (wide ? this.H * 0.36 : (Math.max(this.sheet, this.hangs, 0.24 * this.H) + this.H * 0.6) / 2) + y * this.H];
   }
   // What comes under the one we see: the next view, and after the last of them the way home.
   protected lay() {
@@ -2253,7 +2264,7 @@ export class Flight {
     this.sacred = HIGH(to.c) ? 1 : 0;
     this.veil.value = 0;
     this.fade = null;
-    this.lit = lightOf(to.c);
+    this.lit = to.page?.light ?? lightOf(to.c);
     this.e.setLight((this.lightA = LIGHTS[this.lit]));
     this.sea();
     const [k, n, a] = AIR[to.c];
@@ -2270,19 +2281,18 @@ export class Flight {
     this.folio!.take(DYES[b.now.c]);
     this.swap();
     b.held = true;
-    b.m = b.up = b.heard = 0;
+    b.m = b.up = b.heard = b.nip = 0;
     this.band?.fx("crease", 0.34, { rate: 1.2 });
     return true;
   }
-  // Pulled along: x and y from where the finger came down. kana: what is written on the back of it, over there.
-  tug(x: number, y: number, kana: string) {
+  // Pulled along: x and y from where the finger came down.
+  tug(x: number, y: number) {
     const b = this.book;
     if (!b?.held || b.turn) return;
     const r = Math.max(0, Math.hypot(x, y) - 7), way = Math.atan2(y, x);
     if (r > 0) b.way = b.m > 0.01 ? b.way + Math.atan2(Math.sin(way - b.way), Math.cos(way - b.way)) * 0.5 : way;
     b.m = Math.min(0.46, (r * 1.15) / Folio.all(b.way, this.W, this.H));
     b.up = 0.3 + Math.min(0.5, r / 260);
-    this.folio!.write(kana);
     b.lean = [clamp(x * 0.16, -26, 26), clamp(y * 0.16, -26, 26)];
     // It rustles as far as it is pulled, and only then.
     const gone = Math.abs(b.m - b.heard);
@@ -2291,33 +2301,77 @@ export class Flight {
       b.heard = b.m;
     }
   }
+  // Held where a kana is taken away: it begins to tear.
+  pinch(on: boolean) {
+    const b = this.book;
+    if (!b?.held || b.turn || on === b.nip > 0) return;
+    b.nip = on ? 0.01 : 0;
+    if (on) this.band?.fx("tear", 0.3, { rate: 1.5, len: 0.09 });
+  }
+  // A word is whole: those that fly along are glad of it.
+  cheer() {
+    if (this.book) this.book.cheer = 0;
+  }
   // how: over it goes; back, as it was; no: it doesn't go over there, and one sees that. Seconds until it lies still.
   // clean: found at once.
-  flip(way: Way, how: "over" | "back" | "no", kana = "", clean = true): number {
+  flip(way: Way, how: "over" | "back" | "no", clean = true): number {
     const b = this.book;
     if (!b || (!b.held && !this.grab())) return 0;
-    const home = !b.now.page, T = how === "back" ? 0.24 : how === "no" ? 0.72 : home ? 1.25 : way === "tap" ? 0.82 : 0.46;
+    const home = !b.now.page, T = how === "back" ? 0.24 : how === "no" ? 0.72 : home ? 1.05 : way === "tap" ? 0.56 : way === "cut" ? 0.52 : 0.46;
     if (how !== "back" && !home) {
       this.combo = how === "over" && clean ? this.combo + 1 : how === "no" && !this.safe ? 0 : this.combo;
       this.setLevel();
       this.dress(true);
     }
-    if (kana || home) this.folio!.write(kana);
-    if (way !== "tap" && b.m < 0.01) b.way = angleOf(way);
+    const side = way !== "tap" && way !== "cut", d = side ? [Math.cos(angleOf(way)), Math.sin(angleOf(way))] : [0, -1];
+    if (side && b.m < 0.01) b.way = angleOf(way);
     b.held = false;
-    b.turn = { way, t: 0, T, how, a: [0, 0, 0], m: b.m, up: b.up };
-    const d = way === "tap" ? [0, -1] : [Math.cos(angleOf(way)), Math.sin(angleOf(way))];
+    b.turn = { way, t: 0, T, how, a: [0, 0, 0], m: b.m, up: b.up, nip: b.nip };
+    b.nip = 0;
     if (how === "over") {
-      const at = this.clock, to = b.now.c;
-      if (way === "tap") (this.band?.fx("fold", 0.6, { rate: home ? 0.92 : 1.24 }), this.band?.fx("whoosh", 0.36, { at: at + T * 0.55, rate: 1.9 }));
+      const at = this.clock;
+      if (way === "tap") (this.band?.fx("fold", 0.6, { rate: home ? 1.05 : 1.7 }), this.band?.fx("whoosh", 0.36, { at: at + T * 0.55, rate: 1.9 }));
+      else if (way === "cut") (this.band?.fx("tear", 0.75, { rate: 0.86 }), this.band?.fx("whoosh", 0.3, { at: at + 0.12, rate: 1.7 }));
       else this.band?.fx("page", 0.7, { rate: 0.335 / (T * 0.86) });
       // And one hears where one is.
-      if (!home) this.band?.fx(to, 0.42, { at: at + T * 0.7 });
+      if (!home) this.band?.fx(b.now.c, 0.42, { at: at + T * 0.7 });
       b.lean = [d[0] * 46, d[1] * 34];
       b.roll = way === "left" ? 6.283 : way === "right" ? -6.283 : 0;
       this.boost = Math.max(this.boost, 0.6);
+      // What was a country is a sheet of paper, and then a crane.
+      if (!home) {
+        const { W, H } = this, cell = PAPERS.indexOf(b.next!.c);
+        b.flew.push({ t: -T * (way === "tap" ? 1 : 0.72), from: way === "tap" ? this.berth(b.flew.length) : side ? [W / 2 + d[0] * (W / 2 + 30), H * 0.42 + d[1] * (H * 0.42 + 30)] : [W * 0.5, H + 30], b: newBird({ cell, size: 0, fold: 0, glow: 0.35, beat: Math.random() * 6 }) });
+      }
     } else if (how === "no") this.after(0.16, () => ((this.shake = 0.3), this.band?.fx("thud", 0.6)));
     return T;
+  }
+  // Where the crane of the i-th sheet flies: they go before us to both sides, the later ones farther off; or in one long
+  // line to the side where there is room.
+  protected berth(i: number): [number, number] {
+    const side = i % 2 ? -1 : 1, k = Math.floor(i / 2), u = Math.min(this.W, this.H) / 420, [x, y] = this.spot0(), off = x - this.W * (this.W > this.H ? 0.6 : 0.5);
+    if (Math.abs(off) > 30 * u) return [x - Math.sign(off) * (90 + i * 23) * u, y - (12 + i * 9 + (i % 2) * 7) * u];
+    return [x + side * (96 + k * 25 - (k === 3 ? 18 : 0)) * u, y - (16 + k * 27) * u];
+  }
+  protected along(dt: number) {
+    const b = this.book!, cam = this.e.cam, m = cam.matrixWorld.elements, yaw = Math.atan2(m[8], m[10]), tilt = Math.asin(clamp(-m[9], -1, 1)), gone = b.leaving ? 1 - b.pose : 0;
+    const per = (D: number) => this.H / 2 / Math.tan((cam.fov * Math.PI) / 360) / D, was = this.spot0();
+    b.cheer += dt;
+    b.flew.forEach((f, i) => {
+      f.t += dt;
+      const q = f.b, k = ease(clamp(f.t / 1.05, 0, 1)), to = (f.to = this.berth(i).map((v, j) => near(f.to?.[j] ?? v, v, 3.2, dt)) as [number, number]), glad = clamp((b.cheer - i * 0.05) / 0.95, 0, 1), a = ease(glad) * Math.PI * 2, r = 26 * Math.sin(Math.PI * glad), D = 7.4 + (4.6 + Math.floor(i / 2) * 1.5) * k + 120 * gone ** 3;
+      const x = f.from[0] + (to[0] - f.from[0]) * k + (Math.sin(this.now * 0.8 + i) * 5 + (b.at[0] - was[0]) * 0.35) * k + Math.sin(a) * r, y = f.from[1] + (to[1] - f.from[1]) * k + Math.sin(this.now * 1.3 + i * 1.7) * 4 * k - Math.sin(Math.PI * k) * 30 - (1 - Math.cos(a)) * r - gone * 60;
+      [q.x, q.y, q.z] = this.onGlass(x, y, D);
+      q.fold = ease(clamp((f.t - 0.04) / 0.6, 0, 1));
+      const flat = 1 - q.fold;
+      q.size = f.t < 0 ? 0 : (SCRAP / Math.SQRT2 / per(7.4)) * (1 + 0.1 * k);
+      q.yaw = yaw + Math.sin(this.now * 0.6 + i * 2) * 0.16;
+      // A sheet is seen from its face, a crane from behind.
+      q.pitch = 0.34 + tilt + (1.571 - 0.34) * flat;
+      q.roll = Math.sin(this.now * 0.9 + i * 1.3) * 0.16 + (glad < 1 ? Math.sin(a) * 0.5 : 0);
+      q.beat += dt * (7.5 + (glad < 1 ? 7 : 0));
+    });
+    this.mates!.draw(b.flew.map((f) => f.b));
   }
   // The last of them: folded up, and under it lies the country that we came from. Seconds; 0 while it isn't there yet.
   packUp(): number {
@@ -2361,6 +2415,7 @@ export class Flight {
     b.now.back.g.visible = true;
     this.trails(true);
     if (this.plumes) this.plumes.wind = [0, 3.4];
+    this.mates?.draw([]);
     this.folio?.close();
     // What isn't flown over now is let go: it is much to keep.
     const used = new Set([...this.leaves.values()].map((l) => l.c));
@@ -2389,6 +2444,7 @@ export class Flight {
     if (this.plumes) this.plumes.wind = real && k < 1 ? [0, 3.4] : [m[8] * 18, m[10] * 18];
     this.feathers(dt);
     if (this.plumes) this.plumes.mesh.visible = false;
+    this.along(dt);
     this.hero.draw([h]);
     if (real) Object.assign(h, { ...was, size: was.size, beat: h.beat, glow: h.glow });
     const per = this.H / 2 / Math.tan((cam.fov * Math.PI) / 360) / D;
@@ -2397,24 +2453,30 @@ export class Flight {
     // The sheet.
     if (b.held && !q) {
       F.lifted(1);
-      F.pull(b.way, b.m, b.up, 0.92);
+      if (b.nip) F.rip((b.nip = near(b.nip, 0.13, 12, dt)));
+      else (F.rip(0), F.pull(b.way, b.m, b.up));
     }
     if (!q) return;
     q.t += dt;
     const u = clamp(q.t / q.T, 0, 1);
-    if (q.way === "tap" || q.m < 0.004 && q.how === "back") {
-      if (q.how === "over") F.pack(u, b.at);
+    if (q.way === "cut") {
+      const go = q.how === "over" ? q.nip + (1 - q.nip) * (0.35 * u + 0.65 * u * u) : q.how === "no" ? Math.max(q.nip * (1 - u), 0.27 * Math.sin(Math.PI * Math.min(1, u * 1.1)) ** 0.7) : q.nip * (1 - u);
+      F.lifted(q.how === "over" ? 1 : 1 - ease(clamp((u - 0.5) * 2, 0, 1)));
+      F.rip(go);
+      if (q.how === "no") F.bad(clamp(u * 6, 0, 1));
+    } else if (q.way === "tap" || (q.m < 0.004 && q.how === "back")) {
+      if (q.how === "over") F.pack(u, b.now.page ? this.berth(b.flew.length - 1) : b.at);
       else if (q.how === "no") (F.pack(0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.8, b.at), F.bad(clamp(u * 6, 0, 1)));
       else F.lifted(1 - u);
     } else {
       const to = angleOf(q.way), way = b.way + Math.atan2(Math.sin(to - b.way), Math.cos(to - b.way)) * ease(clamp(u * 2.4, 0, 1));
       if (q.how === "over") {
         const e = 1 - (1 - u) ** 2.1;
-        F.pull(way, q.m + (1 - q.m) * e, q.up + (1.05 - q.up) * Math.sin(Math.PI * Math.min(1, u * 1.15)), clamp((1 - u) * 5, 0, 1));
+        F.pull(way, q.m + (1 - q.m) * e, q.up + (1.05 - q.up) * Math.sin(Math.PI * Math.min(1, u * 1.15)));
       } else {
         // As far as it goes, held for a moment, and back, a little too far at first.
         const far = q.how === "no" ? Math.max(q.m, 0.3) : q.m, a = q.how === "no" ? ease(clamp(u / 0.26, 0, 1)) : 1, z = q.how === "no" ? ease(clamp((u - 0.5) / 0.5, 0, 1)) : ease(u);
-        F.pull(way, (q.m + (far - q.m) * a) * (1 - z), Math.max(0.05, (q.up || 0.4) * (1 - z)), 1 - z);
+        F.pull(way, (q.m + (far - q.m) * a) * (1 - z), Math.max(0.05, (q.up || 0.4) * (1 - z)));
         if (q.how === "no") F.bad(clamp(u * 7, 0, 1));
       }
       F.lifted(q.how === "over" ? 1 : 1 - ease(clamp((u - 0.5) * 2, 0, 1)));
@@ -2449,7 +2511,7 @@ export class Flight {
   protected settle(b: Back) {
     b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
     const zc = this.camP.z, xc = this.camP.x;
-    b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)), zc - (b.c === "asa" ? 1150 : 1280), 1);
+    b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)) - (this.lit === "tsuki" ? 900 : 0), zc - (b.c === "asa" ? 1150 : 1280), 1);
     if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
   }
 
