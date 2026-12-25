@@ -148,7 +148,8 @@ export class Engine {
       how.push(f.y1 - f.y0, f.w, f.yaw, (f.z * 0.37) % 1);
       for (let i = 0; i < 7; i++) {
         const a = (i / 7 - 0.5) * 2;
-        mat.push(f.x + Math.sin(f.yaw) * (1.4 + (i % 3) * 1.1), 0.7 + (i % 2) * 1.5, f.z + a * f.w * 0.75, 2.6 + (i % 3) * 1.2);
+        const d = 1.4 + (i % 3) * 1.1, e = a * f.w * 0.75;
+        mat.push(f.x + Math.sin(f.yaw) * d + Math.cos(f.yaw) * e, 0.7 + (i % 2) * 1.5, f.z + Math.cos(f.yaw) * d - Math.sin(f.yaw) * e, 2.6 + (i % 3) * 1.2);
         mh.push(0.34, i / 7 + 0.05, 0, 0);
       }
     }

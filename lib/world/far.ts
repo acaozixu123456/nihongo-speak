@@ -37,6 +37,8 @@ export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: numb
     }
   return toGeo(m.raw());
 }
+// Its snow gives a little light of its own: with the moon behind it, it is still the palest thing in the land.
+const SNOW = rgb(0xf6f8ff);
 export function fuji(): THREE.BufferGeometry {
   const m = new Mesher(rng(8)), S = 44, rows = [0, 0.12, 0.26, 0.42, 0.58, 0.72, 0.84, 0.93, 1], R = m.rnd;
   m.obj(0, 0, 0, 0, STILL);
@@ -58,8 +60,8 @@ export function fuji(): THREE.BufferGeometry {
         const a = at(i, j + 1), b = at(i + 1, j + 1), c0 = at(i, j), c1 = at(i + 1, j), q = 0.62;
         const tip: P3 = [((a[0] + b[0]) / 2) * (1 - q) + ((c0[0] + c1[0]) / 2) * q, a[1] * (1 - q) + c0[1] * q, ((a[2] + b[2]) / 2) * (1 - q) + ((c0[2] + c1[2]) / 2) * q];
         const up = 1.012;
-        m.color(rgb(0xf6f8ff)).tri([a[0] * up, a[1] + 0.6, a[2] * up], [tip[0] * up, tip[1] + 0.6, tip[2] * up], [b[0] * up, b[1] + 0.6, b[2] * up], [k, k, k]);
-      } else m.color(snow ? rgb(0xf6f8ff) : rock).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
+        m.color(SNOW, 0.34).tri([a[0] * up, a[1] + 0.6, a[2] * up], [tip[0] * up, tip[1] + 0.6, tip[2] * up], [b[0] * up, b[1] + 0.6, b[2] * up], [k, k, k]);
+      } else m.color(snow ? SNOW : rock, snow ? 0.34 : 0).quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), [k, k, k, k]);
     }
   return toGeo(m.raw());
 }

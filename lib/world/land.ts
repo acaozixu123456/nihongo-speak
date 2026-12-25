@@ -274,7 +274,7 @@ export function aki(seed: number, kind: number): Mesher {
   const falls: { s: number; z: number }[] = kind === 0 ? [{ s: -1, z: -34 }, { s: 1, z: -78 }] : kind === 1 ? [{ s: 1, z: -42 }] : [{ s: -1, z: -82 }, { s: 1, z: -18 }];
   const slope: Ground = (x, z) => {
     const a = Math.abs(x), s = Math.sign(x);
-    if (a < 15.6 && falls.some((f) => f.s === s && Math.abs(z - f.z) < 2.6)) return -0.8;
+    if (a < 16.4 && falls.some((f) => f.s === s && z - f.z > -2.6 && z - f.z < 6.4)) return -0.8;
     const cliff = smooth(13 + n1(s * 40, z, 24, LONG) * 5, 24 + n1(s * 70, z, 24, LONG) * 7, a);
     return -0.5 + smooth(E - 1, 12.5, a) * (0.8 + n1(x, z, 12, LONG) * 1.2) + cliff * (17 + 17 * n1(s * 200 + a * 0.3, z, 32, LONG)) + smooth(28, 110, a) * 34 * (0.4 + n1(x, z, 32, LONG));
   };
@@ -282,19 +282,20 @@ export function aki(seed: number, kind: number): Mesher {
   const g = lay(m, slope, [E - 1, 11, 13.5, 16.5, 20, 24, 29, 36, 48, 66, 96, 150], 24, (_x, _y, _z, sl) => (sl > 1.1 ? pick(R, stone) : pick(R, turf)));
   const red = [rgb(0xe8341c), rgb(0xf2581e), rgb(0xd21f1c), rgb(0xff8a2a)], gold = [rgb(0xffb52e), rgb(0xffd05a), rgb(0xf79a22), rgb(0xffe08a)], wine = [rgb(0xb8182a), rgb(0xd8302a), rgb(0x9a1430), rgb(0xe85030)];
   const P = plot();
-  for (const f of falls) (P.take(f.s * 12, f.z, 3.4), P.take(f.s * 19, f.z, 6));
+  for (const f of falls) (P.take(f.s * 12, f.z + 2, 4.6), P.take(f.s * 19, f.z, 7));
   if (kind === 0) for (const s of [-1, 1]) (P.take(s * 13, -56, 2.6), P.take(s * 9, -56, 2.4));
   if (kind === 2) (P.take(-18, -45, 6.5), P.take(-18, -50, 7.5), P.take(-18, -55, 6.5));
   for (const { s, z } of falls) {
-    const w = 3.2 + R() * 0.8, h = 13 + R() * 4;
+    const w = 5.4 + R() * 1.2, h = 13 + R() * 4, yaw = s * -(Math.PI / 2 - 0.72);
     let back = 4;
     while (back < 16 && Math.min(g(s * (15 + back), z - 3), g(s * (15 + back), z + 3)) < h) back += 0.5;
-    m.obj(s * 15, -1.2, z, s < 0 ? Math.PI / 2 : -Math.PI / 2, HINGE);
+    // Turned a little towards who comes up the river, so that it is seen as a sheet and not from its edge.
+    m.obj(s * 15.6, -1.2, z, yaw, HINGE);
     T.crag(m, w, h + 1.2, back, stone);
-    m.falls.push({ x: s * 14.55, y0: -0.1, y1: h - 0.05, z, w, yaw: s < 0 ? Math.PI / 2 : -Math.PI / 2 });
+    m.falls.push({ x: s * 15.6 + Math.sin(yaw) * 0.45, y0: -0.1, y1: h - 0.05, z: z + Math.cos(yaw) * 0.45, w, yaw });
     for (const k of [-1, 1]) {
-      m.obj(s * 13.9, -0.5, z + k * (w / 2 + 0.9), R() * 6, GROW);
-      T.rock(m, 1.1 + R() * 0.4, pick(R, stone), { tall: 0.9 });
+      m.obj(s * 15.6 + Math.sin(yaw) * 1.6 + Math.cos(yaw) * k * (w / 2 + 1), -0.5, z + Math.cos(yaw) * 1.6 - Math.sin(yaw) * k * (w / 2 + 1), R() * 6, GROW);
+      T.rock(m, 1.3 + R() * 0.5, pick(R, stone), { tall: 0.9 });
     }
   }
   for (const s of [-1, 1]) {

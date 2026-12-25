@@ -18,14 +18,14 @@ const WALL = 3.72, SILL = 0.42, PANE = 3.02; // of a storey: the wall, the windo
 const pile = (cx: number, y: number, rows: [Key, number, number][]): Storey[] => rows.map(([key, w, h]) => ((y += h), { key, cx, y0: y - h, w, h }));
 const FIVE = pile(4.1, 1.5, [["o", 9.2, 5.3], ["e", 8.6, 5], ["u", 8, 4.9], ["i", 7.4, 4.8], ["a", 6.8, 4.8]]);
 const FOOT = 5.5; // of the tower of three
-const THREE_ = pile(-7.9, FOOT, [["ii", 6.6, 4.9], ["n", 6.1, 4.7], ["tsu", 5.6, 4.7]]);
-const GATE: Storey = { key: "ped", cx: -7.9, y0: 0.5, w: 7.6, h: 5 };
+const THREE_ = pile(-7.1, FOOT, [["ii", 6.6, 4.9], ["n", 6.1, 4.7], ["tsu", 5.6, 4.7]]);
+const GATE: Storey = { key: "ped", cx: -7.1, y0: 0.5, w: 6.8, h: 5 };
 const ALL = [...FIVE, ...THREE_, GATE];
 const ORDER = ALL.map((s) => s.key);
 const paneW = (s: Storey) => (s.key === "ped" ? 4.4 : s.w * 0.74);
 export const SEAT = Object.fromEntries(ALL.map((s) => [s.key, { x: s.cx, y: s.y0 + SILL + PANE / 2, z: s.w / 2, w: paneW(s), h: PANE, y0: s.y0, deep: s.w }])) as Record<Key, Seat>;
 export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
-export const SPAN = { left: -13, right: 11, top: 26.6 }; // how much of the picture they need
+export const SPAN = { left: -12.4, right: 11, top: 26.6 }; // how much of the picture they need
 const BLACK: Key[] = ["tsu", "n", "ii"];
 export type PaneState = 0 | 1 | 2 | 3 | 4; // calm, right, wrong, this one, look here
 
