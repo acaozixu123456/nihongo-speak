@@ -39,3 +39,19 @@ export default function Finger({ flight, at, after, onLead }: { flight: Flight; 
   }, [flight, at, after]);
   return <div ref={el} className="fw-finger" aria-hidden><i /><span><FingerSign /></span></div>;
 }
+
+// The same hand, drawn across the string of the kites where it is to be cut.
+export function CutHand({ flight, at }: { flight: Flight; at: number }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const step = () => {
+      raf = requestAnimationFrame(step);
+      const [x, y] = flight.gapAt(at);
+      if (el.current) el.current.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    step();
+    return () => cancelAnimationFrame(raf);
+  }, [flight, at]);
+  return <div ref={el} className="fw-finger cuts on" aria-hidden><i /><span><FingerSign /></span></div>;
+}

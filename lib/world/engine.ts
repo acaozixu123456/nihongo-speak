@@ -30,6 +30,7 @@ export class Engine {
     uSight: { value: Array.from({ length: 2 }, () => new THREE.Vector4(-1e9, 0, 0, 1)) }, // from where the towers are looked at: see inSight
     uClear: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) }, // where the way is kept clear: from, to, the tower's place, how much
     uPeak: { value: new THREE.Vector4(0, 1, 1, 0) }, // where a mountain comes up: along, its reach to the sides and along, how much
+    uWay: { value: new THREE.Vector4() }, uOpen: { value: 0 }, // the line that is flown to a window and out behind it, and how far what stands on it has folded away
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uHush: { value: 0 }, // how far the sky steps back behind the towers
     uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };

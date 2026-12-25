@@ -268,13 +268,13 @@ export const drilled = (p: VerbsProgress, cards: Card[]): VerbsProgress => {
 // How many drums were ever touched rightly on this phone, and whether the one without る was: until then a hand shows it.
 const TAUGHT = "nihongo-speak:senba-taught";
 // small: whether a window of the tower of three was. hid: how many cards there were with only the meaning of the verb: at first it is shown for a moment.
-export type Taught = { n: number; ped: boolean; small: boolean; hid: number };
+export type Taught = { n: number; ped: boolean; small: boolean; hid: number; cut: number };
 export function readTaught(): Taught {
   try {
     const t = JSON.parse(localStorage.getItem(TAUGHT) ?? "null") as Taught | null;
-    return { n: t?.n ?? 0, ped: !!t?.ped, small: t?.small ?? (t?.n ?? 0) > 20, hid: t?.hid ?? 0 };
+    return { n: t?.n ?? 0, ped: !!t?.ped, small: t?.small ?? (t?.n ?? 0) > 20, hid: t?.hid ?? 0, cut: t?.cut ?? 0 };
   } catch {
-    return { n: 0, ped: false, small: false, hid: 0 };
+    return { n: 0, ped: false, small: false, hid: 0, cut: 0 };
   }
 }
 const keep = (q: Taught): Taught => {
@@ -290,6 +290,11 @@ export const learnt = (key: Key) => {
 export const hidOnce = () => {
   const t = readTaught();
   return keep({ ...t, hid: Math.min(99, t.hid + 1) });
+};
+
+export const cutOnce = () => {
+  const t = readTaught();
+  return keep({ ...t, cut: Math.min(99, t.cut + 1) });
 };
 
 // ---- 60 秒快弹 ----

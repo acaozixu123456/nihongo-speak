@@ -62,6 +62,8 @@ const asVerb = (src: Src, cls: "5" | "1"): Verb => {
 // The endings that a verb without its る takes in a longer shape: 食べ られる, 食べ させる.
 const long = (add: string, cls: Cls) => (cls !== "1" ? add : add.replace(/^え(?=る)/, "られ").replace(/^え(?=ない)/, "られ").replace(/^れる/, "られる").replace(/^せる/, "させる").replace(/^される/, "させられる"));
 
+// What it means, where it is told by itself.
+export const zhOf = (v: Verb) => ZH[v.id] ?? v.zh.replace(/[(（].*?[)）]/, "");
 export function grow(v: Verb, way: Way): Link[] {
   let src = v.src, cls: Cls = v.cls === "1" ? "1" : "5";
   return way.puts.map((p) => {
@@ -81,11 +83,17 @@ export function grow(v: Verb, way: Way): Link[] {
       if ("むぶぬぐ".includes(last) && cls === "5" && (form === "te" || form === "ta")) tail = voiced(tail);
       cell = { form, fam: w.fam };
     }
-    const out: Link = { base, last, cls, add: p.add, key, hit, tail, src: base + hit + tail, ja: plain(base + hit + tail), zh: p.zh.replace("＿", ZH[v.id] ?? v.zh.replace(/\(.*?\)/, "")), cell, join: p.join };
+    const out: Link = { base, last, cls, add: p.add, key, hit, tail, src: base + hit + tail, ja: plain(base + hit + tail), zh: p.zh.replace("＿", zhOf(v)), cell, join: p.join };
     src = out.src;
     cls = clsOf(p.add);
     return out;
   });
+}
+// 剪线: between which kana the word can be cut to have what it was before this step again: 行かなけれ｜ば or 行かな｜ければ,
+// and the last that stays turns back into い. A word that came in by itself goes whole: 行かなければ｜なりません.
+export function cutsOf(l: Link): [number, number] {
+  const n = [...plain(l.base)].length;
+  return l.join ? [n + 1 - l.join.length, n + 1 - l.join.length] : [n, n + l.hit.length];
 }
 // The windows there are for it, and what they say.
 export function towersOf(l: Link): { keys: Key[]; labels: Partial<Record<Key, string>> } {

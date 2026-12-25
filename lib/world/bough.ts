@@ -14,6 +14,7 @@ const KINDS: Partial<Record<Country, Kind>> = {
   aki: { stone: rgb(0x6a5a5c), bark: rgb(0x33201c), cols: [rgb(0xd8402a), rgb(0xf07030), rgb(0xa82a2c), rgb(0xf2a03c)], dress: "pads", y: 0.8, x: 11.4 },
   fuyu: { stone: rgb(0xc8d6ee), bark: rgb(0x2e2830), cols: [rgb(0x24564e), rgb(0x1c4444), rgb(0x2f6a58)], dress: "pine", y: 0.8, x: 11.4 },
 };
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 export const LEAN = 12; // metres before the glass
 const EYE = 7; // how high the glass hangs where there are any
 
@@ -145,7 +146,7 @@ export class Boughs {
   private up = 0;
   constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) } }));
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) }, uOpen: { value: 0 } }));
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     this.group.visible = false;
@@ -161,14 +162,21 @@ export class Boughs {
     this.off.value = -s;
     this.aside.value.set(x, 1, slope, 0);
     this.up = 0;
+    this.drawn = false;
     this.front.value = s - 1;
     return true;
   }
+  // Drawn aside like a curtain: the way to a window goes right under them.
+  part() {
+    this.drawn = true;
+  }
+  private drawn = false;
   // Behind the glass it is done.
   step(at: number, dt: number) {
     if (this.s < at - 14 || this.s > at + 400) this.group.visible = false;
     if (!this.group.visible) return;
-    this.up = Math.min(1, this.up + dt * 0.9);
+    this.up = clamp(this.up + dt * (this.drawn ? -3.4 : 0.9), 0, 1);
+    if (this.drawn && !this.up) this.group.visible = false;
     this.front.value = this.s + this.up * this.e.u.uSpan.value * 2.05;
   }
 }

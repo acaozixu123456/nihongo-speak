@@ -157,9 +157,11 @@ void main(){
 // ---- Paper ----
 export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
-uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2], uPeak;
+uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
+// On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
+bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
 void main(){
   vec3 p=position, q=piv; q.z+=uOff; float f=nor.w*127./32.; bool land=f>1.5&&f<2.5; bool still=f>2.5;
@@ -171,6 +173,7 @@ void main(){
   if(!land&&!still&&uStill<.5) for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)||(fract(f)>.1&&inSight(uSight[k],s,piv.x+wayX(q.z),floor(fract(f)*8.+.5)*2.5))) t*=1.-c.w; }
   // Nothing stands where a mountain comes up. uPeak: where along the way, how far to the sides, how far along, how much.
   if(!land&&!still&&uStill<.5&&uPeak.w>0.){ vec2 d=vec2(piv.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) t*=1.-uPeak.w; }
+  if(!land&&!still&&uStill<.5&&uOpen>0.&&onWay(s,piv.x)) t*=1.-uOpen;
   float b=t-1.; float e=1.+2.4*b*b*b+1.4*b*b;
   vec3 n=nor.xyz;
   if(land){ p.y*=mix(.05,1.,land0); }
@@ -240,12 +243,14 @@ void main(){
 
 // ---- Halos round the lamps ----
 export const HALO_VERT = /* glsl */ `
-in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak;
+in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
+// On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
+bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
-  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } vQ=position.xy; vW=q;
+  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } if(uOpen>0.&&onWay(s,at.x)) on*=1.-uOpen; vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.z));
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `

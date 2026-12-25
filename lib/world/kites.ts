@@ -1,6 +1,7 @@
 // 連凧: the word that has been made flies on kites, a kite to each kana on one string, each piece of it of its own paper.
 // They stand side by side across the picture, over the crane that pulls them, to be read from left to right. The paper of
-// the window just gone through, whole, with its kana on it, is what the first of the new ones is made of.
+// the window just gone through, whole, with its kana on it, is what the first of the new ones is made of. And the string can
+// be cut (剪线): what hangs behind the cut goes off on the wind in one piece, and the last that stays turns over.
 import * as THREE from "three";
 import type { Engine } from "./engine";
 import { COMMON, HAZE, PAL_N } from "./glsl";
@@ -11,7 +12,7 @@ export type Kana = { ch: string; part: number };
 export const PAPERS: RGB[] = [[0.80, 0.10, 0.045], [0.05, 0.13, 0.52], [0.03, 0.34, 0.20], [0.33, 0.07, 0.47], [0.66, 0.05, 0.22]];
 const MAX = 16, CELL = 256;
 // How long the paper of a window stays over the crane, and when it is where it belongs, in seconds.
-const HELD = 0.42, LAND = 0.8;
+const HELD = 0.36, LAND = 0.68;
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const ease = (k: number) => k * k * (3 - 2 * k);
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -31,7 +32,7 @@ export class Kites {
   private last: THREE.ShaderMaterial;
   private cv = document.createElement("canvas");
   private tex: THREE.CanvasTexture;
-  private word: (Kana & { born: number; turned: boolean })[] = [];
+  private word: (Kana & { born: number; turned: boolean; cell: number })[] = [];
   out = 0; // how far the string is let out
   private now = 0;
   private gap = 0; // from one to the next, in pixels
@@ -39,6 +40,17 @@ export class Kites {
   private paper: { t: number; p: P3; size: number; at: number; n: number } | null = null;
   // Which of them is being said, counted from 0; under 0: none.
   sung = -9;
+  // ---- 剪线 ----
+  private mid = 0; // which of them hangs in the middle of the page
+  private seats: [number, number][] = []; // where each of them hangs, in pixels
+  // What has been cut off. fly: with the wind, one behind the other; if not, it turns over where it is.
+  private loose: { cell: number; part: number; x: number; y: number; j: number; i: number; t: number; size: number; fly: boolean }[] = [];
+  private waitTo = 0;
+  private pull: { at: number; t: number } | null = null; // cut where it doesn't give
+  private edge: { x: number; y: number; t: number }[] = []; // the way of the finger
+  beads = 0; // how much the places are shown where it can be cut
+  private beaded = 0;
+  notch = -1; // the one to cut at, when it is to be shown
   constructor(e: Engine) {
     const W = 6, H = 4, pos: number[] = [], ix: number[] = [];
     for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) pos.push(-1 + (2 * i) / W, -1 + (2 * j) / H, 0);
@@ -46,7 +58,7 @@ export class Kites {
     this.geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
     this.geo.setIndex(ix);
     const mk = (n: string) => {
-      const b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 5 * 4), 4);
+      const b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 9 * 4), 4);
       b.setUsage(THREE.DynamicDrawUsage);
       this.geo.setAttribute(n, b);
       return b;
@@ -71,7 +83,10 @@ export class Kites {
   }
   draw(gl: THREE.WebGLRenderer, cam: THREE.Camera, k: number) {
     const was = this.mesh.material;
-    this.last.uniforms.uOver.value = Math.max(0.001, k);
+    // Not while they are drawn in: that would be a small bright knot in the middle of nothing.
+    const seen = this.paper ? 1 : clamp((this.out - 0.45) / 0.4, 0, 1);
+    if (seen <= 0) return;
+    this.last.uniforms.uOver.value = Math.max(0.001, k * seen);
     this.mesh.material = this.last;
     gl.setRenderTarget(null);
     gl.render(this.mesh, cam);
@@ -95,12 +110,61 @@ export class Kites {
     let same = 0;
     while (same < w.length && this.word[same]?.ch === w[same].ch && this.word[same].part === w[same].part) same++;
     const there = P ? P.t + LAND : 0;
+    const kept = this.word.slice(0, same);
     this.word = w.map((k, i) => {
-      if (i < same) return this.word[i];
+      if (i < same) return kept[i];
       const turned = !!P && i >= P.at && i < P.at + P.n;
-      return { ...k, turned, born: turned ? there : P && i >= P.at + P.n ? there + 0.07 * (i - P.at - P.n) : this.now + 0.06 * (i - same) };
+      return { ...k, turned, cell: -1, born: turned ? there : P && i >= P.at + P.n ? there + 0.07 * (i - P.at - P.n) : this.now + 0.06 * (i - same) };
     });
     this.write(this.kana);
+  }
+  // Cut before the at-th of them; word: what stays, whose last kana may be another now, which is on the back of it.
+  cut(at: number, word: Kana[]) {
+    let same = 0;
+    while (same < word.length && this.word[same]?.ch === word[same].ch && this.word[same].part === word[same].part) same++;
+    const size = this.gap, seat = (i: number) => this.seats[i] ?? [0, 0];
+    this.loose = this.word.slice(same).map((k, q) => {
+      const i = same + q, [x, y] = seat(i);
+      return { cell: k.cell, part: k.part, x, y, i, j: i - at, t: this.now, size, fly: i >= at };
+    });
+    this.word = word.map((k, i) => (i < same ? this.word[i] : { ...k, cell: -1, turned: true, born: this.now + 0.36 + 0.06 * (i - same) }));
+    this.pull = null;
+    this.notch = -1;
+    this.waitTo = this.now + 0.42;
+    this.write(this.kana);
+  }
+  // Cut where the string only gives, and springs back.
+  strain(at: number) {
+    this.pull = { at, t: this.now };
+  }
+  // The finger at work: it leaves a line of light.
+  blade(x: number, y: number) {
+    this.edge.push({ x, y, t: this.now });
+    if (this.edge.length > 14) this.edge.shift();
+  }
+  // Between the one before and the i-th of them, on the page.
+  between(i: number): [number, number] {
+    const a = this.seats[i - 1], b = this.seats[i];
+    return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : (a ?? b ?? [0, 0]);
+  }
+  // Where a finger that went from a to b crosses the string: between which of them, as a number with a fraction; 1 is the
+  // middle between the first and the second. A tap counts as well.
+  crossed(a: [number, number], b: [number, number]): number | null {
+    const S = this.seats, n = S.length, g = this.gap;
+    if (n < 2) return null;
+    const line = (x: number) => {
+      const q = clamp((x - S[0][0]) / g, 0, n - 1), i = Math.min(n - 2, Math.floor(q));
+      return S[i][1] + (S[i + 1][1] - S[i][1]) * (q - i);
+    };
+    const da = a[1] - line(a[0]), db = b[1] - line(b[0]);
+    let x: number;
+    if (a[0] === b[0] && a[1] === b[1]) {
+      if (Math.abs(da) > Math.max(30, g * 0.9)) return null;
+      x = a[0];
+    } else if (da * db > 0 || da === db) return null;
+    else x = a[0] + (b[0] - a[0]) * (da / (da - db));
+    const q = (x - S[0][0]) / g + 0.5;
+    return q < 0.2 || q > n - 0.2 ? null : q;
   }
   private kana = "";
   private write(kana: string) {
@@ -112,7 +176,17 @@ export class Kites {
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.font = `800 ${CELL * 0.82}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
-    [...this.word.map((w) => w.ch), ...Array<string>(MAX - 1 - this.word.length).fill(""), kana].forEach((ch, i) => {
+    // Each has a cell of the picture for as long as it is there.
+    const used = new Set([...this.word, ...this.loose].map((w) => w.cell));
+    let free = 0;
+    for (const w of this.word)
+      if (w.cell < 0) {
+        while (used.has(free) && free < MAX - 1) free++;
+        if (free >= MAX - 1) (this.loose = []), (free = [...Array(MAX - 1).keys()].find((c) => !this.word.some((q) => q.cell === c)) ?? 0);
+        used.add((w.cell = free));
+      }
+    this.drawn = [...this.drawn.filter((d) => this.loose.some((l) => l.cell === d.cell) && !this.word.some((w) => w.cell === d.cell)), ...this.word.map((w) => ({ cell: w.cell, ch: w.ch }))];
+    [...this.drawn, { cell: MAX - 1, ch: kana }].forEach(({ cell: i, ch }) => {
       if (!ch) return;
       g.save();
       g.translate((i % 4) * CELL + CELL / 2, Math.floor(i / 4) * CELL + CELL / 2);
@@ -122,6 +196,7 @@ export class Kites {
     });
     this.tex.needsUpdate = true;
   }
+  private drawn: { cell: number; ch: string }[] = [];
   middle: P3 = [0, 0, 0];
   get any() {
     return this.word.length > 0;
@@ -131,10 +206,17 @@ export class Kites {
     this.out = near(this.out, on && this.any ? 1 : 0, on ? 6 : 8, dt);
     if (this.paper && this.now - this.paper.t > LAND + 0.02) this.paper = null;
     const P = this.paper, t = this.now;
-    this.mesh.visible = (this.any && this.out > 0.02) || !!P;
+    this.mesh.visible = (this.any && this.out > 0.02) || !!P || !!this.loose.length;
     if (!this.mesh.visible) return void (this.geo.instanceCount = 0);
     const { m, p, W, H } = o.sight, N = Math.max(1, this.word.length), big = kiteSize(N, W, o.tall);
-    this.gap = this.gap && this.out > 0.05 ? near(this.gap, big, 7, dt) : big;
+    // Just cut, they hang still for a moment, until what was cut off is out of the way; then they draw together.
+    const still = this.gap && this.out > 0.05, slow = t < this.waitTo ? 0 : 5;
+    this.gap = still ? near(this.gap, big, slow, dt) : big;
+    this.mid = still ? near(this.mid, (N - 1) / 2, slow, dt) : (N - 1) / 2;
+    this.beaded = near(this.beaded, this.beads, 6, dt);
+    this.loose = this.loose.filter((l) => t - l.t < (l.fly ? 1.25 : 0.36));
+    this.edge = this.edge.filter((q) => t - q.t < 0.24);
+    if (this.pull && t - this.pull.t > 1.1) this.pull = null;
     const g = this.gap, px = (2 * o.off) / H / p[5]; // metres to the pixel, where they are
     const R0 = new THREE.Vector3(m[0], m[1], m[2]), U0 = new THREE.Vector3(m[4], m[5], m[6]), B0 = new THREE.Vector3(m[8], m[9], m[10]);
     // A place on the page, off metres before the glass.
@@ -144,10 +226,13 @@ export class Kites {
     };
     const mix3 = (a: P3, b: P3, k: number): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     // They lie on a bow, and a wave runs along it.
-    const seat = (i: number): P3 => {
-      const c = i - (N - 1) / 2, e = c / Math.max(2.5, N / 2);
-      return page(W / 2 + c * g + o.sway + Math.sin(t * 1.3 + i * 0.4) * g * 0.05, H * o.row + e * e * g * 0.34 + Math.sin(t * 2.3 - i * 0.62) * g * 0.13, o.off + Math.sin(t * 1.9 - i * 0.5) * 0.12);
+    const pa = this.pull ? t - this.pull.t : 0, taut = this.pull ? g * 0.55 * Math.sin((Math.min(1, pa / 0.1) * Math.PI) / 2) * Math.exp(-5 * Math.max(0, pa - 0.1)) * Math.cos(19 * Math.max(0, pa - 0.1)) : 0;
+    const spot = (i: number): [number, number] => {
+      const c = i - this.mid, e = c / Math.max(2.5, this.mid + 0.5), d = this.pull ? i - this.pull.at + 0.5 : 0;
+      return [W / 2 + c * g + o.sway + Math.sin(t * 1.3 + i * 0.4) * g * 0.05 + (this.pull ? Math.sign(d) * taut * Math.exp(-(Math.abs(d) - 0.5) * 0.45) : 0), H * o.row + e * e * g * 0.34 + Math.sin(t * 2.3 - i * 0.62) * g * 0.13];
     };
+    const seat = (i: number): P3 => page(...spot(i), o.off + Math.sin(t * 1.9 - i * 0.5) * 0.12);
+    this.seats = this.word.map((_, i) => spot(i));
     let n = 0;
     const put = (q: P3, size: number, r: THREE.Vector3, kind: number, u: THREE.Vector3, cell: number, c: RGB, glow: number) => {
       this.a.iAt.setXYZW(n, q[0], q[1], q[2], size);
@@ -193,16 +278,44 @@ export class Kites {
         if (s < 0.004) return;
         const w = Math.sin(t * 1.9 - i * 0.8) * 0.07, r = R0.clone().multiplyScalar(Math.cos(w)).addScaledVector(U0, Math.sin(w)), u = U0.clone().multiplyScalar(Math.cos(w)).addScaledVector(R0, -Math.sin(w)), c = PAPERS[k.part % PAPERS.length], fresh = Math.max(0, 1 - age * 0.35);
         const at: P3 = [q![0] + U0.x * sung * s * 0.4, q![1] + U0.y * sung * s * 0.4, q![2] + U0.z * sung * s * 0.4];
-        put(at, s, r.clone().multiplyScalar(turn), 0, u, i, c, 0.25 + fresh * 0.6 + sung * 0.8);
+        put(at, s, r.clone().multiplyScalar(turn), 0, u, k.cell, c, 0.25 + fresh * 0.6 + sung * 0.8);
         put([at[0] - u.x * s * 1.1, at[1] - u.y * s * 1.1, at[2] - u.z * s * 1.1], s, r, 2, u, i, c, 0.25 + fresh * 0.4);
       });
+      // Where it can be cut a bead of light sits on the string; where it should be, a line stands across it.
+      for (let i = 1; i < N && this.beaded > 0.02; i++) {
+        const [bx, by] = this.between(i), on = i === this.notch, red = this.pull?.at === i && pa < 0.7, q = page(bx, by, o.off - 0.3), pq = (px * (o.off - 0.3)) / o.off, beat = 0.75 + 0.25 * Math.sin(t * 5);
+        if (on || red) put(q, 1, R0.clone().multiplyScalar(pq * (red ? 2.2 : 2.6 * beat)), 4, U0.clone().multiplyScalar(pq * g * (red ? 0.8 : 0.95)), 0, red ? [2.6, 0.16, 0.08] : [0.5, 2.6, 0.9], 0);
+        else put(q, 1, R0.clone().multiplyScalar(pq * 2.6 * this.beaded), 4, U0.clone().multiplyScalar(pq * 3.6 * this.beaded), 0, [2.2, 1.7, 0.8], 0);
+      }
+    }
+    // Off on the wind: as we fly on they come towards the glass, and past it.
+    const flown = this.loose.filter((l) => l.fly).map((l) => {
+      const a = t - l.t, late = Math.max(0, a - 0.02 * l.j), f = 1 / Math.max(0.16, 1 - 0.62 * late * late), wave = Math.sin(a * 8 - l.j * 0.75) * l.size * Math.min(0.75, a * 1.5);
+      const x = W / 2 + (l.x - W / 2) * f + 46 * a + 210 * a * a, y = H * 0.52 + (l.y - H * 0.52) * f + wave - 26 * a;
+      return { l, a, q: page(x, y, o.off / f), s: (l.size * 0.47 * px), w: Math.sin(a * 6 - l.j * 0.9) * Math.min(0.6, a * 1.2), turn: 1 - 0.75 * Math.min(1, a * 1.6) * (0.5 + 0.5 * Math.sin(a * 7 - l.j * 1.1)) };
+    });
+    flown.forEach(({ l, q, s, w, turn }, x) => {
+      const r = R0.clone().multiplyScalar(Math.cos(w)).addScaledVector(U0, Math.sin(w)), u = U0.clone().multiplyScalar(Math.cos(w)).addScaledVector(R0, -Math.sin(w)), c = PAPERS[l.part % PAPERS.length];
+      if (x) string(flown[x - 1].q, q);
+      put(q, s, r.clone().multiplyScalar(turn), 0, u, l.cell, c, 0.4);
+      put([q[0] - u.x * s * 1.1, q[1] - u.y * s * 1.1, q[2] - u.z * s * 1.1], s, r, 2, u, l.j, c, 0.3);
+    });
+    // And what stays turns over.
+    for (const l of this.loose) if (!l.fly) put(seat(l.i), l.size * 0.47 * px, R0.clone().multiplyScalar(Math.max(0.03, 1 - ease(clamp((t - l.t - 0.08) / 0.26, 0, 1)))), 0, U0, l.cell, PAPERS[l.part % PAPERS.length], 0.5);
+    // The way of the finger.
+    for (let i = 1; i < this.edge.length; i++) {
+      const a = this.edge[i - 1], b = this.edge[i], off = o.off - 0.8, A = page(a.x, a.y, off), B = page(b.x, b.y, off);
+      M.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+      if (M.length() < 1e-4) continue;
+      const wide = ((px * off) / o.off) * 4.5 * (i / this.edge.length) * (1 - (t - b.t) / 0.24);
+      put([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], 1, M.clone().multiplyScalar(0.54), 5, M.clone().cross(B0).normalize().multiplyScalar(wide), 0, [3.2, 2.7, 1.7], 0);
     }
     for (const b of Object.values(this.a)) b.needsUpdate = true;
     this.geo.instanceCount = n;
   }
 }
 
-// iR.w: 0 a kite, 1 a piece of the string, 2 a tail, 3 a kana by itself.
+// iR.w: 0 a kite, 1 a piece of the string, 2 a tail, 3 a kana by itself, 4 a bead of light, 5 a line of it.
 const VERT = /* glsl */ `
 in vec4 iAt; in vec4 iR; in vec4 iU; in vec4 iC; out vec2 vQ; out vec3 vW; out vec3 vN; flat out vec4 vC; flat out vec2 vK;
 void main(){ vec2 q=position.xy; float k=iR.w; vec3 N=cross(normalize(iR.xyz),normalize(iU.xyz)), p=iAt.xyz; float s=iAt.w; vN=N;
@@ -217,6 +330,7 @@ const FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in vec3 vN; flat in vec4 vC; flat in vec2 vK; out vec4 o; uniform sampler2D uKana, uPaper; uniform float uClip, uOver;
 void paint(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
   vec3 L=SUN(i).xyz; float nl=dot(n,L); vec3 light=mix(AGND(i).rgb,ASKY(i).rgb,n.y*.5+.5)*1.15+KEY(i).rgb*(.35+.65*max(nl,0.)+.6*max(-nl,0.)); vec3 c, cream=vec3(.98,.90,.74);
+  if(vK.x>3.5){ if(vK.x<4.5&&abs(vQ.x)+abs(vQ.y)>1.) discard; o=vec4(vC.rgb,1.); return; }
   if(vK.x<.5){ vec2 a=abs(vQ); float ed=min(1.-a.x,1.-a.y-.13*a.x*a.x); if(ed<0.) discard; float w=fwidth(ed)+1e-4;
     vec2 u=vQ*vec2(.92,1.12)*.60+.5, cell=vec2(mod(vK.y,4.),floor(vK.y/4.)); float ink=texture(uKana,(cell+clamp(u,.01,.99))/4.).r;
     float rim=smoothstep(.055-w,.055+w,ed)*(1.-smoothstep(.115-w,.115+w,ed)), rib=max(1.-smoothstep(.0,.05,abs(vQ.x)),1.-smoothstep(.0,.06,abs(vQ.y-.42)));
