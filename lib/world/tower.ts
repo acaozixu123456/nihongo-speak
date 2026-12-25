@@ -24,6 +24,7 @@ const ALL = [...FIVE, ...THREE_, GATE];
 const ORDER = ALL.map((s) => s.key);
 const paneW = (s: Storey) => (s.key === "ped" ? 4.4 : s.w * 0.74);
 export const SEAT = Object.fromEntries(ALL.map((s) => [s.key, { x: s.cx, y: s.y0 + SILL + PANE / 2, z: s.w / 2, w: paneW(s), h: PANE, y0: s.y0, deep: s.w }])) as Record<Key, Seat>;
+export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
 export const SPAN = { left: -13, right: 11, top: 26.6 }; // how much of the picture they need
 const BLACK: Key[] = ["tsu", "n", "ii"];
 export type PaneState = 0 | 1 | 2 | 3; // calm, right, wrong, this one
@@ -31,7 +32,7 @@ export type PaneState = 0 | 1 | 2 | 3; // calm, right, wrong, this one
 type Style = { body: RGB; post: RGB; tile: RGB; rail: RGB; gold: RGB; stone: RGB[]; screen: RGB; art: { wood: RGB; leaf: RGB[] }; snow?: number };
 const STYLE: Record<Country, Style> = {
   haru: { body: rgb(0x4a2c34), post: rgb(0xb23a28), tile: rgb(0x3a4274), rail: rgb(0xc8432c), gold: rgb(0xf0b850), stone: [rgb(0x6a6078), rgb(0x7a7086), rgb(0x5a526c)], screen: rgb(0xe8b04a), art: { wood: rgb(0x3a2020), leaf: [rgb(0xff9ab8), rgb(0xffc4d2), rgb(0xf0789c)] } },
-  natsu: { body: rgb(0x33302c), post: rgb(0xb8371f), tile: rgb(0x27504e), rail: rgb(0xb8371f), gold: rgb(0xe8b04a), stone: [rgb(0x46545a), rgb(0x55656a), rgb(0x3a484c)], screen: rgb(0xe0a848), art: { wood: rgb(0x33241a), leaf: [rgb(0x2f8a5c), rgb(0x4aa468), rgb(0x1f6a54)] } },
+  natsu: { body: rgb(0x33302c), post: rgb(0xb8371f), tile: rgb(0x27504e), rail: rgb(0xb8371f), gold: rgb(0xe39a42), stone: [rgb(0x46545a), rgb(0x55656a), rgb(0x3a484c)], screen: rgb(0xd07c3a), art: { wood: rgb(0x33241a), leaf: [rgb(0x2f8a5c), rgb(0x4aa468), rgb(0x1f6a54)] } },
   aki: { body: rgb(0x4a2e22), post: rgb(0x7a4426), tile: rgb(0x40384e), rail: rgb(0x8a3a22), gold: rgb(0xf0b04a), stone: [rgb(0x6a5a5a), rgb(0x7c6a62), rgb(0x584c54)], screen: rgb(0xeaa83e), art: { wood: rgb(0x33201c), leaf: [rgb(0xd8402a), rgb(0xf0702c), rgb(0xb82c2c)] } },
   fuyu: { body: rgb(0x3a3440), post: rgb(0xa83a2c), tile: rgb(0x3c4a66), rail: rgb(0xa83a2c), gold: rgb(0xf0c060), stone: [rgb(0x74849e), rgb(0x8494ae), rgb(0x64748e)], screen: rgb(0xe8b04a), art: { wood: rgb(0x33241f), leaf: [rgb(0x2a6a5c), rgb(0xf4f8ff), rgb(0x1f5450)] }, snow: 0.24 },
   ten: { body: rgb(0x34386e), post: rgb(0x6a70b8), tile: rgb(0x262c62), rail: rgb(0x8c92d8), gold: rgb(0xf4cc7a), stone: [rgb(0x5a62a8), rgb(0x6a72b8), rgb(0x4c5498)], screen: rgb(0xd8b868), art: { wood: rgb(0x2a2450), leaf: [rgb(0x9aa4ff), rgb(0xd8dcff), rgb(0x6a78e0)] } },
@@ -100,7 +101,7 @@ function eaves(m: Mesher, S: Style, w: number, y: number, inner: number, rise: n
 // and a dark polished way in the middle, lamps on the floor. Open at both ends.
 function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number, seed: number) {
   const R = rng(seed * 7 + 5), nb = 4, bay = (W * 2 - 0.2) / nb, z = (k: number) => W - 0.1 - k * bay, H = top - y, black: RGB = [0.05, 0.025, 0.03];
-  const lac = mix(S.post, black, 0.74), mat = rgb(0x8c7c48), hem = mix(S.tile, black, 0.5), gold = mix(S.screen, S.gold, 0.35), red = mix(S.post, black, 0.28);
+  const lac = mix(S.post, black, 0.74), mat = mix(rgb(0x76683e), S.screen, 0.3), hem = mix(S.tile, black, 0.5), gold = mix(mix(S.screen, S.gold, 0.3), rgb(0xb0602c), 0.32), red = mix(S.post, black, 0.28);
   const mid = Math.min(1.15, pw * 0.42);
   m.jitter = 0.03;
   // Floor and ceiling, bay by bay.
@@ -108,9 +109,10 @@ function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number
     const [a, b] = [z(k), z(k + 1)];
     for (const q of [1, -1]) {
       const put = (x0: number, x1: number, c: RGB, g: number) => m.color(c, g).quad([Math.min(x0, x1), y, a], [Math.max(x0, x1), y, a], [Math.max(x0, x1), y, b], [Math.min(x0, x1), y, b]);
-      put(q * pw, q * (mid + 0.14), mat, 0.1);
+      put(q * pw, q * (mid + 0.14), mat, 0.05);
       put(q * (mid + 0.14), q * mid, hem, 0);
-      put(q * mid, 0, mix(S.body, black, 0.45), 0.1);
+      // Polished: towards the far end it gives back the light from outside.
+      put(q * mid, 0, mix(mix(S.body, black, 0.5), mix(S.tile, [1, 1, 1], 0.12), (k + 0.5) / nb * 0.55), 0.1);
       for (let c = 0; c < 2; c++) {
         const x0 = (q * pw * c) / 2, x1 = (q * pw * (c + 1)) / 2;
         m.color(lac, 0.1).quad([Math.min(x0, x1), top + 0.16, b], [Math.max(x0, x1), top + 0.16, b], [Math.max(x0, x1), top + 0.16, a], [Math.min(x0, x1), top + 0.16, a]);
@@ -126,7 +128,18 @@ function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number
       if (q > 0) f.reverse();
       m.color(c, g).quad(...f, q > 0 ? [tone[1], tone[1], tone[0], tone[0]] : [tone[0], tone[0], tone[1], tone[1]]);
     };
-    for (let k = 0; k < nb; k++) (wall(y, y + 0.34, k, lac, 0, [1, 1]), wall(y + 0.34, y + H * 0.62, k, gold, 0.24, [0.8, 1]), wall(y + H * 0.62, top + 0.16, k, gold, 0.24, [1, 0.5]));
+    // Gold leaf, sheet by sheet: none quite like the next, bright where the lamps reach and deep under the ceiling.
+    const across = 3, up = 5, y0 = y + 0.34, dy = (top + 0.16 - y0) / up, tint = (v: number) => 1.02 - 0.72 * v ** 1.25;
+    for (let k = 0; k < nb; k++) {
+      wall(y, y0, k, lac, 0, [1, 1]);
+      for (let a = 0; a < across; a++)
+        for (let b = 0; b < up; b++) {
+          const w = 0.86 + R() * 0.24, z0 = z(k) - (a / across) * bay, z1 = z0 - bay / across, lo = tint(b / up) * w, hi = tint((b + 1) / up) * w, x = q * pw;
+          const f: [P3, P3, P3, P3] = [[x, y0 + b * dy, z0], [x, y0 + b * dy, z1], [x, y0 + (b + 1) * dy, z1], [x, y0 + (b + 1) * dy, z0]];
+          if (q > 0) f.reverse();
+          m.color(gold, 0.16).quad(...f, q > 0 ? [hi, hi, lo, lo] : [lo, lo, hi, hi]);
+        }
+    }
     // Flat shapes a finger's breadth before the wall: d how far, so that none lies in another.
     let d = 0.012;
     const face = (ps: [number, number][], c: RGB, g = 0.26) => {
@@ -144,8 +157,8 @@ function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number
     };
     const back = q > 0 === (seed % 2 === 0), Z = (t: number) => (back ? -1 : 1) * (W - 0.4) * (1 - 2 * t), Y = (t: number) => y + 0.36 + (H - 0.4) * t;
     // Bands of cloud, gold on gold, and a silver moon in one of them.
-    for (let i = 0; i < 4; i++) pad(Z(0.12 + i * 0.27), Y(0.86 + R() * 0.08), 0.9 + R() * 0.5, 0.2, mix(S.gold, [1, 1, 1], 0.35), 0.42, 10);
-    pad(Z(0.8), Y(0.72), 0.42, 0.42, rgb(0xf4f0e2), 0.5, 14);
+    for (let i = 0; i < 4; i++) pad(Z(0.12 + i * 0.27), Y(0.86 + R() * 0.08), 0.9 + R() * 0.5, 0.2, mix(S.gold, [1, 1, 1], 0.2), 0.26, 10);
+    pad(Z(0.8), Y(0.72), 0.42, 0.42, rgb(0xf4f0e2), 0.4, 14);
     const path: [number, number][] = [[Z(0.06), Y(0)], [Z(0.14), Y(0.24)], [Z(0.24), Y(0.36)], [Z(0.4), Y(0.42)], [Z(0.55), Y(0.58)], [Z(0.72), Y(0.55)], [Z(0.9), Y(0.66)]];
     for (let i = 0; i + 1 < path.length; i++) limb(path[i], path[i + 1], 0.19 - i * 0.025, 0.165 - i * 0.025);
     const twig: [number, number, number][] = [[2, 0.1, 0.32], [3, 0.08, -0.2], [4, 0.06, 0.24], [5, 0.12, -0.18]];
@@ -269,20 +282,21 @@ function rampart(m: Mesher, S: Style, cx: number, w: number, h: number, i: numbe
 }
 // The gate in the foot: its two leaves are the paper window, a passage behind.
 function gate(m: Mesher, S: Style, i: number) {
-  const s = GATE, W = s.w / 2 + 0.36, pw = paneW(s) / 2, top = SILL + PANE;
+  const s = GATE, W = s.w / 2 + 0.36, pw = paneW(s) / 2, top = SILL + PANE, DEEP = 3.2;
   rampart(m, S, s.cx, s.w, FOOT, i, { gate: pw * 2 + 0.9 });
   m.obj(s.cx, s.y0, i * 0.01, 0, GROW);
   m.foot = 0;
   for (const z of [1, -1]) {
     for (const q of [1, -1]) {
-      m.color(S.post).box(0.5, top + 0.5, 0.5, q * (pw + 0.28), -0.4, z * W);
+      m.color(S.post).box(0.5, top + 0.4, 0.5, q * (pw + 0.28), -0.3, z * W);
+      m.color(S.stone[2]).box(0.72, DEEP - 0.3, 0.66, q * (pw + 0.28), -DEEP, z * W, { no: "b" });
       m.color(S.gold).box(0.56, 0.2, 0.56, q * (pw + 0.28), 0.1, z * W, { no: "tb" }).box(0.56, 0.16, 0.56, q * (pw + 0.28), top - 0.3, z * W, { no: "tb" });
       chochin(m, [q * (pw + 1.05), top + 0.1, z * (W + 0.4)], 0.32, rgb(0xff9a50), { light: 1.1, reach: 6, halo: 1.3 });
     }
     m.color(S.post).box(pw * 2 + 2.4, 0.44, 0.62, 0, top + 0.02, z * W);
     m.color(S.gold).box(pw * 2 + 2.5, 0.1, 0.66, 0, top + 0.18, z * W, { no: "tb" });
-    // The step up to it.
-    m.color(S.stone[1]).box(pw * 2 + 0.2, SILL, 0.5, 0, 0, z * W, { no: "b" });
+    // The step up to it, which goes on down: above the clouds one sees under it.
+    m.color(S.stone[1]).box(pw * 2 + 0.2, SILL + DEEP, 0.5, 0, -DEEP, z * W, { no: "b" });
     m.color(S.post).box(pw * 2 + 0.2, 0.1, 0.56, 0, SILL - 0.1, z * W, { no: "b" });
     // A small roof of its own over the way in.
     const n = 10, L = pw * 2 + 3.4;

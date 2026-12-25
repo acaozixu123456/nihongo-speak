@@ -296,7 +296,7 @@ void main(){
   p+=vec3(sin(uT*(.5+seed.w)+seed.x*30.),sin(uT*(.4+seed.y*.6)+seed.z*20.)*.4,cos(uT*(.6+seed.z)+seed.y*30.))*(uKind.x>.5&&uKind.x<1.5?2.2:1.1);
   vec3 c=uCam+vec3(0.,0.,-b.z*.42); p=mod(p-c+b*.5,b)-b*.5+c; vW=p;
   vec4 v=viewMatrix*vec4(p,1.); float d=-v.z; float sz=uSize*(.6+seed.w*.8); vQ=position.xy;
-  float near=smoothstep(.8,3.,d);
+  float near=smoothstep(1.6,4.6,d);
   if(uKind.x<.5||(uKind.x>1.5&&uKind.x<2.5)){ // petals and leaves turn over as they fall
     float a=uT*(1.2+seed.x*2.)+seed.y*40.,e=uT*(.9+seed.z*1.6)+seed.x*40.; float ca=cos(a),sa=sin(a),ce=cos(e),se=sin(e);
     vec3 q=vec3(position.x*sz,position.y*sz*1.25,0.); q=vec3(q.x*ca,q.y,q.x*sa); q=vec3(q.x,q.y*ce-q.z*se,q.y*se+q.z*ce); v.xyz+=q; vF=abs(ce*ca)*.7+.3; vC=vec4(1.);
@@ -309,10 +309,13 @@ void main(){
   float d=distance(vW,uCam);
   vec3 e=uStar.xyz-vW; vec3 lt=ASKY(i).rgb*1.1+KEY(i).rgb*.6+LAMP(i).rgb*.10+uStarC.rgb*uStar.w/(1.+dot(e,e)*.06);
   if(uKind.x<.5){ // sakura: a notch at the tip
-    float r=length(vec2(q.x*(1.15+.35*q.y),q.y)); a=1.-smoothstep(.86,.94,r+.24*smoothstep(.16,0.,abs(q.x))*smoothstep(.55,1.,q.y)); c=uTint*(.75+.25*q.y)*vF*lt; }
+    float t=clamp(q.y*.5+.5,0.,1.), w=.7*pow(max(sin(3.1416*pow(t+.001,.62)),0.),.75), m=min(w-abs(q.x),.94-.34*max(1.-abs(q.x)*3.4,0.)-q.y); a=smoothstep(0.,max(fwidth(m)*1.4,.02),m);
+    c=mix(uTint*vec3(1.,.72,.8),uTint,smoothstep(-.9,.1,q.y))*(.94+.06*cos(q.x*38.))*vF*lt; }
   else if(uKind.x<1.5){ float r=length(q); a=pow(max(1.-r,0.),2.2); c=uTint*(a*1.4+pow(max(1.-r*3.,0.),2.)*5.)*vC.r; add=1.; }
   else if(uKind.x<2.5){ // maple, five points
-    float t=atan(q.x,q.y), r=length(q); float s=.42+.5*pow(abs(cos(t*2.5*.5*1.0)),3.); s=max(s*step(-.9,cos(t)),.12); a=1.-smoothstep(s-.05,s+.03,r); c=uTint*vF*lt; }
+    float m=min(.035-abs(q.x),min(q.y+.95,.05-q.y)); // its stem, and five lobes that come to a point
+    for(int k=-2;k<3;k++){ float f=float(k), g=f*.92, L=1.-abs(f)*abs(f)*.11; vec2 dr=vec2(sin(g),cos(g)); vec2 z=q+vec2(0.,.12); float u=clamp(dot(z,dr)/L,0.,1.); m=max(m,min(.56*L*sqrt(u)*(1.-u),dot(z,dr)+.02)-abs(z.x*dr.y-z.y*dr.x)); }
+    a=smoothstep(0.,max(fwidth(m)*1.4,.02),m); c=uTint*(.8+.3*q.y)*vF*lt; }
   else { float r=length(q); a=smoothstep(1.,.1,r)*.85; c=uTint*lt; }
   a*=vC.a*uAmt; if(a<.01) discard; c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)*(1.-add));
   o=vec4(c*a,a*(1.-add)); }`;

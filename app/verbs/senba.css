@@ -68,11 +68,11 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-song, .fw-err { position: absolute; z-index: 6; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12dvh); text-align: center; color: #fff; font-family: var(--min); font-weight: 600; font-size: 17px; text-shadow: 0 1px 8px var(--shade); pointer-events: none; animation: fw-song 3.2s both; }
 .fw-err { font-family: var(--sans); font-size: 14px; animation: none; }
 @keyframes fw-song { 0% { opacity: 0; transform: translateY(8px); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.fw-combo { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 7dvh); color: #fff; text-shadow: 0 2px 12px var(--shade), 0 0 2px var(--shade); pointer-events: none; animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 100% 60%; }
+.fw-combo { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 3.4dvh); color: #fff; text-shadow: 0 2px 12px var(--shade), 0 0 2px var(--shade); pointer-events: none; animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 100% 60%; }
 .fw-combo b, .fw-count b { font-family: var(--min); font-size: 46px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fw-combo span, .fw-count span { font-size: 17px; font-weight: 700; margin-left: 3px; }
-.fw-count { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 14dvh); color: #fff; text-shadow: 0 2px 14px var(--shade); pointer-events: none; animation: fw-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
-.fw-count b { font-size: 64px; display: block; text-align: right; }
+.fw-count { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 2.4dvh); display: flex; flex-direction: row-reverse; align-items: center; gap: 18px; color: #fff; text-shadow: 0 2px 14px var(--shade); pointer-events: none; animation: fw-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+.fw-count b { font-size: 58px; }
 .fw-count p { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .fw-count p span { font-family: var(--min); font-size: 30px; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
 .fw-count svg, .fw-tamed svg { width: 42px; height: 32px; filter: drop-shadow(0 1px 5px var(--shade)); }
@@ -164,6 +164,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @keyframes fw-up { from { opacity: 0; transform: translateY(40px); } }
 .fw .fw-skip { position: absolute; inset: 0; z-index: 3; width: 100%; }
 .fw .fw-text { min-height: 40px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px var(--shade); }
+.fw .fw-low > .fw-text { padding: 0 20px; border-radius: 999px; background: rgba(20, 24, 54, 0.42); }
 .fw-note { color: #fff; font-size: 14px; }
 .fw-dots { display: flex; gap: 7px; }
 .fw-dots i { width: 8px; height: 8px; border-radius: 50%; background: #ffdf96; animation: fw-dot 0.9s infinite; }

@@ -20,7 +20,7 @@ import { LIGHTS, type Light, type Season } from "./light";
 import { Plumes } from "./plume";
 import { Boughs, EYE, LEAN } from "./bough";
 import { Doors, type Art } from "./doors";
-import { Rack, SEAT, SPAN } from "./tower";
+import { Rack, SEAT, SPAN, STOREY } from "./tower";
 import { phrasesFor, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
 import { plumage, seedOf, tancho, washi } from "./washi";
@@ -553,7 +553,8 @@ export class Flight {
   // The drums come up ahead with their sounds on them.
   ask(labels: Record<Key, string>, o: { keys?: Key[]; blank?: boolean; quick?: boolean } = {}) {
     this.frame();
-    const stop = this.hold - this.ahead, least = this.s + stop + (o.quick ? 4 : 30), at = this.snap(o.quick ? least : clamp(this.nextS, least, this.s + stop + 84));
+    // One after another they stand just so far apart that the glass, waiting for the answer, has left the last one behind it.
+    const stop = this.hold - this.ahead, near = Math.max(this.s + stop + 4, this.rack.s + this.hold + 9), least = this.s + stop + 30, at = this.snap(o.quick ? near : clamp(this.nextS, least, this.s + stop + 84));
     this.rack = this.racks.find((r) => r !== this.rack) ?? this.racks[0];
     this.rack.set(at, labels, o.keys, o.blank, { c: this.staging ?? this.countryAt(Math.floor(at / LONG)), quick: o.quick });
     this.says = labels;
@@ -1355,7 +1356,7 @@ export class Flight {
     this.shake = 0.3 * big;
     const lc: RGB = [c[0] ** 1.6, c[1] ** 1.6, c[2] ** 1.6];
     this.waveC = [0.5 + lc[0] * 0.9, 0.34 + lc[1] * 0.7, 0.16 + lc[2] * 0.7];
-    this.e.u.uBurst.value.set(p[0], p[1], p[2] + 1.5, (this.place === "natsu" ? 1.2 : 1.6) * big);
+    this.e.u.uBurst.value.set(p[0], p[1], p[2] + 1.5, (this.place === "natsu" ? 0.75 : 0.9) * big);
     this.e.u.uBurstC.value.set(lc[0] + 0.2, lc[1] + 0.1, lc[2], 0);
     const n = this.quickly ? 0.55 : 1, R = seat.w * 0.42, on = -Math.min(58, this.vs) * 1.5;
     this.bits.burst(p, Math.round(54 * n), 9, [1, 0.93, 0.8], { kind: 0, size: 0.2, life: 2.2, r: R, v: [0, 1.5, on] });
@@ -1367,6 +1368,7 @@ export class Flight {
     b?.fx(big > 1 ? "boomL" : "boom", 0.3 + big * 0.22, { rate: 1.15 - big * 0.14, pan: seat.x * 0.06 });
     b?.fx("tear", 0.8, { rate: 0.92 + Math.random() * 0.16, pan: seat.x * 0.08 });
     if (g === "fast" && !d.o.fixed) b?.fx("gold", 0.3, { rate: 1 + Math.min(7, this.combo) * 0.05 });
+    if (!this.quickly) b?.climb(STOREY[d.key]);
     this.leaving = { big, secs: d.o.secs ?? 3.5 };
   }
   protected leaving = { big: 1, secs: 3.5 };
