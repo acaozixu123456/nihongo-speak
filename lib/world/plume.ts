@@ -8,8 +8,8 @@ import type { P3 } from "./kit";
 const PTS = 16;
 type Kind = { at: "tail" | "wing" | "head"; side: number; i: number; long: number; wide: number; rank: number };
 const LIST: Kind[] = [
-  ...[-1, 1].map((k): Kind => ({ at: "tail", side: k * 0.5, i: 1, long: 1.7, wide: 0.13, rank: 1 })),
-  { at: "tail", side: 0, i: 0, long: 2.7, wide: 0.16, rank: 2 },
+  ...[-1, 1].map((k): Kind => ({ at: "tail", side: k * 0.5, i: 1, long: 1.9, wide: 0.13, rank: 2 })),
+  { at: "tail", side: 0, i: 0, long: 2.5, wide: 0.17, rank: 1 },
   ...[-1, 1].map((k): Kind => ({ at: "tail", side: k, i: 2, long: 2.4, wide: 0.145, rank: 2 })),
   ...[-1, 1].map((k): Kind => ({ at: "tail", side: k * 1.7, i: 3, long: 2.7, wide: 0.16, rank: 3 })),
   ...[-1, 1].flatMap((k) => [0, 1, 2].map((i): Kind => ({ at: "wing", side: k, i, long: 1.15 - i * 0.2, wide: 0.13, rank: 3 }))),
@@ -23,13 +23,13 @@ const FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; flat in float vR; out vec4 o; uniform float uClip, uGold;
 void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float x=abs(vQ.x), y=vQ.y;
   // A slender shaft with cut barbs, swelling to a drop at its end, and in the drop an eye.
-  float drop=clamp((y-.66)/.34,0.,1.), full=sqrt(max(0.,drop*(1.-drop)))*2.*(.58+.42*drop);
+  float drop=clamp((y-.66)/.34,0.,1.), full=sqrt(max(0.,drop*(1.-drop)))*2.*(.58+.42*drop)*mix(.62,1.,uGold);
   float barb=abs(fract(y*30.-x*1.6)-.5)*2.; float shaft=mix(.30,.50,smoothstep(0.,.4,y))*(1.-.62*smoothstep(.5,.72,y))*(.62+.38*barb);
   float prof=max(shaft*step(y,.9),full*(.92+.08*barb)); if(x>prof) discard;
   float in1=x/max(prof,.02);
   vec3 c=mix(vec3(.72,.03,.05),vec3(1.,.24,.04),smoothstep(.05,.62,y)); c=mix(c,vec3(1.,.40,.05),smoothstep(.5,.9,y)*.8); c=mix(c,vec3(1.,.76,.32),smoothstep(.62,1.,in1)*.75); c=mix(vec3(1.,.72,.28),c,.25+.75*uGold);
   // The eye: a drop within the drop, dusky red about it, with one glint.
-  float ey=(y-.86)*11., eye=length(vec2(vQ.x*(2.5-.7*clamp(ey,-1.,1.)),ey)); c=mix(c,mix(c,vec3(.66,.04,.05),.85),smoothstep(1.35,1.05,eye)); c=mix(c,mix(vec3(1.,.86,.52),mix(vec3(.01,.16,.34),vec3(.03,.50,.50),clamp(ey*.5+.5,0.,1.)),uGold),smoothstep(.86,.74,eye)); c=mix(c,vec3(1.,.90,.62),smoothstep(.17,.10,length(vec2(vQ.x*2.2-.14,ey-.36)))*.9);
+  float ey=(y-.86)*11., eye=length(vec2(vQ.x*(2.5-.7*clamp(ey,-1.,1.)),ey)); c=mix(c,mix(c,vec3(.66,.04,.05),.85),smoothstep(1.35,1.05,eye)*uGold); c=mix(c,mix(vec3(1.,.86,.52),mix(vec3(.01,.16,.34),vec3(.03,.50,.50),clamp(ey*.5+.5,0.,1.)),uGold),smoothstep(.86,.74,eye)*uGold); c=mix(c,vec3(1.,.90,.62),smoothstep(.17,.10,length(vec2(vQ.x*2.2-.14,ey-.36)))*.9*uGold);
   c=mix(c,vec3(1.,.84,.5),smoothstep(.07,.02,x)*step(y,.8)*.8);
   vec3 v=uCam-vW; float d=length(v); vec3 l=ASKY(i).rgb*1.1+KEY(i).rgb*.75+vec3(1.,.66,.34)*.55; vec3 r=c*l; r=mix(r,hazeOf(i,-v/d),airOf(i,vW,d)); if(d<1.6) discard; o=vec4(r,1.); }`;
 

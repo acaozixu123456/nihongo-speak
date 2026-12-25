@@ -22,7 +22,7 @@ export const EYE = 7; // how high the glass stands before the towers
 const covers = (hold: number, x: number, y: number, z: number, r: number) =>
   Object.values(SEAT).some((w) => {
     const k = (hold - w.z) / (LEAN - z);
-    return Math.abs(x * k - w.x) < w.w / 2 + r * k + 0.8 && Math.abs(EYE + (y - EYE) * k - w.y) < w.h / 2 + r * k + 0.45;
+    return Math.abs(x * k - w.x) < w.w / 2 + r * k + 1.2 + 0.13 * w.z && Math.abs(EYE + (y - EYE) * k - w.y) < w.h / 2 + r * k + 0.9;
   });
 
 // A blossom of five folded petals, open towards n.
@@ -84,7 +84,7 @@ function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number) {
       m.sway = 0.2;
       for (const [t, n, r, h] of [[1, 34, 0.95, 0.5], [0.55, 18, 0.8, 0.36]]) {
         const a = on(t);
-        if (free(a, r * 0.85)) posy(m, a, r, h, n, 0.18, k.cols);
+        if (free(a, r + 0.14)) posy(m, a, r, h, n, 0.18, k.cols);
       }
       // What hangs down, as long as it covers no window.
       for (let i = 0; i < 9; i++) {
@@ -107,7 +107,7 @@ function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number) {
       for (let i = 0; i < 6; i++) {
         const a = on(0.25 + i * 0.15), p: P3 = [a[0] + off(0.9), a[1] - R() * 0.4, a[2] + off(0.9)];
         let r = 0.6 + R() * 0.5;
-        while (r > 0.4 && !free(p, r * 1.15)) r *= 0.85;
+        while (r > 0.4 && !free(p, r * 1.1 + 0.2)) r *= 0.85;
         if (r <= 0.4) continue;
         m.sway = 0.25;
         if (k.dress === "pads") m.leaves(...p, r * 1.2, r * 0.34, 46, 0.24, k.cols, { hollow: 0.7, flat: 0.9 });
@@ -121,15 +121,31 @@ function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number) {
   m.lamp([X(4.6), 6.4, 1.6], 0.9, 6.5, [1, 0.62, 0.3], 0);
 }
 const KEPT = new Map<string, THREE.BufferGeometry>();
+// The two of a country, for a glass that waits so far off. Made ahead of need, since it takes a moment.
+export function grown(c: Country, hold: number): THREE.BufferGeometry | null {
+  const k = KINDS[c], id = c + Math.round(hold);
+  if (!k) return null;
+  let g = KEPT.get(id);
+  if (!g) {
+    const m = new Mesher(rng(23));
+    tree(m, k, 1, hold);
+    tree(m, k, -1, hold);
+    KEPT.set(id, (g = toGeo(m.raw())));
+  }
+  return g;
+}
 export class Boughs {
   readonly group = new THREE.Group();
   s = -1e9;
   private off = { value: 0 };
   private aside = { value: new THREE.Vector4(0, 0, 0, 0) };
   private mesh: THREE.Mesh;
-  constructor(e: Engine) {
+  // How far they have come up: nothing stands between the glass and the windows until it has arrived.
+  private front = { value: -1e9 };
+  private up = 0;
+  constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uClear: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) } }));
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) } }));
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     this.group.visible = false;
@@ -140,22 +156,19 @@ export class Boughs {
     const k = KINDS[c];
     this.group.visible = !!k;
     if (!k) return false;
-    const id = c + Math.round(hold);
-    let g = KEPT.get(id);
-    if (!g) {
-      const m = new Mesher(rng(23));
-      tree(m, k, 1, hold);
-      tree(m, k, -1, hold);
-      KEPT.set(id, (g = toGeo(m.raw())));
-    }
-    this.mesh.geometry = g;
+    this.mesh.geometry = grown(c, hold)!;
     this.s = s;
     this.off.value = -s;
     this.aside.value.set(x, 1, slope, 0);
+    this.up = 0;
+    this.front.value = s - 1;
     return true;
   }
   // Behind the glass it is done.
-  step(at: number) {
+  step(at: number, dt: number) {
     if (this.s < at - 14 || this.s > at + 400) this.group.visible = false;
+    if (!this.group.visible) return;
+    this.up = Math.min(1, this.up + dt * 0.9);
+    this.front.value = this.s + this.up * this.e.u.uSpan.value * 2.05;
   }
 }

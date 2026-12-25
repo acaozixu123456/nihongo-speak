@@ -454,6 +454,58 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
       T.chochin(m, [0, 4.2 * 0.715, 0], 0.3, rgb(0xffb45c), { light: 1.4, reach: 9, halo: 2.6 });
     }
   }
+  // What stands so high that it comes up through the clouds: the last storeys of pagodas, the lintels of great gates,
+  // needles of rock with a pine on each. All of them go down far below the white.
+  const body = dawn ? rgb(0xa8504a) : rgb(0x4a4a8c), tile = dawn ? rgb(0x5c5490) : rgb(0x262c62), leaf = dawn ? [rgb(0x4a7a7a), rgb(0x5c8c82), rgb(0x3f6a74)] : [rgb(0x2f4f8c), rgb(0x3c619c), rgb(0x27437c)];
+  const needle = (x: number, z: number, w: number, h: number) => {
+    const n = 8, k = Array.from({ length: n }, () => 0.78 + R() * 0.44), rows: [number, number][] = [[1.5, -13], [1.18, -3], [0.98, h * 0.45], [0.7, h * 0.8], [0.44, h]], lx = (R() - 0.5) * w * 0.7;
+    m.obj(x, 0, z, R() * 6, GROW);
+    m.foot = 0;
+    m.jitter = 0.07;
+    const at = (i: number, j: number): P3 => {
+      const a = ((i % n) / n) * 6.283 + j * 0.16, q = rows[j][0] * w * k[(i + j * 3) % n];
+      return [Math.cos(a) * q + lx * (rows[j][1] / h) ** 2 * (j ? 1 : 0), rows[j][1] + (j > 1 ? (k[(i * 3 + j) % n] - 1) * w * 0.5 : 0), Math.sin(a) * q];
+    };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) m.color(stone[(i * 5 + j) % 3]).quad(at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    m.color(dawn ? rgb(0xe8c8d8) : rgb(0xb8c4f4));
+    for (let i = 0; i < n; i++) m.tri(at(i + 1, 4), at(i, 4), [lx, h + 0.12, 0]);
+    // The pine leans out over the drop.
+    m.obj(x, 0, z, R() * 6, GROW);
+    m.foot = 0;
+    const trunk: P3[] = [[lx, h - 0.4, 0], [lx + 0.5, h + 1.0, 0.1], [lx + 1.5, h + 1.7, 0], [lx + 2.7, h + 2.5, -0.2]];
+    m.color(rgb(0x3a2a34));
+    for (let i = 0; i < 3; i++) m.stick(trunk[i], trunk[i + 1], 0.24 - i * 0.06, 0.18 - i * 0.05, 5);
+    m.sway = 0.2;
+    for (const [px, py, r] of [[2.7, 2.7, 1.25], [1.2, 2.1, 1.0], [3.7, 2.2, 0.8]] as const) m.leaves(lx + px, h + py, (R() - 0.5) * 0.8, r, r * 0.32, 60, 0.26, leaf, { hollow: 0.6, flat: 0.8 });
+    m.sway = 0;
+  };
+  const tower = (x: number, z: number, w: number, floors: number, sunk: number) => {
+    m.obj(x, -sunk, z, R() * 0.5 - 0.25, GROW);
+    T.pagoda(m, w, floors, { body, tile, lit: 0.9, snow: dawn ? 0 : 0.25 });
+  };
+  const gate = (x: number, z: number, w: number, h: number, sunk: number, yaw: number) => {
+    m.obj(x, -sunk, z, yaw, HINGE);
+    T.torii(m, w, h, w * 0.05, { plaque: true });
+    for (const k of [-0.24, 0.24]) T.chochin(m, [w * k, h * 0.68, 0], w * 0.035, rgb(0xffb45c), { light: 1.2, reach: 9, halo: 2 });
+  };
+  if (kind === 0) {
+    tower(-21, -62, 9, 5, 4);
+    needle(17, -20, 2.4, 9);
+    needle(23, -28, 1.8, 6);
+    gate(20, -78, 15, 17, 5, -0.4);
+  } else if (kind === 1) {
+    needle(-16, -14, 2.1, 8.2);
+    needle(-21.5, -22, 3.1, 13.5);
+    needle(-28, -13, 1.9, 7);
+    tower(19, -58, 7.4, 3, 1);
+    tower(30, -70, 10.5, 5, 4.5);
+  } else {
+    gate(-20, -34, 17, 19, 5.5, 0.4);
+    needle(17.5, -44, 2.6, 11);
+    tower(-27, -76, 10, 5, 4);
+    needle(24, -70, 2.2, 8.4);
+    needle(18.5, -80, 1.7, 6.2);
+  }
   return m;
 }
 

@@ -155,7 +155,9 @@ void main(){
 // ---- Paper ----
 export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
-uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2];
+uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2];
+// Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k+1.8)<8.8+r*k; }
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
 void main(){
   vec3 p=position, q=piv; q.z+=uOff; float f=nor.w*127./32.; bool land=f>1.5&&f<2.5; bool still=f>2.5;
@@ -164,7 +166,7 @@ void main(){
   float k0=uStill>.5?1.:clamp((uFront-s)/uSpan,0.,1.);
   float land0=k0*k0*(3.-2.*k0);
   float t=clamp(((uFront-s)/uSpan-.25-r*.8)*1.1,0.,1.); if(still||uStill>.5) t=1.; else if(!land&&abs(s-uDoor)<5.5) t=0.;
-  if(!land&&!still&&uStill<.5) for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)) t*=1.-c.w; }
+  if(!land&&!still&&uStill<.5) for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(piv.x)<.6&&s>c.x&&s<c.y)||(abs(piv.x)<14.4&&abs(s-c.z)<9.5)||(abs(piv.x)>9.&&abs(piv.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(piv.x)>5.&&abs(piv.x)<9.4&&s>c.z&&s<c.z+62.)||(fract(f)>.1&&inSight(uSight[k],s,piv.x+wayX(q.z),floor(fract(f)*8.+.5)*2.5))) t*=1.-c.w; }
   float b=t-1.; float e=1.+2.4*b*b*b+1.4*b*b;
   vec3 n=nor.xyz;
   if(land){ p.y*=mix(.05,1.,land0); }
@@ -180,7 +182,9 @@ void main(){
   if(uFree.w>.5) w=position+piv+uFree.xyz;
   else if(land){ w=q+p; float m=wayD(w.z); w.x+=wayX(w.z); n=normalize(vec3(n.x,n.y,n.z-m*n.x)); }
   else { float m=uFree.y>.5?uFree.z:wayD(q.z); float l=inversesqrt(1.+m*m); vec2 X=vec2(1.,-m)*l, Z=vec2(m,1.)*l;
-    w=vec3(q.x+wayX(q.z)+uFree.x,q.y+p.y,q.z); w.xz+=X*p.x+Z*p.z; n=vec3(X*n.x+Z*n.z,n.y).xzy; }
+    // What stands by a line of its own is turned to it whole, not thing by thing.
+    if(uFree.y>.5) w=vec3(wayX(uOff)+uFree.x,q.y+p.y,uOff)+vec3(X*piv.x+Z*piv.z,0.).xzy; else w=vec3(q.x+wayX(q.z)+uFree.x,q.y+p.y,q.z);
+    w.xz+=X*p.x+Z*p.z; n=vec3(X*n.x+Z*n.z,n.y).xzy; }
   vW=w; vN=n; vC=col; vA=aux; vL=position+piv; vK=land?land0:t; vS=uFront-s;
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`;
@@ -232,10 +236,12 @@ void main(){
 
 // ---- Halos round the lamps ----
 export const HALO_VERT = /* glsl */ `
-in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW;
+in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2];
+// Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k+1.8)<8.8+r*k; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
-  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)) on*=1.-c.w; } vQ=position.xy; vW=q;
+  for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.z));
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `
@@ -385,15 +391,19 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 export const CLOUD_ROW = 5.4;
 export const CLOUD_VERT = /* glsl */ `
 // Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 edge, row.
-uniform vec3 uCam; uniform vec4 uHole; out vec3 vW; out vec2 vE;
+uniform vec3 uCam; uniform vec4 uHole, uClear[2]; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k; float dx=.34+k*.075; float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
-  float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float a=rounds(q,6.4,s), b=rounds(q+3.,2.3,s+40.);
+  float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
   float top=mix(-3.1+a*.30+b*.30+swell*.8, -3.5+a*.52+b*.42+swell*2.3, smoothstep(5.,14.,side))+smoothstep(12.,60.,side)*2.6;
+  // Heaps of a middling size nearer by, standing alone.
+  float hp=vn(vec2(q*.043+31.,row*.17+5.)); top+=smoothstep(13.,21.,side)*smoothstep(.56,.86,hp)*(2.4+rounds(q,8.,s+17.)*.62);
   // Far out to the sides they pile up into towers.
-  float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,90.,side)*smoothstep(.55,.95,tw)*(15.+rounds(q,17.,s+9.)*.9);
+  float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1);
+  // They bank up softly against the foot of a tower, so that it goes down into them and is not cut off.
+  for(int n=0;n<2;n++){ vec4 c=uClear[n]; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
   float foot=-9.5; vec3 p=vec3(x,mix(foot,top,position.y),z-position.y*.5); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
@@ -541,5 +551,5 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=0; vec3 v=uCam-vW; float dist=
   c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,dist)*.8); o=vec4(c,1.); }`;
 
 // ---- Lights to catch: small folded stars ----
-export const ORB_VERT = /* glsl */ `in vec4 at; out vec2 vQ; out float vK; out vec3 vW; void main(){ vQ=position.xy; vK=at.w; vW=at.xyz+vec3(0.,sin(uT*2.+at.z*.3)*.12,0.); vec4 v=viewMatrix*vec4(vW,1.); v.xy+=position.xy*.95*(.4+.6*at.w); gl_Position=projectionMatrix*v; }`;
-export const ORB_FRAG = /* glsl */ `in vec2 vQ; in float vK; in vec3 vW; out vec4 o; void main(){ float r=length(vQ); if(r>1.||vK<=0.) discard; float t=uT*1.4+vW.z; vec2 q=mat2(cos(t),sin(t),-sin(t),cos(t))*vQ; float a=atan(q.y,q.x), seg=1.25664; float b=mod(a+seg*.5,seg)-seg*.5; float star=r*cos(b)/(.30*(1.-.34*abs(b)/.628)); float in1=1.-smoothstep(.94,1.02,star); float fac=.72+.5*step(0.,b)*in1; vec3 c=vec3(1.,.72,.28)*(in1*2.1*fac+pow(max(1.-r,0.),3.)*.75); float d=distance(vW,uCam); o=vec4(c*vK*smoothstep(1.5,5.,d)*exp(-d*.006),in1*vK*.9); }`;
+export const ORB_VERT = /* glsl */ `in vec4 at; out vec2 vQ; out float vK; out vec3 vW; void main(){ vQ=position.xy; vK=at.w; vW=at.xyz+vec3(0.,sin(uT*2.+at.z*.3)*.12,0.); vec4 v=viewMatrix*vec4(vW,1.); v.xy+=position.xy*.46*(.4+.6*at.w); gl_Position=projectionMatrix*v; }`;
+export const ORB_FRAG = /* glsl */ `in vec2 vQ; in float vK; in vec3 vW; out vec4 o; void main(){ float r=length(vQ); if(r>1.||vK<=0.) discard; float in1=smoothstep(.36,.28,r); vec3 c=vec3(1.,.60,.20)*(in1*1.7+pow(max(1.-r,0.),3.)*.55)+vec3(1.,.9,.7)*smoothstep(.2,.05,length(vQ-vec2(-.08,.1)))*.7; float d=distance(vW,uCam); o=vec4(c*vK*smoothstep(1.5,5.,d)*exp(-d*.006),in1*vK*.9); }`;

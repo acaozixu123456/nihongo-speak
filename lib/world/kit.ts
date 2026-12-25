@@ -267,6 +267,13 @@ export class Mesher {
   // The lamps' light is worked out once, corner by corner, and kept with the paper.
   raw(loop = 0): Raw {
     const { n, pos, piv, nor, aux } = this;
+    // What is tall enough to stand before a window says so beside its fold, and how far it reaches: an eighth more for
+    // every two and a half metres, up to three of them.
+    for (let a = 0, b = 0; a < n; a = b) {
+      let far = 0;
+      for (b = a; b < n && [0, 1, 2].every((k) => piv[b * 3 + k] === piv[a * 3 + k]); b++) if (pos[b * 3 + 1] + piv[b * 3 + 1] > 2.6) far = Math.max(far, 0.1, Math.abs(pos[b * 3]));
+      if (far) for (let i = a, k = Math.min(3, Math.ceil(far / 2.5)) * 4; i < b; i++) nor[i * 4 + 3] += k;
+    }
     if (this.lamps.length) {
       const cells = new Map<number, Lamp[]>();
       const S = 12;
