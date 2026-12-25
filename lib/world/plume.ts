@@ -46,6 +46,7 @@ export class Plumes {
   private gold = { value: 0 };
   waits = false; // before the towers it lets its feathers hang, so that they are never before a window
   private hang = 0;
+  wind: [number, number] = [0, 3.4]; // which way the air drags it, over the ground, and how fast
   constructor(e: Engine) {
     const g = new THREE.BufferGeometry(), n = LIST.length * PTS * 2, at = new Float32Array(n * 3), ix: number[] = [];
     LIST.forEach((_, k) => {
@@ -70,7 +71,7 @@ export class Plumes {
     let any = false;
     this.gold.value += (Math.min(1, Math.max(0, this.rank - 1)) - this.gold.value) * Math.min(1, dt * 4);
     this.hang += ((this.waits ? 1 : 0) - this.hang) * Math.min(1, dt * (this.waits ? 7 : 4));
-    const H = this.hang;
+    const H = this.hang, air = Math.hypot(...this.wind), [wx, wz] = this.wind.map((x) => x / air);
     LIST.forEach((f, k) => {
       const on = this.rank >= f.rank ? 1 : 0;
       this.grown[k] += (on - this.grown[k]) * Math.min(1, dt * (on ? 2.2 : 9));
@@ -88,10 +89,11 @@ export class Plumes {
         const u = i / PTS, a = P[i], b = P[i - 1];
         // The air drags it back, its weight draws it down, and it is never quite still.
         const fan = f.at === "tail" ? f.side * (2.9 + 1.6 * u) : f.at === "head" ? f.side * 2 : f.side * 0.7;
-        let nx = a[0] + (fan + Math.sin(w - u * 5) * 1.0 * u) * dt, ny = a[1] + (-H * (f.at === "head" ? 1.6 : 4.2) + (f.at === "head" ? 2.4 * (1 - u) : f.at === "tail" ? 1.5 * (1 - u) + 0.25 * (1 - Math.abs(f.side) * 0.5) - 1.5 * u * u : -0.5) + Math.cos(w * 0.8 - u * 4) * 0.7 * u) * dt, nz = a[2] + 3.4 * dt;
+        let nx = a[0] + ((fan + Math.sin(w - u * 5) * 1.0 * u) * wz + air * wx) * dt, ny = a[1] + (-H * (f.at === "head" ? 1.6 : 4.2) + (f.at === "head" ? 2.4 * (1 - u) : f.at === "tail" ? 1.5 * (1 - u) + 0.25 * (1 - Math.abs(f.side) * 0.5) - 1.5 * u * u : -0.5) + Math.cos(w * 0.8 - u * 4) * 0.7 * u) * dt, nz = a[2] + air * wz * dt;
         let dx = nx - b[0], dy = ny - b[1], dz = nz - b[2];
         // Never folded back over itself.
-        if (dz < seg * 0.25) dz = seg * 0.25;
+        const low = seg * 0.25 - dx * wx - dz * wz;
+        if (low > 0) (dx += wx * low), (dz += wz * low);
         const l = Math.hypot(dx, dy, dz) || 1;
         (dx /= l), (dy /= l), (dz /= l);
         (nx = b[0] + dx * seg), (ny = Math.max(0.12, b[1] + dy * seg)), (nz = b[2] + dz * seg);

@@ -6,8 +6,8 @@ import {
   FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
-import { breathDeck, chainDeck, openForms, quickKey, sitting, volleyDeck } from "../lib/client/verbs";
-import { WAYS, cutsBack, cutsOf, endsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
+import { breathDeck, chainDeck, foldDeck, openForms, readFolded, quickKey, sitting, volleyDeck, writeFolded } from "../lib/client/verbs";
+import { FLICKS, FOLDS, WAYS, cutsBack, cutsOf, endsOf, flickOf, foldsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -132,6 +132,37 @@ for (const w of WAYS) {
       }
   }
 }
+// 一指成词: written out by hand, with the way each step goes.
+const FOLDED: Record<string, string> = {
+  "f-nakatta": "行く:行かない 行かなかった:tap tap|買う:買わない 買わなかった:tap tap",
+  "f-takatta": "話す:話したい 話したかった:left tap",
+  "f-nakunarimashita": "飲む:飲まない 飲まなくなりました:tap up",
+  "f-takunarimashita": "帰る:帰りたい 帰りたくなりました:left up",
+  "f-toomoimasu": "行く:行こう 行こうと思います:down left|待つ:待とう 待とうと思います:down left|帰る:帰ろう 帰ろうと思います:down left",
+  "f-bayokatta": "書く:書けば 書けばよかった:right tap",
+  "f-nakerebayokatta": "買う:買わない 買わなければ 買わなければよかった:tap right tap",
+  "f-takunakatta": "行く:行きたい 行きたくない 行きたくなかった:left up tap",
+  "f-takunakereba": "飲む:飲みたい 飲みたくない 飲みたくなければ:left up right",
+  "f-nakerebanarimasen": "行く:行かない 行かなければ 行かなければなりません:tap right left",
+};
+for (const w of FOLDS) {
+  for (const t of (FOLDED[w.id] ?? fail(`一指成词 ${w.id}: not written out by hand`) ?? "").split("|").filter(Boolean)) {
+    const [id, want, ways] = t.split(":"), ls = grow(VERB.get(id)!, w);
+    is(ls.map((l) => l.ja).join(" "), want, `一指成词 ${w.id} ${id}`);
+    is(ls.map(flickOf).join(" "), ways, `一指成词 ${w.id} ${id}, which way`);
+  }
+  for (const v of verbsOf(w)) {
+    if (!v) fail(`一指成词 ${w.id}: a verb that isn't there`);
+    else if (v.cls !== "5") fail(`一指成词 ${w.id}: ${v.id} has no row to go along`);
+    else
+      for (const l of grow(v, w)) {
+        const f = foldsOf(l), all = FLICKS.flatMap((k) => f[k] ?? []);
+        grown++;
+        if (all.length < 4 || all.filter((x) => x.ja === l.ja).length !== 1 || new Set(all.map((x) => x.ja)).size !== all.length) fail(`一指成词 ${l.ja}: ${all.map((x) => x.ja).join(" ")}`);
+        if (/[＿()]/.test(l.zh)) fail(`一指成词 ${l.ja}: ${l.zh}`);
+      }
+  }
+}
 // Where the last window is mustn't tell which it is.
 // 剪线: cut where it says, what stays is the word as it was before, but for its last kana.
 for (const w of WAYS)
@@ -171,6 +202,13 @@ for (let i = 0; i < 60; i++) {
     const b = breathDeck(p), may = openForms(p);
     if (b.length < (p === all ? 3 : 2) || new Set(b.map((x) => x.v.id)).size !== b.length || b.some((x) => x.links.length < 3 || x.links.length > 4)) fail(`一气呵成: ${b.map((x) => x.links.at(-1)!.ja).join(" ")}`);
     if (b.some((x) => x.links.some((l) => l.cell && !may.includes(l.cell.form)))) fail("一气呵成, not open yet");
+  }
+  // 一指成词: as many as are open, no verb and no two moves twice.
+  for (const p of [known, all]) {
+    const b = foldDeck(p), may = openForms(p);
+    if (b.length < (p === all ? 3 : 2) || new Set(b.map((x) => x.v.id)).size !== b.length || new Set(b.map((x) => x.links.map(flickOf).join())).size !== b.length) fail(`一指成词: ${b.map((x) => x.links.at(-1)!.ja).join(" ")}`);
+    if (b.some((x) => x.links.some((l) => l.cell && !may.includes(l.cell.form)))) fail("一指成词, not open yet");
+    if (i % 2) writeFolded({ n: i, last: [...readFolded().last.filter((w) => !b.some((x) => x.way === w)), ...b.map((x) => x.way)] });
   }
   if (volleyDeck(all, "tai").some((x) => x.form === "tai" && ["遅れる", "悩む"].includes(x.v.id))) fail("画龙: 遅れたい");
   // 画龙: that ending and two more, and never the same window twice running.

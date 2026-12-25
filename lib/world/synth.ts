@@ -20,6 +20,7 @@ const MS: Record<string, Record<string, number>> = {
     boom: 1500, boomL: 2900, tear: 520, shard: 900, unfold: 1700, whoosh: 1300, rush: 900, gold: 1900, thud: 420, fizz: 700, wood: 260, crackle: 1800,
     slide: 2300, whale: 5200, fold: 1100, flap: 260, splash: 700, tick: 60, gust: 2600, slash: 620, clang: 1500,
     roar: 2900, hyu: 1000,
+    crease: 110, page: 620, haru: 1750, natsu: 1500, aki: 1100, fuyu: 1700, ten: 1900, asa: 2600,
   },
 };
 export const SPEC: Record<string, Record<string, [number, number]>> = {};
@@ -245,6 +246,12 @@ function wind(w: Wave, f: (t: number) => number, a: (t: number) => number, q = 1
   }
   return w;
 }
+// Said once more, from across the valley.
+function echo(w: Wave, secs: number, a: number) {
+  const d = Math.floor(secs * RATE);
+  for (let i = d; i < w.length; i++) w[i] += w[i - d] * a;
+  return w;
+}
 const hill = (t: number, at: number, up: number, down: number) => (t < at ? Math.exp(-(((t - at) / up) ** 2)) : Math.exp(-(((t - at) / down) ** 2)));
 
 const FX: Record<string, (w: Wave) => Wave> = {
@@ -318,10 +325,56 @@ const FX: Record<string, (w: Wave) => Wave> = {
     }
     return w;
   },
+  // A stiff sheet under a finger, a finger's width further; and the same sheet thrown over, which comes down flat.
+  crease: (w) => paper(hiss(w, "band", 2600, 0.9, 0.5, 0.014), 34, (u) => u ** 1.3 * 0.075, [900, 6200], (t) => 2 * Math.exp(-t / 0.05), 0.0026),
+  page: (w) => paper(hiss(struck(wind(paper(w, 210, (u) => u * 0.36, [700, 5600], (t) => 1.5 * hill(t, 0.2, 0.16, 0.12), 0.003), (t) => 420 + 2600 * hill(t, 0.27, 0.2, 0.06), (t) => 1.1 * hill(t, 0.26, 0.15, 0.06), 0.9), [{ f: 172, to: 104, drop: 0.02, a: 1.1, d: 0.045 }], Math.floor(0.335 * RATE)), "low", 1900, 0.8, 1.6, 0.022, Math.floor(0.335 * RATE)), 60, (u) => 0.335 + u ** 2 * 0.2, [1200, 6000], () => 1.1, 0.002),
+  // What one hears of a country the moment its page lies open. Spring: a bush warbler, a long breath and then its three notes.
+  haru: (w) => {
+    let p = 0;
+    const air = new Filter("band", 1500, 5);
+    for (let i = 0; i < w.length; i++) {
+      const t = i / RATE, u = t - 0.82;
+      const f = t < 0.78 ? 1420 + 26 * t : u < 0.13 ? 1900 + 9000 * Math.max(0, u) ** 1.3 : u < 0.27 ? 3350 - 7600 * (u - 0.13) : 2850 - 5200 * Math.min(0.24, u - 0.27);
+      const a = t < 0.78 ? 0.75 * Math.min(1, t / 0.5) ** 1.6 * Math.min(1, (0.78 - t) / 0.05) : Math.max(0, hill(u, 0.08, 0.05, 0.05) * 0.8 + hill(u, 0.2, 0.05, 0.045) + hill(u, 0.36, 0.06, 0.1) * 0.9);
+      p += f / RATE;
+      w[i] += a * (Math.sin(TAU * p) + 0.06 * Math.sin(TAU * 2 * p)) + a * 0.12 * air.run(noise());
+    }
+    return echo(w, 0.33, 0.13);
+  },
+  // Summer: a glass bell under the eaves, and crickets.
+  natsu: (w) => {
+    [0.02, 0.31, 0.47].forEach((t, k) => struck(w, [{ f: 2790 * (1 + k * 0.004), a: 0.8 - k * 0.22, d: 0.42 }, { f: 4470, a: 0.4 - k * 0.1, d: 0.2 }, { f: 7120, a: 0.2, d: 0.08 }], Math.floor(t * RATE)));
+    let p = 0;
+    for (let i = 0; i < w.length; i++) {
+      const t = i / RATE, trill = Math.max(0, Math.sin(TAU * 26 * t)) ** 2, a = 0.16 * Math.min(1, t / 0.2) * Math.min(1, Math.max(0, 1.45 - t) / 0.4) * (Math.sin(TAU * 1.9 * t - 1) > -0.25 ? 1 : 0.12);
+      p += 4180 / RATE;
+      w[i] += Math.sin(TAU * p) * trill * a;
+    }
+    return w;
+  },
+  // Autumn: the bamboo in the garden tips over and knocks on its stone; leaves.
+  aki: (w) => paper(hiss(struck(w, [{ f: 612, to: 588, a: 1, d: 0.05 }, { f: 1130, a: 0.5, d: 0.028 }, { f: 1890, a: 0.22, d: 0.014 }, { f: 305, a: 0.5, d: 0.07 }], Math.floor(0.06 * RATE)), "band", 1300, 0.9, 0.4, 0.006, Math.floor(0.06 * RATE)), 90, (u) => 0.16 + u * 0.8, [1800, 6800], (t) => 0.35 * hill(t, 0.5, 0.3, 0.25), 0.003),
+  // Winter: frost, a handful of icicles.
+  fuyu: (w) => {
+    [[91, 0.02, 0.8], [98, 0.13, 0.6], [103, 0.21, 0.5], [96, 0.4, 0.45], [110, 0.52, 0.3]].forEach(([m, t, a]) => struck(w, [{ f: hz(m), a, d: 0.34 }, { f: hz(m) * 2.71, a: a * 0.3, d: 0.1 }, { f: hz(m) * 1.004, a: a * 0.4, d: 0.4 }], Math.floor(t * RATE)));
+    return wind(w, (t) => 1500 + 1100 * hill(t, 0.7, 0.4, 0.5), (t) => 0.12 * hill(t, 0.7, 0.45, 0.5), 3);
+  },
+  // Above the clouds: the wind, and a chord as thin as the air.
+  ten: (w) => {
+    wind(w, (t) => 330 + 620 * hill(t, 0.7, 0.45, 0.7), (t) => 0.9 * hill(t, 0.7, 0.4, 0.55), 1.1);
+    for (let i = 0; i < w.length; i++) {
+      const t = i / RATE, a = 0.12 * hill(t, 0.8, 0.45, 0.6);
+      w[i] += a * [76, 83, 88].reduce((v, m, k) => v + Math.sin(TAU * hz(m) * t * (1 + k * 0.0006)) * (1 + 0.3 * Math.sin(TAU * (3 + k) * t)), 0);
+    }
+    return w;
+  },
+  // Dawn: the bell of a temple, far away.
+  asa: (w) => echo(hiss(struck(w, [{ f: 131, a: 1, d: 0.95 }, { f: 132.3, a: 0.8, d: 0.9 }, { f: 262, a: 0.55, d: 0.7 }, { f: 351, a: 0.4, d: 0.5 }, { f: 545, a: 0.3, d: 0.28 }, { f: 770, a: 0.16, d: 0.14 }]), "low", 500, 0.8, 0.5, 0.05), 0.27, 0.2),
 };
 const LOUD: Record<string, [number, number]> = {
   boom: [0.29, 0.92], boomL: [0.37, 0.9], tear: [0.13, 0.8], shard: [0.05, 0.5], unfold: [0.12, 0.7], whoosh: [0.14, 0.6], rush: [0.14, 0.7], gold: [0.13, 0.5], thud: [0.15, 0.66], fizz: [0.06, 0.38], wood: [0.07, 0.57], crackle: [0.03, 0.46],
   slide: [0.16, 0.7], whale: [0.1, 0.5], fold: [0.07, 0.6], flap: [0.05, 0.3], splash: [0.1, 0.6], tick: [0.03, 0.4], gust: [0.05, 0.4], slash: [0.12, 0.6], clang: [0.07, 0.5], roar: [0.2, 0.8], hyu: [0.03, 0.2],
+  crease: [0.09, 0.6], page: [0.14, 0.75], haru: [0.05, 0.24], natsu: [0.045, 0.34], aki: [0.07, 0.6], fuyu: [0.045, 0.32], ten: [0.05, 0.34], asa: [0.09, 0.4],
 };
 
 function make(inst: string, name: string, ms: number): Wave {

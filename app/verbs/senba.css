@@ -294,10 +294,61 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-overs span { position: absolute; left: 0; top: 0; opacity: 0; font: 800 46px/1 var(--min); color: #fff6df; text-shadow: 0 0 3px #1a0c05, 0 0 12px #3a1606, 0 0 26px rgba(255, 170, 60, 0.95); will-change: transform; }
 .fw .breath .fw-mean { font-size: 21px; min-height: 30px; }
 .fw .breath .fw-grow { line-height: 46px; height: 46px; }
+.fw .fw-card.breath { padding-top: 9px; }
+.fw .breath .fw-why { margin-top: 10px; }
+.fw .breath .fw-steps { margin-top: 9px; }
 .fw .fw-card.breath { transition: opacity 0.22s; }
 .fw .fw-card.breath.fly { opacity: 0; }
 .fw .fw-card.breath.told.late { animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .fw .breath .fw-seal { top: 12px; bottom: auto; }
+/* 一指成词: at the foot of the page a sheet of origami, laid out like the keys of a Japanese phone. The finger may go anywhere. */
+.fw-flick { position: absolute; z-index: 2; inset: 0; touch-action: none; }
+.fw .fw-card.fold.out { opacity: 0; }
+.fw .fw-card.fold { padding-top: 7px; transition: opacity 0.22s; }
+.fw .fold .fw-steps { margin-top: 12px; }
+.fw .fold .fw-why { margin-top: 12px; }
+.fw-pad { position: absolute; z-index: 3; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px); width: min(62vw, 38dvh, 264px); aspect-ratio: 1; transform: translateX(-50%); pointer-events: none; }
+.fw-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 9px 12px rgba(12, 14, 40, 0.5)); }
+.fw-pad g { transform-box: view-box; transform-origin: 50% 50%; }
+.fw-pad path { stroke: #d6c08c; stroke-width: 1.2; stroke-linejoin: round; transition: fill 0.1s; }
+.fw-pad .crease { fill: none; stroke: #c9b27c; stroke-width: 0.9; opacity: 0.55; }
+.fw-pad .up path { fill: url(#fw-pu); }
+.fw-pad .left path { fill: url(#fw-pl); }
+.fw-pad .right path { fill: url(#fw-pr); }
+.fw-pad .down path { fill: url(#fw-pd); }
+.fw-pad .tap path { fill: #fffdf5; }
+.fw-pad text { font: 800 38px/1 var(--min); fill: var(--ink); text-anchor: middle; dominant-baseline: central; transition: scale 0.13s cubic-bezier(0.3, 1.8, 0.5, 1); transform-box: fill-box; transform-origin: 50% 50%; }
+.fw-pad .tap text { font-size: 54px; fill: var(--shu); }
+.fw-pad text.two { font-size: 27px; }
+.fw-pad .tap text.two { font-size: 39px; }
+.fw-pad .none { opacity: 0.4; }
+.fw-pad .aim path { fill: #ffd257; stroke: #b27a12; }
+.fw-pad .aim text { scale: 1.22; fill: var(--ink); }
+.fw-pad .good path { fill: #2c8b57; stroke: #1b6a3f; }
+.fw-pad .bad path { fill: #d2452f; stroke: #9a2d1c; }
+.fw-pad .good text, .fw-pad .bad text { fill: #fff; }
+.fw-pad.made, .fw-pad.told, .fw-pad.out { opacity: 0; transition: opacity 0.16s 0.1s; }
+.fw-pad g.up { animation: fw-open-y 0.26s 0.02s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.fw-pad g.right { animation: fw-open-x 0.26s 0.07s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.fw-pad g.down { animation: fw-open-y 0.26s 0.12s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.fw-pad g.left { animation: fw-open-x 0.26s 0.17s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+@keyframes fw-open-y { from { scale: 1 0.38; } }
+@keyframes fw-open-x { from { scale: 0.38 1; } }
+.fw-flicks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; animation: fw-hand 1.7s ease-in-out infinite backwards; }
+.fw-flicks b { position: absolute; left: -20px; top: 4px; filter: drop-shadow(0 5px 8px rgba(14, 18, 48, 0.55)); }
+.fw-flicks i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 1.5px rgba(40, 33, 31, 0.35); opacity: 0.9; }
+.fw-flicks.tap { animation-name: fw-hand-tap; animation-duration: 1.2s; }
+@keyframes fw-hand {
+  0% { opacity: 0; transform: translate(0, 0) scale(1.15); }
+  16%, 28% { opacity: 1; transform: translate(0, 0) scale(0.94); }
+  66% { opacity: 1; transform: translate(calc(var(--dx) * 80px), calc(var(--dy) * 80px)) scale(0.94); }
+  84%, 100% { opacity: 0; transform: translate(calc(var(--dx) * 92px), calc(var(--dy) * 92px)) scale(1.12); }
+}
+@keyframes fw-hand-tap {
+  0% { opacity: 0; transform: scale(1.3); }
+  30%, 48% { opacity: 1; transform: scale(0.88); }
+  72%, 100% { opacity: 0; transform: scale(1.24); }
+}
 /* The kana that the last kite may have: papers to be tapped */
 .fw-ends { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; justify-content: center; gap: 20px; pointer-events: none; }
 .fw .fw-ends button { position: relative; width: 76px; height: 82px; border-radius: 9px 9px 13px 13px; display: grid; place-items: center; font-family: var(--min); font-size: 46px; font-weight: 800; line-height: 1; color: #fff3da; background: linear-gradient(90deg, transparent calc(50% - 1px), rgba(255, 243, 218, 0.18) 0 calc(50% + 1px), transparent 0), linear-gradient(#cf4327, #b5301a); box-shadow: 0 12px 22px -6px rgba(14, 18, 48, 0.75), inset 0 0 0 3px #c03a20, inset 0 0 0 5.5px rgba(255, 243, 218, 0.85); pointer-events: auto; touch-action: manipulation; animation: fw-paper 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
@@ -430,6 +481,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @media (orientation: landscape) {
   .fw-card.ask, .fw-card.volley { width: min(41%, 480px); margin: 0 0 0 18px; }
   .fw-low { right: 60%; }
+  .fw-pad { left: auto; right: max(24px, env(safe-area-inset-right)); width: min(30vw, 58dvh, 264px); transform: none; }
   .fw-mid { max-width: 620px; }
   .fw-foot, .fw-dock { max-width: 420px; margin: 0 24px 0 auto; }
   .fw .fw-title { right: auto; left: 8%; }
