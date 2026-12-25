@@ -483,6 +483,7 @@ export function rock(m: Mesher, r: number, c: RGB, o: { snow?: boolean; moss?: R
 
 // A wall of standing rock with a channel worn down its middle, w wide, for water to fall in; its back goes into the hill.
 export function crag(m: Mesher, w: number, h: number, back: number, cols: RGB[], leaf: RGB[]) {
+  cols = cols.map((c) => mix(c, rgb(0xb08a78), 0.3));
   const R = m.rnd, X = [-w / 2 - 3.6, -w / 2 - 2.1, -w / 2 - 0.7, -w / 2, w / 2, w / 2 + 0.7, w / 2 + 2.1, w / 2 + 3.6], Z = [-1.6, 0.5, 1.15, 0, 0, 1.15, 0.5, -1.6], rows = [0, 0.3, 0.62, 1];
   const top = X.map((_, i) => (i > 2 && i < 5 ? 0 : [0.2, 0.9, 1.3, 0, 0, 1.6, 0.5, -0.4][i] + R() * 0.5));
   const off = X.map((_, i) => rows.map((_, j) => (i > 2 && i < 5 ? 0 : (R() - 0.5) * (j ? 0.7 : 0.3))));
@@ -517,8 +518,8 @@ export function crag(m: Mesher, w: number, h: number, back: number, cols: RGB[],
       m.color(cols[(i * 2 + (s > 0 ? 1 : 0)) % cols.length]).lump(s * (w / 2 + 0.55 + r * 0.55 + R() * 0.7), h * k, 1 - k * 0.7, r, r * (1.1 + R() * 0.5), 0.22, 1);
     }
     for (let i = 0; i < 4; i++) m.color(cols[(i + 1) % cols.length]).lump(s * (w / 2 + 0.3 + i * 1.5), h + 0.5 + R() * 0.5 + (i === 1 ? 0.7 : 0), -0.6 - i * 0.7, 1.1 + R() * 0.5, 1 + R() * 0.5, 0.22, 1);
-    m.leaves(s * (w / 2 + 1.5), h + 1.9, 0.2, 2.1, 1.3, 90, 0.42, leaf);
-    m.leaves(s * (w / 2 + 3.2), h * (0.5 + R() * 0.16), 1.5, 1.5, 1.1, 54, 0.38, leaf);
+    m.leaves(s * (w / 2 + 1.5), h + 1.9, 0.2, 2.1, 1.3, 90, 0.42, leaf, { glow: 0.2 });
+    m.leaves(s * (w / 2 + 3.2), h * (0.5 + R() * 0.16), 1.5, 1.5, 1.1, 54, 0.38, leaf, { glow: 0.2 });
   }
   // One in its way: the water breaks on it.
   m.color(cols[2]).lump(w * (R() < 0.5 ? 0.2 : -0.2), h * 0.4, -0.1, 0.95, 0.8, 0.2, 1);
