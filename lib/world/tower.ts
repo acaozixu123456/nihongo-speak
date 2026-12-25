@@ -529,11 +529,16 @@ function gate(m: Mesher, S: Style, i: number) {
   hall(m, S, W, pw, 0, top, i);
   m.lamp([0, 2.4, W + 1.2], 1.2, 7, [1, 0.62, 0.28], 0);
 }
+// Lanterns under the edge of the stones: bare wall is all there is below a window when we come to it low down.
+function row(m: Mesher, n: number, step: number, y: number, z: number) {
+  for (let k = 0; k < n; k++) chochin(m, [(k - (n - 1) / 2) * step, y, z], 0.3, rgb(k % 2 ? 0xff8a44 : 0xffc46c), { light: 0.7, reach: 4.5, halo: 1.1 });
+}
 type Part = "five" | "three" | "gate" | "plain" | "cap" | "second";
 type Made = Exclude<Part, "second">;
 const PARTS: Record<Made, (m: Mesher, S: Style) => void> = {
   five: (m, S) => {
     rampart(m, S, FIVE[0].cx, FIVE[0].w + 1.5, FIVE[0].y0, 0, { flare: 0.7 });
+    row(m, 5, FIVE[0].w / 5, 0.98, FIVE[0].w / 2 + 1.24);
     FIVE.forEach((s, i) => storey(m, S, s, i, i < 4 ? { inner: FIVE[i + 1].w / 2 + 0.66, rise: s.h - WALL + 0.02 } : { inner: 0.6, rise: 3.1 }));
     spire(m, S, FIVE[4].cx, FIVE[4].y0 + WALL + 3.1, 4);
   },
@@ -542,7 +547,10 @@ const PARTS: Record<Made, (m: Mesher, S: Style) => void> = {
     spire(m, S, THREE_[2].cx, THREE_[2].y0 + WALL + 2.5, 7, 0.78);
   },
   gate: (m, S) => gate(m, S, 8),
-  plain: (m, S) => rampart(m, S, GATE.cx, GATE.w, FOOT, 8),
+  plain: (m, S) => {
+    rampart(m, S, GATE.cx, GATE.w, FOOT, 8);
+    row(m, 3, 1.9, FOOT - 0.6, GATE.w / 2 + 0.62);
+  },
   // The gate by itself: a roof on its walls.
   cap: (m, S) => {
     m.obj(GATE.cx, FOOT, 0.08, 0, GROW);
@@ -663,7 +671,7 @@ export class Rack {
     const g: Stage = STAGES[id], f = flip ? -1 : 1, mid = -1.5, at = ([x, z]: Spot2): [number, number] => [flip ? 2 * mid - x : x, z];
     const five = keys.includes("a"), other = keys.includes("xa"), two = five && other;
     // Two real towers never stand shoulder to shoulder: the smaller of them far behind, with sky between.
-    const high = at(g.high), twin = at(g.twin), low = five && BLACK.some((k) => keys.includes(k)) ? at(g.small) : at(g.low);
+    const high = at(g.high), twin = at(g.twin), low = (five || other) && BLACK.some((k) => keys.includes(k)) ? at(g.small) : at(g.low);
     const spots = [two && swap ? twin : high, low, two ? (swap ? high : twin) : high], base = [FIVE[0].cx, GATE.cx, FIVE[0].cx];
     spots.forEach(([x, z], i) => this.spots[i].value.set(x - base[i], z, this.spots[i].value.z, 0));
     this.phi = g.turn * f;

@@ -41,7 +41,6 @@ export class Doors {
     paintDoor(this.cv, art);
     this.tex.needsUpdate = true;
     this.mesh.visible = true;
-    this.e.u.uDoor.value = s;
   }
   // The four corners of the way through, for the sky.
   gap(): THREE.Vector3[] | null {
@@ -50,6 +49,11 @@ export class Doors {
     const w = o * DOOR_W * 0.96, a = this.u.uAtD.value, t = this.u.uTurn.value;
     const at = (x: number, y: number) => new THREE.Vector3(a.x + x * t.x, y, a.z - x * t.y);
     return [at(-w, -14), at(w, -14), at(w, DOOR_H * this.u.uRise.value - 1), at(-w, DOOR_H * this.u.uRise.value - 1)];
+  }
+  // The light of the season behind them begins once they stand higher than the eye; before that its water would lie there
+  // under these hills.
+  screen(eye: number) {
+    if (this.mesh.visible && this.u.uRise.value * DOOR_H > eye + 5) this.e.u.uDoor.value = this.s;
   }
   hide() {
     this.mesh.visible = false;

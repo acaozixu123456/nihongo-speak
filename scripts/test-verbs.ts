@@ -7,7 +7,7 @@ import {
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
 import { chainDeck, openForms, quickKey, volleyDeck } from "../lib/client/verbs";
-import { WAYS, cutsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
+import { WAYS, cutsBack, cutsOf, endsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -139,7 +139,15 @@ for (const w of WAYS)
     grow(v, w).forEach((l, i, all) => {
       const was = [...(i ? all[i - 1].ja : v.id)], is = [...l.ja], [lo, hi] = cutsOf(l);
       if (lo < 1 || hi < lo || hi >= is.length || is.slice(0, lo).join("") !== was.slice(0, lo).join("") || was.length !== lo + (l.join ? 0 : 1)) fail(`剪线 ${l.ja}: ${lo}-${hi}, before ${was.join("")}`);
+      // From any longer word it is the same place.
+      for (const m of all.slice(i + 1)) if ([...m.ja].slice(0, hi).join("") !== is.slice(0, hi).join("")) fail(`剪线 ${m.ja}, back to ${was.join("")}: not at ${hi}`);
+      const ends = endsOf(l, v);
+      if (ends && (ends.length !== 3 || new Set(ends).size !== 3 || !ends.includes(was.at(-1)!))) fail(`剪线 ${was.join("")}: ends ${ends.join(" ")}`);
     });
+for (let i = 0; i < 40; i++) for (const of of [3, 4]) {
+  const c = cutsBack(of);
+  if (c.length !== 2 || c[0] <= c[1] || c[0] >= of || c[1] < 0) fail(`剪线: back to ${c.join(" ")} of ${of}`);
+}
 const lasts = WAYS.map((w) => { const l = grow(verbsOf(w)[0], w).at(-1)!; return l.cls + l.key; });
 if (Math.max(...lasts.map((k) => lasts.filter((x) => x === k).length)) > WAYS.length / 3) fail(`连变: the last windows are ${lasts.join(" ")}`);
 if (!WAYS.some((w) => verbsOf(w).some((v) => grow(v, w).some((l) => l.cls === "i" && l.key === "ped")))) fail("连变: −い is never right");

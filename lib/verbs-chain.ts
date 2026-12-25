@@ -90,10 +90,25 @@ export function grow(v: Verb, way: Way): Link[] {
   });
 }
 // 剪线: between which kana the word can be cut to have what it was before this step again: 行かなけれ｜ば or 行かな｜ければ,
-// and the last that stays turns back into い. A word that came in by itself goes whole: 行かなければ｜なりません.
+// and the last that stays turns back into い. A word that came in by itself goes whole: 行かなければ｜なりません. It is the
+// same place whatever has been put on since.
 export function cutsOf(l: Link): [number, number] {
   const n = [...plain(l.base)].length;
   return l.join ? [n + 1 - l.join.length, n + 1 - l.join.length] : [n, n + l.hit.length];
+}
+// How far it is to be cut back, a step at a time or two: as many steps as it has then. Not always the same, or one would
+// cut where one cut the last time.
+export function cutsBack(of: number, times = 2): number[] {
+  const all = Array.from({ length: of }, (_, i) => i);
+  while (all.length > times) all.splice(Math.floor(Math.random() * all.length), 1);
+  return all.reverse();
+}
+// And what its last kana may be then: the right one, the one that stood there, and one that other words end in. A word
+// that is whole again needs none.
+export function endsOf(l: Link, v: Verb): string[] | null {
+  if (l.join) return null;
+  const all = [l.last, [...(l.hit + l.tail)][0], "い", "る", plain(v.src).at(-1)!, "う"].filter((c, i, a) => a.indexOf(c) === i).slice(0, 3);
+  return all.map((c) => ({ c, r: Math.random() })).sort((a, b) => a.r - b.r).map((x) => x.c);
 }
 // The windows there are for it, and what they say.
 export function towersOf(l: Link): { keys: Key[]; labels: Partial<Record<Key, string>> } {

@@ -159,7 +159,7 @@ export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
 uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
-bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w+11.) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 // On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
 bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
@@ -176,7 +176,9 @@ void main(){
   if(!land&&!still&&uStill<.5&&uOpen>0.&&onWay(s,piv.x)) t*=1.-uOpen;
   float b=t-1.; float e=1.+2.4*b*b*b+1.4*b*b;
   vec3 n=nor.xyz;
-  if(land){ p.y*=mix(.05,1.,land0); }
+  if(land){ p.y*=mix(.05,1.,land0);
+    // And the bank there goes down into the river, so that it is water we come in over.
+    if(uOpen>0.&&uStill<.5){ float x=q.x+p.x; p.y=mix(p.y,min(p.y,-1.5),uOpen*smoothstep(0.,2.5,x-uWay.z)*smoothstep(0.,2.5,uWay.w-x)*smoothstep(0.,8.,s-uWay.x)*smoothstep(0.,16.,uWay.y-s)); } }
   else {
     q.y*=still?1.:mix(.05,1.,land0);
     if(t<1.){
@@ -245,7 +247,7 @@ void main(){
 export const HALO_VERT = /* glsl */ `
 in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
-bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w+11.) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 // On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
 bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
