@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
+  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateDeck, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -20,6 +20,7 @@ import Album, { FormPage, VerbPage, samples } from "./Album";
 import Breath from "./Breath";
 import Climb from "./Climb";
 import Fold from "./Fold";
+import Gates from "./Gates";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
@@ -211,9 +212,10 @@ const Crane = () => (
 
 // ---- A flight ----
 const COUNT_IN = 3; // cards between a miss and its coming back
-// Three stages to a flight, and at its very end the dragon. Which of the three comes first goes round from
-// flight to flight, so that no two in a row are alike.
-const STAGES = ["fold", "climb", "breath"] as const; // 一指成词, 登天, 一气呵成
+// Stages in a flight, and at its very end the dragon. One of the usual length has room for two of the four: never one of
+// those that the last flight had, and which of the two comes first changes too.
+type Stage = "fold" | "gates" | "climb" | "breath"; // 一指成词, 千门, 登天, 一气呵成
+const TURNS: Stage[][] = [["fold", "gates", "climb", "breath"], ["climb", "breath", "gates", "fold"], ["gates", "fold", "breath", "climb"], ["breath", "climb", "fold", "gates"]];
 const STAGE_AT = [0.16, 0.4, 0.62]; // how far on the way
 const VOLLEY_AT = 5; // where there is nothing else yet, so many right in a row bring it earlier, or
 const VOLLEY_BY = 8; // so many right in all: whoever slips now and then sees it too
@@ -245,14 +247,15 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const [climb, setClimb] = useState<Chain | null>(null);
   const [breath, setBreath] = useState<Chain[] | null>(null);
   const [fold, setFold] = useState<Chain[] | null>(null);
-  const [stages] = useState(() => {
+  const [gates, setGates] = useState<Quick[][] | null>(null);
+  const [turn] = useState(() => {
     // 一气呵成 is flown with ways that were climbed before, be it in the same flight.
-    const climb = !!chainDeck(shop.p), has = { fold: foldDeck(shop.p).length > 1, climb, breath: climb || breathDeck(shop.p).length > 1 }, go = readFolded().go;
-    return cranes(shop.p) < 8 ? [] /* the first flight of all has enough that is new */ : STAGES.map((_, i) => STAGES[(i + go) % STAGES.length]).filter((x) => has[x]);
+    const climb = !!chainDeck(shop.p), has = { fold: foldDeck(shop.p).length > 1, gates: gateDeck(shop.p).length > 1, climb, breath: climb || breathDeck(shop.p).length > 1 }, go = readFolded().gated ? readFolded().go % TURNS.length : 2; // what is new comes first
+    return { go, stages: cranes(shop.p) < 8 ? [] /* the first flight of all has enough that is new */ : TURNS[go].filter((x) => has[x]) };
   });
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
   const [last, setLast] = useState(false);
-  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, been: [] as (typeof STAGES)[number][] });
+  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, been: [] as Stage[] });
   const parts = useRef(5);
   const took = useRef<Took[]>([]);
   const before = useRef<{ p: VerbsProgress; cards: Card[]; flown: (Flown | null)[]; took: Took[] } | null>(null);
@@ -271,7 +274,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     writeFolded({ tour: tour + 1 });
     const a = setTimeout(() => setReady(true), 700), t = setTimeout(() => {
       setName(false);
-      if (stages.includes("fold")) flight.foresee(...SHEETS);
+      if (turn.stages.includes("fold")) flight.foresee(...SHEETS);
     }, 3200);
     return () => {
       alive.current = false;
@@ -307,7 +310,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       s.good++;
       s.apart++;
       setCombo(s.n);
-      const early = stages.length < 2 && !s.volleys && pos < cs.length * 0.6 && (s.run >= VOLLEY_AT || s.good >= VOLLEY_BY);
+      const early = turn.stages.length < 2 && !s.volleys && pos < cs.length * 0.6 && (s.run >= VOLLEY_AT || s.good >= VOLLEY_BY);
       if (early) s.due = true;
       // Above the clouds, every line told again brings the whale up, unless a dragon is to come.
       if (flight.here === "ten" && !s.due) setTimeout(() => alive.current && flight.whaleUp(s.n % 2 ? 1 : 0, s.n % 2 ? 1 : -1), 900);
@@ -360,13 +363,14 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     }
     const stage = stageNext();
     if (stage) {
-      const fold = stage === "fold" ? foldDeck(shop.p) : [], chain = stage === "climb" ? chainDeck(shop.p) : null, breath = stage === "breath" ? breathDeck(shop.p) : [];
-      if (!s.been.length) writeFolded({ go: (STAGES.indexOf(stage) + 1) % STAGES.length });
+      const fold = stage === "fold" ? foldDeck(shop.p) : [], gates = stage === "gates" ? gateDeck(shop.p) : [], chain = stage === "climb" ? chainDeck(shop.p) : null, breath = stage === "breath" ? breathDeck(shop.p) : [];
+      if (!s.been.length) writeFolded({ go: (turn.go + 1) % TURNS.length });
       s.been.push(stage);
-      if (chain || fold.length > 1 || breath.length > 1) {
+      if (chain || fold.length > 1 || gates.length > 1 || breath.length > 1) {
         s.run = s.good = s.apart = 0;
         flight.stow();
         if (chain) return setClimb(chain);
+        if (gates.length) return setGates(gates);
         return stage === "fold" ? setFold(fold) : setBreath(breath);
       }
     }
@@ -377,8 +381,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const stageNext = () => {
     const s = run.current, cs = deck.current, on = cs[pos + 1], to = on && way.get(on), at = s.been.length < Math.floor(view.cards.length / 7) ? STAGE_AT[s.been.length] : undefined; // so many have room in it
     if (!on || s.due || s.apart < 2 || at === undefined || pos < cs.length * at || pos > cs.length - 4) return null;
-    const can = { fold: () => flight.foldable, climb: () => (!to || to === flight.here) && flight.climbable, breath: () => flight.lakeside && breathDeck(shop.p).length > 1 };
-    return stages.find((x) => !s.been.includes(x) && can[x]()) ?? null;
+    const can = { fold: () => flight.foldable, climb: () => (!to || to === flight.here) && flight.climbable, gates: () => flight.lakeside, breath: () => flight.lakeside && breathDeck(shop.p).length > 1 };
+    return turn.stages.find((x) => !s.been.includes(x) && can[x]()) ?? null;
   };
   // What is asked next, if one flies straight on to it.
   const peek = () => {
@@ -427,7 +431,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   }
 
   // How far one has come never goes back: what comes round again is the red one, which waits to be mended.
-  const asking = card.k === "play" && !rush && !climb && !breath && !fold, ahead = card.k === "play" ? card.slot : -1;
+  const asking = card.k === "play" && !rush && !climb && !breath && !fold && !gates, ahead = card.k === "play" ? card.slot : -1;
   if (last) return <button className="fw-skip" aria-label="继续" onClick={() => { clearTimeout(timer.current); skip.current?.(); }} />;
   return (
     <>
@@ -437,14 +441,14 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
           {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? (f.mended ? "mended" : "miss") : ""}${asking && (card.again ? card.slot === i : i === ahead) ? " at" : ""}`} />)}
         </div>
         {/* Going up, and against the dragon, there are only the windows. */}
-        <div className={`fw-seg${rush || climb || breath || fold ? " out" : ""}`} role="group" aria-label="怎么回答">
+        <div className={`fw-seg${rush || climb || breath || fold || gates ? " out" : ""}`} role="group" aria-label="怎么回答">
           <button aria-pressed={!voice} onClick={() => voice && toggle()}>点</button>
           <button aria-pressed={voice} onClick={() => !voice && toggle()}>说</button>
         </div>
       </header>
       {name && <p className="fw-song" lang="ja">♪ {view.song.name}</p>}
       {note && <p className="fw-err">{note}</p>}
-      {combo >= 2 && !rush && !climb && !breath && !fold && !between && ready && card.k === "play" && <div className="fw-combo" data-rank={rankOf(combo)} key={combo}><b>{combo}</b><span>连</span></div>}
+      {combo >= 2 && !rush && !climb && !breath && !fold && !gates && !between && ready && card.k === "play" && <div className="fw-combo" data-rank={rankOf(combo)} key={combo}><b>{combo}</b><span>连</span></div>}
       {rush ? (
         <Volley
           deck={rush}
@@ -487,6 +491,19 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
             run.current.n = flight.combo;
             setCombo(flight.combo);
             setBreath(null);
+            void step();
+          }}
+        />
+      ) : gates ? (
+        <Gates
+          deck={gates}
+          shop={shop}
+          flight={flight}
+          hand={hand}
+          onDone={() => {
+            run.current.n = flight.combo;
+            setCombo(flight.combo);
+            setGates(null);
             void step();
           }}
         />

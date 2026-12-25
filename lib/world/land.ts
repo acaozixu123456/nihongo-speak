@@ -519,9 +519,20 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
 }
 
 // ---- A lake as still as a mirror: small islands to the sides, lamps and lotus, nothing over the middle ----
-export function mizu(seed: number, kind: number): Mesher {
+// The country it opens in says what grows there: blossom, willows, maples, or firs under snow and ice on the water.
+const LAKES: Partial<Record<Country, number>> = { haru: 0, natsu: 3, aki: 6, fuyu: 10 }; // not 9, which asks for a mountain
+export const lakeOf = (c: Country, kind: number) => kind + (LAKES[c] ?? 0);
+export function mizu(seed: number, no: number): Mesher {
+  const of = no > 9 ? "fuyu" : no > 5 ? "aki" : no > 2 ? "natsu" : "haru", kind = no > 9 ? no - 10 : no % 3, snow = of === "fuyu";
   const m = new Mesher(rng(seed)), R = m.rnd, P = plot();
-  const stone = [rgb(0x6a6a86), rgb(0x7c7a90), rgb(0x5a5c7a)], moss = [rgb(0x5f7a66), rgb(0x6f8a6c), rgb(0x55706a)], leaf = [rgb(0xffc9d6), rgb(0xffb0c4), rgb(0xffdfe6), rgb(0xffeef2)], wood = rgb(0x4a3036);
+  const stone = [rgb(0x6a6a86), rgb(0x7c7a90), rgb(0x5a5c7a)], wood = rgb(0x4a3036), moss = { haru: [rgb(0x5f7a66), rgb(0x6f8a6c), rgb(0x55706a)], natsu: [rgb(0x3f8a5a), rgb(0x55a060), rgb(0x2f7450)], aki: [rgb(0x8a6a3a), rgb(0xa07a3c), rgb(0x74603a)], fuyu: [rgb(0xf2f7ff), rgb(0xe2ecfb), rgb(0xfafcff)] }[of];
+  const red = [rgb(0xe8341c), rgb(0xf2581e), rgb(0xd21f1c), rgb(0xff8a2a)], gold = [rgb(0xffb52e), rgb(0xffd05a), rgb(0xf79a22), rgb(0xffe08a)], fir = [rgb(0x2c5a5e), rgb(0x346a68), rgb(0x24505a)];
+  const tree = (h: number) => {
+    if (of === "natsu") return T.willow(m, h, [rgb(0x6fbf6a), rgb(0x8fd47a), rgb(0x4f9f62), rgb(0xa6de86)]);
+    if (snow) return T.cedar(m, h * 1.25, h * 0.34, pick(R, fir), { tiers: 6, snow: 1, from: 0.12, sides: 9 });
+    const c = of === "aki" ? (R() < 0.62 ? red : gold) : [rgb(0xffc9d6), rgb(0xffb0c4), rgb(0xffdfe6), rgb(0xffeef2)];
+    T.crownTree(m, h, wood, c, of === "aki" ? mix(c[2], [0, 0, 0], 0.15) : rgb(0xe88aa6), 6, 90, 0.5);
+  };
   // An island: a low folded mound, its foot well under the water. Its height is that of the mound itself.
   const isle = (x: number, z: number, r: number, h: number) => {
     const n = 11, t0 = R() * 6.283, k = Array.from({ length: n }, () => 0.82 + R() * 0.3), rows: [number, number][] = [[1.12, -0.9], [1, 0.12], [0.72, h * 0.62], [0.34, h * 0.94], [0, h]];
@@ -544,12 +555,12 @@ export function mizu(seed: number, kind: number): Mesher {
       const [x, z] = at;
       isle(x, z, r, h);
       m.obj(x + (R() - 0.5) * r * 0.3, h * 0.9 - 0.12, z, R() * 6, GROW);
-      T.crownTree(m, 5.8 + R() * 2.6, wood, leaf, rgb(0xe88aa6), 6, 90, 0.5);
+      tree(5.8 + R() * 2.6);
       m.obj(x - s * r * 0.55, h * 0.72 - 0.16, z + r * 0.32, R() * 6, GROW);
-      T.stoneLantern(m, 1.15);
+      T.stoneLantern(m, 1.15, snow ? 0.24 : undefined);
       if (R() < 0.6) {
         m.obj(x - s * (r * 1.12 + 1.5), 0.02, z + 1, 1.4 + R() * 0.4, GROW);
-        T.boat(m, 5.4, { cabin: false });
+        T.boat(m, 5.4, { cabin: false, snow: snow ? 1 : undefined });
       }
     }
   // A gate standing in the water, far out.
@@ -557,7 +568,7 @@ export function mizu(seed: number, kind: number): Mesher {
     const s = kind ? 1 : -1, at = P.find(6, () => [s * (36 + R() * 10), -30 - R() * 40], 30);
     if (at) {
       m.obj(at[0], 0, at[1], -s * 0.35, HINGE);
-      T.torii(m, 8.6, 10.4, 0.46, { plaque: true });
+      T.torii(m, 8.6, 10.4, 0.46, { plaque: true, snow: snow ? 0.2 : undefined });
       T.chochin(m, [0, 10.4 * 0.7, 0], 0.62, rgb(0xffb45c), { light: 1.4, reach: 12, halo: 2.4 });
     }
   }
@@ -571,7 +582,8 @@ export function mizu(seed: number, kind: number): Mesher {
     const s = i % 2 ? 1 : -1, at = P.find(2, () => [s * (4.6 + R() * 26), -2 - (i % 11) * 8.4 - R() * 5]);
     if (!at) continue;
     m.obj(at[0], 0, at[1], R() * 6, GROW);
-    T.lotus(m, 5 + Math.floor(R() * 4), R() < 0.6);
+    if (snow) T.floe(m, 1 + R() * 1.5);
+    else T.lotus(m, 5 + Math.floor(R() * 4), R() < (of === "aki" ? 0 : 0.6));
   }
   return m;
 }

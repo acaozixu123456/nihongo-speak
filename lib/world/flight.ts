@@ -17,7 +17,7 @@ import { Hanabi } from "./hanabi";
 import { ORB_FRAG, ORB_VERT } from "./glsl";
 import { Kites, type Kana } from "./kites";
 import { rgb, type P3, type RGB, type Raw } from "./kit";
-import { KINDS, LONE, LONG, SPANS, type Country } from "./land";
+import { KINDS, LONE, LONG, SPANS, lakeOf, type Country } from "./land";
 import { LIGHTS, moonless, turnedTo, type Light, type Season } from "./light";
 import { CLOUD, LEVELS, NEEDLE, climbs, folded } from "./needle";
 import { Plumes } from "./plume";
@@ -28,6 +28,7 @@ import { Folio, SCRAP, angleOf, type Way } from "./folio";
 import { DYES, PAPERS, pageAfter, type Page } from "./pages";
 import { Near, VIEWS, type View } from "./near";
 import { Rack, STOREY, type High, type Labels, type StageId } from "./tower";
+import { Senmon, type Gate } from "./senmon";
 import { phrasesFor, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
 import { Wonders, type Begin, type WonderName } from "./wonder";
@@ -397,12 +398,12 @@ export class Flight {
   // ---- Land ----
   protected waiting = new Set<() => void>();
   protected fold(c: Country, kind: number): Promise<Kept> {
-    const key = `${c}${kind}`, was = this.store.get(key);
+    const no = c === "mizu" ? lakeOf(this.place, kind) : kind, key = this.keyOf(c, kind), was = this.store.get(key);
     if (was) return Promise.resolve(was);
     const p = new Promise<Raw>((done) => {
       const here = () => {
         this.waiting.delete(here);
-        done(folded(c, kind));
+        done(folded(c, no));
       };
       if (!this.worker) return here();
       const id = ++this.askN;
@@ -411,7 +412,7 @@ export class Flight {
         this.waiting.delete(here);
         done(r);
       });
-      this.worker.postMessage({ id, c, kind });
+      this.worker.postMessage({ id, c, kind: no });
     }).then((raw) => {
       const k: Kept = { geo: toGeo(raw), raw };
       this.store.set(key, k);
@@ -419,6 +420,10 @@ export class Flight {
     });
     this.store.set(key, p);
     return p;
+  }
+  // Every country has a lake of its own. One sign for the number, whatever it is.
+  protected keyOf(c: Country, kind: number) {
+    return `${c}${(c === "mizu" ? lakeOf(this.place, kind) : kind).toString(36)}`;
   }
   // Folded beforehand, so that it is there when we arrive.
   foresee(...cs: Country[]) {
@@ -455,7 +460,7 @@ export class Flight {
   }
   // One piece of the land put where it belongs, if it is folded already.
   protected leaf(i: number, c: Country): Leaf | null {
-    const k = this.store.get(`${c}${this.kindAt(i)}`);
+    const k = this.store.get(this.keyOf(c, this.kindAt(i)));
     if (!k || k instanceof Promise) return void this.fold(c, this.kindAt(i)), null;
     const off = { value: -i * LONG }, mat = this.e.paper({ uOff: off }), m = new THREE.Mesh(k.geo, mat);
     m.frustumCulled = false;
@@ -514,6 +519,7 @@ export class Flight {
   home(known: { id: string; text: string }[], dragons = 0) {
     this.grounded();
     this.breath = null;
+    this.ungate();
     this.athome = true;
     this.toLight("yoi", 1.2);
     this.mode = "glide";
@@ -571,6 +577,7 @@ export class Flight {
   start(c: Country = "haru") {
     this.grounded();
     this.breath = null;
+    this.ungate();
     this.hurry = 1;
     this.athome = false;
     this.posed = "";
@@ -709,14 +716,14 @@ export class Flight {
   label(labels: Labels, blank = false) {
     this.rack.label(labels, blank);
   }
-  // Which storey is under the finger: all of it, eaves and rail too.
-  pick(px: number, py: number): Pane | null {
+  // Which storey is under the finger: all of it, eaves and rail too. then: where it was a moment ago, when the finger set
+  // out for it; otherwise where it is now.
+  pick(px: number, py: number, then = true): Pane | null {
     if (!this.rack.live || this.rack.veiled || (this.mode !== "seek" && this.mode !== "hang")) return null;
     let best: Pane | null = null, d = 1e9;
-    // What a finger lands on is where it was a moment ago, when it set out.
-    const seen = this.trace.filter((t) => t.s === this.rack.s && t.at < this.now - 0.08).at(-1)?.spots;
+    const seen = then && this.trace.filter((t) => t.s === this.rack.s && t.at < this.now - 0.08).at(-1)?.spots;
     for (const k of this.rack.keys) {
-      const { x, y, r, w } = seen?.get(k) ?? this.spot(k);
+      const { x, y, r, w } = (seen && seen.get(k)) || this.spot(k);
       const e = Math.max(Math.abs(px - x) / (w + r * 0.9 + 6), Math.abs(py - y) / (r * 1.62));
       if (e < d) (d = e), (best = k);
     }
@@ -738,6 +745,7 @@ export class Flight {
   }
   // The drums hang still in front of the crane.
   get hanging() {
+    if (this.senmon) return this.senmon.still;
     return this.rack.live && this.mode === "hang" && !this.breath?.move;
   }
   // The towers are up and near enough to be read.
@@ -762,6 +770,7 @@ export class Flight {
     });
   }
   get legible() {
+    if (this.senmon) return this.senmon.legible;
     if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.mode !== "seek" && this.mode !== "hang")) return false;
     if (this.breath?.stops.length) return !this.breath.back && (!this.breath.move || this.breath.move.t > this.breath.move.T * 0.84);
     // What stands in the water itself is still before the windows from further away.
@@ -988,7 +997,7 @@ export class Flight {
         const q = this.store.get(key)!;
         if (!key.startsWith(g.c) && !(q instanceof Promise)) {
           const c = key.slice(0, -1) as Country;
-          if (this.seen.has(c)) (q.geo.dispose(), this.store.delete(key));
+          if (this.seen.has(c) || c === "mizu") (q.geo.dispose(), this.store.delete(key));
           else continue;
         }
       }
@@ -2227,7 +2236,7 @@ export class Flight {
     this.camL.copy(p).addScaledVector(dir, d);
     p.x += Math.sin(t) * q * 0.22;
     p.y += Math.cos(t * 1.3) * q * 0.2;
-    c.matrixWorld.copy(new THREE.Matrix4().lookAt(p, p.clone().add(dir), new THREE.Vector3(0, 1, 0))).setPosition(p);
+    c.matrixWorld.copy(new THREE.Matrix4().lookAt(p, p.clone().add(dir), new THREE.Vector3(Math.cos(o.yaw) * Math.sin(o.roll ?? 0), Math.cos(o.roll ?? 0), Math.sin(o.yaw) * Math.sin(o.roll ?? 0)))).setPosition(p);
     c.fov = o.fov;
     c.updateProjectionMatrix();
     this.room = near(this.room, 0, 6, dt);
@@ -2238,6 +2247,143 @@ export class Flight {
     e[8] -= o.lx;
     e[9] += o.ly;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+  }
+
+  // ---- 千門: through a thousand gates that stand in the lake, the crane where the finger is ----
+  protected senmon: Senmon | null = null;
+  protected finger: { x: number; y: number } | null = null;
+  // The next walls of doors, the nearest first.
+  gates(list: Gate[], id: string) {
+    this.posed = id;
+    if (!this.senmon) {
+      const u = this.e.u;
+      this.racks.forEach((r) => r.live && r.drop());
+      this.nears.forEach((n) => n.hide());
+      this.boughs.forEach((b) => (b.group.visible = false));
+      this.hall = this.onOut = this.finger = null;
+      this.bare = this.quickly = false;
+      this.bag.near = "";
+      // Whatever floats or grows there makes room for them.
+      u.uWay.value.set(this.s - 90, 1e6, -13.5, 13.5);
+      u.uOpen.value = 0;
+      this.opening = true;
+      this.senmon = new Senmon(
+        {
+          e: this.e,
+          world: (s, x, y) => this.world(s, x, y),
+          torn: (w, k) => {
+            this.spray(w, k, 1);
+            this.boost = 0.85;
+            this.shake = Math.max(this.shake, 0.2);
+            this.band?.fx("tear", 0.75, { rate: 1.05 + Math.random() * 0.12 });
+            this.band?.drum("taikoL", 0.55);
+          },
+          rises: (p) => {
+            this.e.ripple(p[0], p[2], 1);
+            this.bits.burst([p[0], 0.3, p[2] + 0.8], 9, 4, [0.95, 0.82, 0.95], { life: 0.9, size: 0.3, k: 1.4, v: [0, 9, 0], kind: 2 });
+          },
+          struck: (w, k) => {
+            const p = w.where(k);
+            this.shake = 0.45;
+            this.spin = p[0] < this.camP.x ? -5.4 : 5.4;
+            this.band?.fx("thud", 0.8);
+            this.band?.fx("fizz", 0.35);
+            this.bits.burst([p[0], p[1], p[2] + 0.4], 8, 4, [0.9, 0.84, 0.76], { kind: 0, size: 0.12, life: 0.7 });
+          },
+        },
+        { s: this.s, behind: this.s + this.camP.z, x: this.x, y: this.y, v: this.vs },
+        eyeOf(this.e.cam, this.lens.x, this.lens.y),
+      );
+    }
+    if (!this.senmon.stands) (this.band?.fx("boomL", 0.5, { rate: 0.66 }), this.band?.fx("unfold", 0.5, { rate: 0.8 }));
+    this.senmon.add(list);
+  }
+  get gated() {
+    return !!this.senmon;
+  }
+  // Where the finger is on the page; null: it was lifted.
+  guide(x: number | null, y = 0) {
+    this.finger = x === null ? null : { x, y };
+  }
+  // Right: the crane is through that door before the finger is off it, and the glass goes after it.
+  dart(k: Key, n: number, clean: boolean) {
+    const g = this.senmon;
+    if (!g) return;
+    g.pass(k);
+    if (clean) this.combo++;
+    this.setLevel();
+    this.dress();
+    this.band?.dull(false);
+    this.dull = 0;
+    this.boost = Math.max(this.boost, 0.4);
+    this.band?.pluck(n);
+    this.band?.fx("whoosh", 0.45, { rate: 1.3 });
+  }
+  // Wrong: the paper doesn't give. A while later the right one lights up.
+  rebuff(k: Pane | null, good: Key, first: boolean) {
+    const g = this.senmon, w = g?.wall;
+    if (!g || !w) return;
+    g.snag(k);
+    if (first) w.clear();
+    if (k) w.mark(k, 2);
+    if (!first) return this.after(0.5, () => w.live && k && w.mark(k, 0));
+    this.combo = 0;
+    this.setLevel();
+    this.dress();
+    this.band?.dull(true);
+    this.dull = 1;
+    this.after(k ? 1.5 : 0.1, () => this.senmon?.wall === w && w.mark(good, 3));
+  }
+  // The one to go through, before anything is asked of it: the very first of them.
+  hint(k: Key) {
+    this.senmon?.wall?.mark(k, 3);
+  }
+  // Round, to see what stands on the backs of the posts; then on, to more of them or out.
+  lookBack(words: string[]) {
+    this.senmon?.look(words);
+    this.band?.fx("whoosh", 0.4, { rate: 0.8 });
+  }
+  carve(i: number) {
+    this.senmon?.say(i);
+    this.band?.fx("gold", 0.24, { rate: 1 + i * 0.05 });
+  }
+  moveOn(leave: boolean) {
+    this.senmon?.on(leave);
+  }
+  // Left in the middle of it.
+  protected ungate() {
+    this.senmon?.hide();
+    if (this.senmon) (this.opening = false), (this.e.u.uOpen.value = 0), (this.rack = this.racks[0]);
+    this.senmon = null;
+  }
+  protected gating(dt: number) {
+    const g = this.senmon!, f = this.finger, m = wayD(-g.s), P = f && this.onPage(f.x, f.y, Math.max(4, g.s - g.at));
+    g.step(dt, { W: this.W, H: this.H, sheet: this.sheet, tan: this.tan, fov: this.fov }, P && { x: (P[0] - wayX(-g.s)) * Math.hypot(1, m), y: P[1] }, !this.staging);
+    this.s = g.s;
+    this.x = g.x;
+    this.y = g.y;
+    this.vs = clamp(g.moved, 0, 120);
+    this.rack = g.wall ?? this.racks[0];
+    this.mode = "seek";
+    if (!this.staging) this.frontTo = Math.max(this.frontTo, g.at + 280);
+    this.speedy = 260;
+    if (!g.gone) return;
+    // Out: from here on the glass is again what goes after the crane.
+    const e = g.eye, d = 24;
+    this.camP.set(...e.p);
+    this.camL.set(e.p[0] + Math.sin(e.yaw) * d, e.p[1] + Math.tan(e.pitch) * d, e.p[2] - Math.cos(e.yaw) * d);
+    this.framed = 0;
+    this.behind = this.s - g.at;
+    this.senmon = null;
+    this.finger = null;
+    g.hide();
+    this.e.u.uWay.value.y = this.s + 10;
+    this.mode = "glide";
+    this.want = { x: this.x, y: 3.4 };
+    this.nextS = this.s + 96;
+    this.frontTo = Math.max(this.frontTo, this.s + 240);
+    this.dueAt = this.now + 3;
+    this.lake(false);
   }
 
   // ---- 一指成词: what is to be seen is a sheet of paper, and under it lies another country ----
@@ -2687,7 +2833,8 @@ export class Flight {
     // The crane.
     const px = this.x, py = this.y;
     let v = this.cruise;
-    if (this.mode === "glide") {
+    if (this.senmon) this.gating(dt);
+    else if (this.mode === "glide") {
       if (!this.going && this.frontTo < 1e5 && this.now > this.dueAt + 0.4) {
         // Nothing asked yet: the land goes on opening, a little at a time.
         this.nextS = Math.max(this.nextS, this.s + 76);
@@ -2764,7 +2911,8 @@ export class Flight {
     h.y = Y;
     h.z = Z;
     // While it waits it is what the eye rests on after the windows, so it comes a little nearer.
-    if (!lead) h.size = near(h.size, stands ? (this.quickly ? 1.36 : 2.5) : 0.98, stands ? 2 : 6, dt);
+    if (this.senmon) h.size = this.senmon.size;
+    else if (!lead) h.size = near(h.size, stands ? (this.quickly ? 1.36 : 2.5) : 0.98, stands ? 2 : 6, dt);
     // Waiting it stands a little askew, so that its head and its neck are seen.
     this.askew = near(this.askew, stands && !this.quickly && !this.breath ? this.faces * 0.5 : 0, stands ? 2.2 : 7, dt);
     h.yaw = head * 1 - clamp(this.vx * 0.05, -0.6, 0.6) + this.askew;
@@ -2790,7 +2938,7 @@ export class Flight {
     u.uWake.value.set(X, Z, 0, clamp(1.35 - Y * 0.3, 0, 1) * clamp(this.vs / 14, 0, 1));
     this.boost = near(this.boost, 0, 1.25, dt);
     this.trail.wide = near(this.trail.wide, lead && this.breath!.back ? 0.32 : 0.1, 6, dt);
-    this.trail.tint.value.set(1, 0.72, 0.36, lead ? (this.breath!.back ? 1.3 : 0.2) : (0.12 + fast * 0.8 + this.boost * 1.4 + Math.min(0.5, this.combo * 0.05)) * (stands && this.quickly ? 0.3 : 1 - this.leftward * 0.75));
+    this.trail.tint.value.set(1, 0.72, 0.36, lead ? (this.breath!.back ? 1.3 : 0.2) : (0.12 + fast * 0.8 + this.boost * 1.4 + Math.min(0.5, this.combo * 0.05)) * (this.senmon ? 0.06 + 0.94 * clamp((this.vs - 8) / 40, 0, 1) : stands && this.quickly ? 0.3 : 1 - this.leftward * 0.75));
     this.trail.add([X, Y - 0.02, Z + 0.62], 1);
     const tip = Math.sin(h.beat) * 0.5, cr = Math.cos(h.roll), sr = Math.sin(h.roll);
     for (const [t, k] of [[this.trailL, -1], [this.trailR, 1]] as const) {
@@ -2820,7 +2968,7 @@ export class Flight {
     this.calm = near(this.calm, 0, 0.55, dt);
     if (this.wonders) {
       this.wonders.hurry = this.painting;
-      this.wonders.aloof.value = near(this.wonders.aloof.value, this.breath?.stops.length ? 1 : 0, 6, dt);
+      this.wonders.aloof.value = near(this.wonders.aloof.value, this.breath?.stops.length || this.senmon ? 1 : 0, 6, dt);
     }
     this.wonders?.step(dt, this.s, this.camP.y, this.rack.live && this.rack.s > this.s ? this.rack.s : null, this.mode === "glide" || this.mode === "dash" ? 0 : 1);
     if (this.chased) {
@@ -3056,7 +3204,7 @@ export class Flight {
   protected behind = 7.6; // how far behind the crane the glass is
   protected hoop: { s: number; x: number; y: number; w: number; past: boolean; from?: { x: number; y: number } } | null = null;
   protected camera(dt: number, X: number, Y: number, Z: number) {
-    const own = this.breath?.eye;
+    const own = this.senmon?.eye ?? this.breath?.eye;
     if (own) return this.lookAs(own, dt);
     const hang = this.mode === "seek" || this.mode === "hang" || this.mode === "bump" || (this.mode === "dash" && !!this.dash);
     // Behind and a little above; while the towers are ahead, well back and squarely before them.

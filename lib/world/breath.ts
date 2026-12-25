@@ -10,7 +10,7 @@ export type Spot3 = { s: number; x: number; y: number };
 // A window that the line goes through: from its paper to where its hall ends.
 export type Stop = { from: number; to: number; x: number; y: number };
 // Where the glass is and where it looks: yaw to the right and pitch up; lens: how far the picture is slid; fov.
-export type Eye = { p: P3; yaw: number; pitch: number; lx: number; ly: number; fov: number };
+export type Eye = { p: P3; yaw: number; pitch: number; lx: number; ly: number; fov: number; roll?: number };
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 export const ease = (k: number) => k * k * (3 - 2 * k);

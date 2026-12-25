@@ -68,8 +68,8 @@ export class Rack {
   s = 0; // how far along the river its middle is
   keys: Pane[] = [...ORDER];
   live = false;
-  private turn = { value: new THREE.Vector2(1, 0) };
-  private pos = { value: new THREE.Vector4() };
+  protected turn = { value: new THREE.Vector2(1, 0) };
+  protected pos = { value: new THREE.Vector4() };
   private dim = { value: 0 };
   private rise = { value: 0 };
   // Of every storey: how brightly lit, how red, how green, how much it shakes.
@@ -78,19 +78,19 @@ export class Rack {
   private cv = document.createElement("canvas");
   private tex: THREE.CanvasTexture;
   // Of the high tower, the low one, and the second high one.
-  private mats: THREE.ShaderMaterial[];
-  private glows: THREE.ShaderMaterial[];
-  private spots = [0, 0, ORDER.indexOf("xo")].map((first) => ({ value: new THREE.Vector4(0, 0, first, 0) }));
-  private iAt: THREE.InstancedBufferAttribute;
-  private iSize: THREE.InstancedBufferAttribute;
-  private seats = {} as Record<Pane, Seat>;
+  protected mats: THREE.ShaderMaterial[];
+  protected glows: THREE.ShaderMaterial[];
+  protected spots = [0, 0, ORDER.indexOf("xo")].map((first) => ({ value: new THREE.Vector4(0, 0, first, 0) }));
+  protected iAt: THREE.InstancedBufferAttribute;
+  protected iSize: THREE.InstancedBufferAttribute;
+  protected seats = {} as Record<Pane, Seat>;
   eye = 7;
   size = 1;
   lift = 0;
   base = 0; // how high the ground is that they stand on
   veiled = false; // there, but not to be seen yet
   span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
-  private parts = {} as Record<Part, THREE.Group>;
+  protected parts = {} as Record<Part, THREE.Group>;
   private of = "";
   private fall = 0;
   private sunk = 0; // the second high one, on its way down
@@ -99,7 +99,7 @@ export class Rack {
   private state: PaneState[] = ORDER.map(() => 0);
   private hot = ORDER.map(() => 0); // just touched
   private only = false; // the touched one alone keeps its light
-  constructor(private e: Engine) {
+  constructor(protected e: Engine) {
     this.cv.width = this.cv.height = 1024;
     this.tex = new THREE.CanvasTexture(this.cv);
     this.tex.flipY = false;
