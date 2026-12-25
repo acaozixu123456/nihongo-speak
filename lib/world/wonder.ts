@@ -220,6 +220,7 @@ export class Wonders {
     w.kind.value.set(k, 0, 0, 0);
     w.tint.value.set(...t);
     w.size.value = z;
+    w.amt.value = 1;
     w.go.set(o.s, 0, 0.5 + o.big * 0.5, 3.4);
     w.mesh.visible = true;
     this.round.fx("gust", 0.7, { rate: 1.1 });
@@ -240,7 +241,9 @@ export class Wonders {
     if (m?.mesh.visible) {
       m.go.x = s;
       m.go.y += dt * (dim > 0.5 && m.go.y > 1.5 ? 1.8 : 1);
-      if (m.go.y > m.go.w) m.mesh.visible = false;
+      // It has died down before the next windows can be read.
+      if (tower !== null && tower - s < 95) m.amt.value *= Math.exp(-dt * 6);
+      if (m.go.y > m.go.w || m.amt.value < 0.01) m.mesh.visible = false;
     }
     this.fish.forEach((f) => this.leaping(f, dt));
     this.flying(dt, s, eye);

@@ -314,7 +314,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     miss(null);
   }
 
-  const done = phase === "right" || phase === "judge";
+  const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "";
   return (
     <>
       <div ref={sheet} className={`fw-card ask${away ? " away" : ""}${up ? "" : " yet"}`}>
@@ -322,6 +322,8 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
         <p className="fw-zh" lang="zh-Hans">{ask.zh}</p>
         <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`} lang="ja">
           <Tiles src={ask.before} />
+          {/* A line never begins with a comma. */}
+          <span className="fw-keep">
           {shown ? (
             <Form s={shown} tone={phase === "judge" ? "ink" : "ok"} late={!!fly && phase === "right"} />
           ) : phase === "slip" && slip && !slip.shape ? (
@@ -331,7 +333,9 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           ) : (
             <Word v={v} tail={ask.tail} known={word} given={card.tail} box={box} />
           )}
-          <Tiles src={ask.after} />
+          {stop}
+          </span>
+          <Tiles src={ask.after.slice(stop.length)} />
         </p>
         <div className="fw-under">
           {phase === "ask" && card.tail && tagOf(ask.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(ask.form)}</span>}

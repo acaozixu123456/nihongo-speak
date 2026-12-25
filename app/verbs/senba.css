@@ -88,6 +88,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-card.ask.yet { opacity: 0; animation: none; transform: perspective(900px) rotateX(-78deg); transition: none; }
 .fw .fw-card.ask.away { opacity: 0; transform: perspective(900px) translateY(-14px) rotateX(38deg); pointer-events: auto; }
 .fw-line { min-height: 1.7em; }
+.fw-keep { display: inline-block; white-space: nowrap; }
 .fw .fw-line { font-size: clamp(21px, 6.3vw, 26px); line-height: 1.75; padding: 2px 0 4px; text-wrap: balance; }
 .fw .fw-line.long { font-size: clamp(18px, 5.4vw, 22px); }
 /* The verb with what has to change in a box */
@@ -136,7 +137,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-time b { font-size: 21px; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: -4px; }
 .fw-was { font-family: var(--min); font-weight: 700; font-size: 17px; color: var(--ink); margin-left: 6px; }
 .fw-time small { font-size: 14px; }
-.fw-seal { position: absolute; right: 14px; bottom: 11px; width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 29px; line-height: 1; color: #fff7e2; background: var(--shu); box-shadow: inset 0 0 0 2px var(--shu), inset 0 0 0 3.5px rgba(255, 247, 226, 0.8); transform: rotate(-7deg); animation: fw-seal 0.3s cubic-bezier(0.3, 0, 0.3, 1.4) both; }
+.fw-seal { position: absolute; right: 12px; bottom: 7px; width: 37px; height: 37px; border-radius: 7px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 24px; line-height: 1; color: #fff7e2; background: var(--shu); box-shadow: inset 0 0 0 2px var(--shu), inset 0 0 0 3.5px rgba(255, 247, 226, 0.8); transform: rotate(-7deg); animation: fw-seal 0.3s cubic-bezier(0.3, 0, 0.3, 1.4) both; }
 @keyframes fw-seal { from { transform: rotate(8deg) scale(2.3); opacity: 0; } }
 
 /* The fuse: an eye on the time without a number. Gold while it is still at once. */

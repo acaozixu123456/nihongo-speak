@@ -1393,7 +1393,7 @@ export class Flight {
     u.uStarC.value.set(1, 0.74, 0.42, 0);
     u.uWake.value.set(X, Z, 0, clamp(1.35 - Y * 0.3, 0, 1) * clamp(this.vs / 14, 0, 1));
     this.boost = near(this.boost, 0, 1.25, dt);
-    this.trail.tint.value.set(1, 0.72, 0.36, 0.12 + fast * 0.8 + this.boost * 1.4 + Math.min(0.5, this.combo * 0.05));
+    this.trail.tint.value.set(1, 0.72, 0.36, (0.12 + fast * 0.8 + this.boost * 1.4 + Math.min(0.5, this.combo * 0.05)) * (stands && this.quickly ? 0.3 : 1));
     this.trail.add([X, Y - 0.02, Z + 0.62], 1);
     const tip = Math.sin(h.beat) * 0.5, cr = Math.cos(h.roll), sr = Math.sin(h.roll);
     for (const [t, k] of [[this.trailL, -1], [this.trailR, 1]] as const) {
