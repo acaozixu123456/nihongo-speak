@@ -119,9 +119,19 @@ export function towersOf(l: Link): { keys: Key[]; labels: Partial<Record<Key, st
 // What another window makes of it.
 export function putIn(l: Link, k: Key): { hit: string; tail: string; ja: string } {
   if (k === l.key) return l;
-  const hit = towersOf(l).labels[k]!.replace(/^−./, "");
+  const hit = (towersOf(l).labels[k] ?? l.last).replace(/^−./, "");
   const tail = l.cls === "i" ? l.add : k === "ped" ? long(l.add, l.cls) : k === "n" || (k === "ii" && l.last === "ぐ") ? voiced(l.add) : /^え/.test(l.add) ? l.add.slice(1) : l.add;
   return { hit, tail, ja: plain(l.base + hit + tail) };
+}
+// Five windows, one over the other, in a tower of its own: what the last kana may turn into here, from the top down. Two verbs
+// that end alike have the same five, whatever kind they are, or the choice alone would tell which kind it is; and one of the
+// five is always what a learner would say who puts the ending on as it comes.
+export type Pick = { key: Key; says: string };
+export function columnFor(l: Link): Pick[] {
+  if (l.cls === "i") return [["tsu", "かっ"], ["n", "く"], ["u", l.last], ["ii", "けれ"], ["ped", "−い"]].map(([key, says]) => ({ key: key as Key, says }));
+  const says = towersOf(l).labels, ru = l.last === "る", sound = l.cell!.form === "te" || l.cell!.form === "ta";
+  const keys: Key[] = !sound ? ["a", "i", ru ? "ped" : "u", "e", "o"] : ru ? ["tsu", "n", "ped", "i", "e"] : l.last === "う" ? ["tsu", "n", "ii", "a", "e"] : ["tsu", "n", "ii", "i", "e"];
+  return keys.map((key) => ({ key, says: says[key]! }));
 }
 // How the ending is written while the word before it is still as it was.
 export const askedAs = (l: Link) => (l.cls !== "i" && /^え/.test(l.add) ? l.add.slice(1) : l.add);

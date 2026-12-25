@@ -459,7 +459,7 @@ export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
   const ways = WAYS.map((w) => {
     const all = verbsOf(w).filter((v) => met.includes(v)).map((v) => ({ v, way: w.id, links: grow(v, w) })).filter((c) => c.links.every((l) => !l.cell || (open.includes(l.cell.form) && cellLevel(p.c[cellKey(l.cell.form, l.cell.fam)]) > 0)));
     // Climbed already counts for most, and what hasn't been flown for the longest.
-    return { all: shuffle(all), k: (g.last.includes(w.id) ? 0 : 3) + (was.indexOf(w.id) + 1) * 0.5 + Math.random() };
+    return { all: shuffle(all.filter((c) => c.links.length === 3)), k: (g.last.includes(w.id) ? 0 : 3) + (was.indexOf(w.id) + 1) * 0.5 + Math.random() };
   }).filter((x) => x.all.length).sort((a, b) => a.k - b.k);
   const out: Chain[] = [];
   for (const { all } of ways) {

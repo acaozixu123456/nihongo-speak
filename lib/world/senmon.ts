@@ -115,7 +115,7 @@ function walls(e: Engine): Shut {
   return (shut = { frame: toGeo(raw), halo: h.geometry as THREE.InstancedBufferGeometry, boards });
 }
 
-// Round the last of all doors there runs a line of gold.
+// Round the last of all doors, where the flame is out, its frame still smoulders.
 const RIM = new THREE.BufferGeometry();
 RIM.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
 RIM.setIndex([0, 1, 2, 0, 2, 3]);
@@ -125,8 +125,8 @@ void main(){ vec3 l=vec3(position.x*9.6,position.y*${(TOP + 3.2).toFixed(2)},.5)
 const RIM_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; out vec4 o; uniform float uRim; uniform float uClip;
 void main(){ if((uClip>.5&&vW.y<0.)||uRim<.004) discard; vec2 c=vec2(0.,${((TOP + 1.1) / 2).toFixed(2)}), h=vec2(7.3,${((TOP - 0.3) / 2).toFixed(2)}), q=abs(vQ-c)-h; float d=abs(length(max(q,0.))+min(max(q.x,q.y),0.));
-  float a=atan(vQ.y-c.y,vQ.x), run=.5+.5*sin(a*2.-uT*2.6); float e=smoothstep(9.6,8.4,abs(vQ.x))*smoothstep(${(TOP + 3.2).toFixed(2)},${(TOP + 2).toFixed(2)},vQ.y);
-  o=vec4((vec3(1.5,1.05,.42)*exp(-d*d*60.)+vec3(1.,.55,.14)*exp(-d*2.4)*.55)*(.55+.75*run*run)*uRim*e,0.); }`;
+  float a=atan(vQ.y-c.y,vQ.x), run=vn(vec2(a*3.,uT*.7))*(.75+.25*sin(uT*2.2)); float e=smoothstep(9.6,8.4,abs(vQ.x))*smoothstep(${(TOP + 3.2).toFixed(2)},${(TOP + 2).toFixed(2)},vQ.y);
+  o=vec4((vec3(1.5,.42,.08)*exp(-d*d*60.)+vec3(.9,.16,.03)*exp(-d*2.4)*.5)*(.25+1.*run)*uRim*e,0.); }`;
 
 export class Wall extends Rack {
   private boards: Partial<Record<Pane, THREE.Mesh>> | null = null;
@@ -228,8 +228,8 @@ in vec4 iAt; in vec3 iHow; uniform float uReach; uniform vec2 uEnds; uniform flo
 void main(){ vG=iHow.z*smoothstep(uGold,uGold-14.,iHow.x); int i=-iAt.y>uDoor?${PAL_N}:0; float side=SUN(i).x>0.?1.:-1.; vO=smoothstep(${(COMES * 0.7).toFixed(1)},${COMES.toFixed(1)},uReach-iHow.x)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y); vec3 l=vec3(position.x*7.1,.05,-(position.y*.62+.19)*${STEP.toFixed(2)}+position.x*side*1.5); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2(position.x*side,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const BARS_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in float vO; in float vG; out vec4 o; uniform float uClip;
-void main(){ if(uClip>.5) discard; int i=-vW.z>uDoor?${PAL_N}:0; float w1=vn(vec2(vW.x*.55+uT*.3,vW.z*1.7-uT*.5)), w2=vn(vec2(vW.x*1.3-uT*.4,vW.z*4.3+uT*.7)); float y=vQ.y+(w1-.5)*1.1+(w2-.5)*.5, r=.5+.5*vQ.x;
-  float e=smoothstep(0.,.34,y)*smoothstep(1.,.66,y)*smoothstep(0.,.1,vQ.y)*smoothstep(1.,.9,vQ.y); float glint=smoothstep(.42,.72,w2)*.75+.25;
+void main(){ if(uClip>.5) discard; int i=-vW.z>uDoor?${PAL_N}:0; float w1=vn(vec2(vW.x*1.1+uT*.3,vW.z*2.9-uT*.5)), w2=vn(vec2(vW.x*2.3-uT*.4,vW.z*6.5+uT*.7))*.6+vn(vec2(vW.x*4.7+uT*.5,vW.z*13.-uT*.9))*.4; float y=vQ.y+(w1-.5)*.8+(w2-.5)*.6, r=.5+.5*vQ.x;
+  float e=smoothstep(0.,.34,y)*smoothstep(1.,.66,y)*smoothstep(0.,.1,vQ.y)*smoothstep(1.,.9,vQ.y); float glint=smoothstep(.46,.74,w2)*.85+.15;
   float a=e*glint*mix(.12,1.,r*r)*vO; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d); vec3 c=KEY(i).rgb*.55+GLOW(i).rgb*.5+vec3(.16,.06,.02); c*=min(1.,.42/max(c.r,max(c.g,c.b))); c=mix(c,vec3(1.1,.46,.12),vG); o=vec4(c*a*.62,0.); }`;
 // The words on the backs of the posts, cut into them and black; said, they are gold.
 const VERSE_VERT = /* glsl */ `
@@ -371,7 +371,13 @@ type Page = { W: number; H: number; sheet: number; tan: number; fov: number };
 const EYE = 5.8; // how high the glass is while one reads
 const bump = (x: number) => (x < 0 ? smooth(-21, -2.5, x) : 1 - smooth(1, 19, x));
 const soft = (x: number) => x * x * (3 - 2 * x);
-const WIDE = 13; // so far aside it swings out on the open lake
+// Out on the open lake, never twice the same way: so far aside, so far up, and so far down or up the eyes.
+const LAKES = [
+  { wide: 13, up: 2.6, tilt: 0, v: 34 },
+  { wide: 6, up: 17, tilt: -0.3, v: 36 },
+  { wide: 19, up: -3.7, tilt: 0.05, v: 40 },
+  { wide: 9, up: 8, tilt: -0.12, v: 34 },
+];
 const OUT = 34, UP = 19, ASIDE = 46, DOWN = 0.12; // so far beyond the last gate, so high and so far to the side the glass is when it looks at all of them
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 
@@ -530,11 +536,14 @@ export class Senmon {
     this.back = null;
     this.above = true;
     this.h.hour(0);
-    // On the side where the way bends away from.
-    const at = (d: number) => this.gates.spot(this.c - d)[0], bow = at(140) - (at(0) + at(280)) / 2;
-    this.flank = bow > 0 ? -1 : 1;
     // Nobody sees yet what is ahead: there it ends now, and the lake lies open behind the last of them.
-    this.gates.ends.value.y = Math.ceil((this.c + (this.round > 0.6 ? 9 : 40)) / STEP) * STEP;
+    const E = (this.gates.ends.value.y = Math.ceil((this.c + (this.round > 0.6 ? 9 : 40)) / STEP) * STEP);
+    // On the side from where they stand widest apart: from the other the near ones would hide the rest.
+    const apart = (side: number) => {
+      const [x, , z] = this.h.world(E + OUT, side * ASIDE, 0), a = [0, 25, 50, 80, 120, 170].map((d) => (([gx, gz]) => Math.atan2(gx - x, gz - z))(this.gates.spot(E - d)));
+      return Math.max(...a) - Math.min(...a);
+    };
+    this.flank = apart(-1) > apart(1) ? -1 : 1;
   }
   // From above: what is tall between the glass and them stands aside. As in uSight.
   get aside(): [number, number, number, number] | null {
@@ -543,8 +552,12 @@ export class Senmon {
   }
   // How far the light has come, of all of the way.
   get lit() {
-    const e = this.gates.ends.value, last = this.list.at(-1)?.s ?? e.y;
-    return this.run < 0 ? 0 : clamp((this.gates.gold.value - e.x) / (last - e.x), 0, 1);
+    return this.run < 0 ? 0 : clamp((this.gates.gold.value - this.dawn) / (this.gates.ends.value.y + 8 - this.dawn), 0, 1);
+  }
+  // Where the light sets out: at the first of them that can be made out from up there.
+  private get dawn() {
+    const e = this.gates.ends.value;
+    return Math.max(e.x, e.y - 165);
   }
   // And away over the lake.
   on() {
@@ -590,11 +603,12 @@ export class Senmon {
     let to = next ? next.s - this.hold : this.c + 60, vmax = next ? 88 + Math.min(20, this.i * 2) : 46, k = 3.7;
     // Out on the open lake there is time to look: it swings out to the side, and in again before the first gate.
     const lake = this.rests.find((r) => this.c > r.a - 3 && this.c < r.b - 9), u = lake ? (this.c - lake.a + 3) / (lake.b - lake.a - 6) : 0, wing = Math.sin(Math.PI * u) ** 2;
+    const way = LAKES[lake ? this.rests.indexOf(lake) % LAKES.length : 0], WIDE = way.wide, over = way.up * wing;
     if (lake) {
-      vmax = 34;
+      vmax = way.v;
       if (!this.wide) {
         const at = (s: number) => this.gates.spot(s)[0];
-        this.wide = at(lake.b) - (at(lake.a) + at(lake.b + 70)) / 2 > 0 ? 1 : -1;
+        this.wide = (at(lake.b) - (at(lake.a) + at(lake.b + 70)) / 2 > 0 ? 1 : -1) * (this.rests.indexOf(lake) % 2 ? -1 : 1);
       }
     } else this.wide = 0;
     if (B) (to = B.at[clamp(B.k, 0, B.at.length - 1)] + this.far(page)), (vmax = 46), (k = this.round < 1 ? 2.2 : 5);
@@ -616,7 +630,7 @@ export class Senmon {
       dy += (q.y - EYE) * d;
     }
     x += this.wide * WIDE * wing;
-    y += 2.6 * wing;
+    y += over;
     // Looking back it is in the middle of the way, and turns to the post that is meant.
     this.turnTo = (B && this.c > (last?.s ?? 0) + 10) || (this.above && !this.leaving) ? 1 : 0;
     this.round = clamp(this.round + (Math.sign(this.turnTo - this.round) * dt) / 1.15, Math.min(this.round, this.turnTo), Math.max(this.round, this.turnTo));
@@ -631,7 +645,7 @@ export class Senmon {
     const p = h.world(this.c, x + this.cx, y + Math.sin(this.now * 0.9) * 0.06), [ax, , az] = h.world(this.c + this.hold, x * 0.25, 0), [bx, , bz] = h.world(this.c - 20 - 100 * T, this.aim, 0);
     const yf = Math.atan2(ax - p[0], p[2] - az), yb = Math.atan2(bx - p[0], p[2] - bz), half = Math.atan2(Math.sin(yb - yf - Math.PI), Math.cos(yb - yf - Math.PI)) + Math.PI;
     const fast = clamp((this.v - 24) / 70, 0, 1) * (1 - T);
-    const eye: Eye = { p, yaw: yf + half * R, pitch: clamp(dy * 0.34, -0.3, 0.3) * (1 - R) + 0.05 * R - DOWN * T, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off) * (1 - T), fov: page.fov + 17 * fast, roll: (clamp(-dx * 0.16, -0.16, 0.16) + this.wide * 0.11 * Math.sin(2 * Math.PI * u)) * (1 - R) };
+    const eye: Eye = { p, yaw: yf + half * R, pitch: (clamp(dy * 0.34, -0.3, 0.3) + way.tilt * wing) * (1 - R) + 0.05 * R - DOWN * T, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off) * (1 - T), fov: page.fov + 17 * fast, roll: (clamp(-dx * 0.16, -0.16, 0.16) + this.wide * 0.11 * Math.sin(2 * Math.PI * u)) * (1 - R) };
     if (this.came < 1) {
       const u = this.came * this.came * (3 - 2 * this.came), a = this.from, mixed = (q: number, r: number) => q + (r - q) * u;
       // The glass that was handed over goes on along the way with ours until it is ours.
@@ -674,14 +688,14 @@ export class Senmon {
     } else {
       // Before the wall it goes where the finger is; let alone, it waits low, between the doors.
       // Let alone it is low over the water, below the doors and before them, where it covers none.
-      const idle = !hand && !!w && !R && !off, lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, foot = (y - 1) / ((0.84 - eye.ly) * Math.tan((eye.fov * Math.PI) / 360));
+      const idle = !hand && !!w && !R && !off, lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, low = 1 + Math.max(0, over) * 0.8, foot = (y - low) / Math.tan(Math.atan((0.84 - eye.ly) * Math.tan((eye.fov * Math.PI) / 360)) - way.tilt * wing);
       const swung = x - this.wide * WIDE * wing * 0.75 * Math.min(1, foot / this.hold); // out on the lake: where the glass looks
-      const free = hand ?? (w ? { x: swung + this.cx + Math.sin(this.now * 0.8) * 0.3, y: 1 + Math.sin(this.now * 1.7) * 0.14 } : { x: 0, y: 3.5 + Math.sin(this.now * 1.1) * 0.4 });
+      const free = hand ?? (w ? { x: swung + this.cx + Math.sin(this.now * 0.8) * 0.3, y: low + Math.sin(this.now * 1.7) * 0.14 } : { x: 0, y: 3.5 + Math.sin(this.now * 1.1) * 0.4 });
       const aim = Math.min(this.c + (idle ? clamp(foot, 8, 30) : lead), w ? w.s - 3.2 : 1e9);
       // It keeps its place before the glass, wherever that goes, and moves from there.
       const gx = x + this.cx - this.gx, gy = y - this.gy, q = hand ? 24 : 4.5;
       this.x = near(this.x + gx, clamp(free.x, -7.4 - WIDE * wing, 7.4 + WIDE * wing), q, dt);
-      this.y = near(this.y + gy, clamp(free.y, 0.8, TOP + 0.6), q, dt);
+      this.y = near(this.y + gy, clamp(free.y, 0.8, TOP + 0.6 + Math.max(0, over)), q, dt);
       // So far before the glass, whatever that does.
       this.s = this.c + near(this.s - this.c + this.v * dt, aim - this.c, 6, dt);
     }
@@ -733,20 +747,20 @@ export class Senmon {
       G.best.value = (n + +this.list.some((q) => Math.abs(q.s - n * STEP) < 1)) * STEP;
     }
     if (G.best.value > 0 && this.c > G.best.value - 24 && !this.beaten && !this.over) (this.beaten = true), [1, -1].forEach((q) => h.best(h.world(G.best.value, q * HALF, 9)));
-    // Beyond the open lake they stay under water until one is out there and sees them come.
+    // Beyond the open lake two of them stand, to be seen from the first moment; the others come up when one is out there.
     const rest = this.rests.find((r) => !r.seen);
     if (rest && this.c > rest.a - 5) {
       rest.seen = this.rests.indexOf(rest) + 1;
       h.hour(rest.seen);
     }
-    G.reach.value = ready ? Math.min(this.c + 250, rest && !rest.seen ? rest.a + COMES : 1e9, Math.max(G.reach.value, this.c - 40) + dt * 135) : -1e6;
+    G.reach.value = ready ? Math.min(this.c + 250, rest && !rest.seen ? rest.b + COMES + STEP * 2 : 1e9, Math.max(G.reach.value, this.c - 40) + dt * 135) : -1e6;
     // Those close by are seen to come up.
     const r1 = G.reach.value;
     if (!this.leaving && was0 > -1e5) for (let j = Math.ceil(was0 / STEP); j * STEP < r1; j++) if (j % 3 === 0 && !this.rests.some((r) => j * STEP > r.a && j * STEP < r.b) && j * STEP > this.c + 4 && j * STEP < this.c + 110) for (const q of [1, -1]) h.rises(h.world(j * STEP, q * HALF, 0));
     // From above: the light runs from the first of them all the way to where one is now.
     if (this.above && this.high > 0.72 && this.run < 0) this.run = 0;
     if (this.run >= 0) {
-      const x0 = G.ends.value.x, was = G.gold.value, long = clamp((E - x0) / 260, 1.6, 2.6);
+      const x0 = this.dawn, was = Math.max(G.gold.value, x0 - 1), long = clamp((E - x0) / 90, 1.3, 1.9);
       this.run += dt;
       G.gold.value = x0 + (E + 20 - x0) * Math.min(1, this.run / long);
       if (this.run < long) h.runs(h.world(G.gold.value - 6, 0, 26));

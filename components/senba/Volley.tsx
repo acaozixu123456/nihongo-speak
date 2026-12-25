@@ -12,7 +12,7 @@ import { RuleRows, Turn, Word, labelsOf } from "./bits";
 // blank paper waits ahead: each answer paints one part of it, and the last opens its eyes (画龙点睛). In the middle of a
 // flight it ends with that; when it is flown for the record, sixty seconds, one dragon comes after another.
 const READY = 2300; // it has to be seen coming up first
-const BEAT = 1350; // and after each answer there is nothing but the dragon, with one more part of it in colour
+const SAID = 420; // what was just made stays on the sheet, while the next towers come up already beside the dragon
 export default function Volley({ deck, secs, parts, record, shop, flight, hand, onDone }: {
   deck: Quick[];
   secs: number; // for the record all that passes; otherwise only while there is something to answer
@@ -31,7 +31,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   const [live, setLive] = useState(-1); // the question whose windows can be read
   const [over, setOver] = useState<"" | "time" | "done">("");
   const [done, setDone] = useState(0); // parts painted, of all the dragons
-  const [made, setMade] = useState<Shape | null>(null); // what has just been said, while one flies through it
+  const [made, setMade] = useState<{ x: Quick; s: Shape } | null>(null); // what has just been said, while one flies through it
   const from = useRef(0);
   const got = useRef(0);
   const painted = useRef(0);
@@ -40,7 +40,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   const sheet = useRef<HTMLDivElement>(null);
   const cb = useRef(onDone);
   cb.current = onDone;
-  const x = deck[k % deck.length];
+  const x = deck[k % deck.length], q = made?.x ?? x;
 
   useEffect(() => {
     flight.rush(true, !record);
@@ -54,7 +54,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight]);
-  const running = record ? open : live === k && !made && !over, left = useRef(secs * 1000);
+  const running = record ? open : live === k && !over, left = useRef(secs * 1000);
   useEffect(() => {
     if (!running) return;
     const t0 = performance.now(), t = setTimeout(() => setOver((o) => o || "time"), left.current);
@@ -72,7 +72,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   }, [over, flight, parts]);
   // The question and its towers are there at the same moment.
   useEffect(() => {
-    if (!go || over || made) return;
+    if (!go || over) return;
     flight.ask(labelsOf(x.v), { quick: true, keys: hung(x.v, x.form) });
     busy.current = false;
     let raf = 0;
@@ -86,9 +86,9 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
     look();
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [k, go, over, flight, made]);
-  const next = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(next.current), []);
+  }, [k, go, over, flight]);
+  const next = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => next.current.forEach(clearTimeout), []);
 
   const press = useRef<(key: Pane | null) => void>(() => {});
   press.current = (key) => {
@@ -111,12 +111,9 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
       }
       if (last) shop.update((p) => ({ ...p, dragons: (p.dragons ?? 0) + 1 }));
       if (last && !record) setOver("done");
-      setMade(said);
+      setMade({ x, s: said });
       setBad(null);
-      next.current = setTimeout(() => {
-        setMade(null);
-        setK(k + 1);
-      }, t * 1000 + (record ? 40 : BEAT));
+      next.current = [setTimeout(() => setK(k + 1), t * 1000 + 40), setTimeout(() => setMade(null), t * 1000 + (record ? 40 : SAID))];
     } else {
       buzz(2);
       if (bad) return flight.again(key);
@@ -136,12 +133,12 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   }, [hand]);
   return (
     <>
-      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : !open ? " rise" : !record && !over && (made || live !== k) ? ` gone${made ? " late" : ""}` : ""}`}>
+      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : !open ? " rise" : ""}`}>
         <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s`, "--run": running ? "running" : "paused" } as React.CSSProperties}><i /></div>
         {!open ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
-            <p className="kg-ja fw-quick" key={`q${k}${record || live === k}`} lang="ja"><Word v={x.v} tail={x.tail} s={made ?? (bad ? playKey(x.v, x.tail, bad) : undefined)} look={made ? "good" : bad ? "bad" : "ask"} />{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
-            {bad ? <Turn v={x.v} tail={x.tail} was={bad} /> : <p className="fw-zh" lang="zh-Hans">{x.v.zh}</p>}
+            <p className="kg-ja fw-quick" key={made ? "made" : `q${k}`} lang="ja"><Word v={q.v} tail={q.tail} s={made?.s ?? (bad ? playKey(x.v, x.tail, bad) : undefined)} look={made ? "good" : bad ? "bad" : "ask"} />{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
+            {bad ? <Turn v={x.v} tail={x.tail} was={bad} /> : <p className="fw-zh" lang="zh-Hans">{q.v.zh}</p>}
             <p className="fw-pips" aria-label={`${done % parts} / ${parts}`}><DragonSign />{Array.from({ length: parts }, (_, i) => <i key={i} className={i < (made && done % parts === 0 ? parts : done % parts) ? "on" : ""} />)}</p>
           </>
         )}

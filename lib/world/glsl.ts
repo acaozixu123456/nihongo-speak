@@ -602,14 +602,14 @@ vec3 stand(vec3 p, float ax, float az, float y0, int n, out float t){
   t=clamp(uRise*1.9-y0*.034,0.,1.); float b=t-1., e=max(1.+2.5*b*b*b+1.5*b*b,0.); float a=(1.-e)*1.1, c=cos(a), s=sin(a);
   p.xz=mat2(c,s,-s,c)*p.xz*mix(.25,1.,e)*step(.001,t); p.y*=e; float up=clamp(uRise*1.75,0.,1.); up=up*up*(3.-2.*up);
   vec4 f=uFloor[n]; p.x+=sin(uT*61.)*f.w*.16; p.z+=sin(uT*47.)*f.w*.1;
-  vec3 l=vec3(ax+p.x,y0*up+p.y,az+p.z); l.xz=facing()*l.xz; return l+uRack.xyz; }
+  vec3 l=vec3(ax+p.x,y0*up+p.y,az+p.z); l.xz=facing()*l.xz; l.y*=1.+uRack.w; return l+uRack.xyz; }
 `;
 export const TOWER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
 // uAt: where its own tower stands this time, against where it was built; the number of its lowest storey; how far it has sunk.
 uniform vec4 uAt;
 ${STAND}
-void main(){ int k=int(piv.z*100.+.5+uAt.z); float t; vec3 w=stand(position,piv.x+uAt.x,uAt.y,piv.y,k,t); w.y-=uAt.w; vec3 n=nor.xyz; n.xz=facing()*n.xz; vec4 f=uFloor[k];
+void main(){ int k=int(piv.z*100.+.5+uAt.z); float t; vec3 w=stand(position,piv.x+uAt.x,uAt.y,piv.y,k,t); w.y-=uAt.w; vec3 n=nor.xyz; n.xz=facing()*n.xz/length(uTurn); vec4 f=uFloor[k];
   vW=w; vN=n; vC=vec4(col.rgb,col.a*mix(1.,sqrt(max(f.x,0.)),.6)); vA=vec4(aux.xyz,aux.w*sqrt(max(f.x,0.))); vL=position+piv; vK=t; vS=999.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 // Its windows: paper with the light on behind it and one great kana.
 export const DEEP = 38; // how far down a tower goes that sinks
