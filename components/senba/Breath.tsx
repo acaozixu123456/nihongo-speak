@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
-import { putIn, towersOf, whyLink, type Link } from "@/lib/verbs-chain";
+import { putIn, towersOf, turnedLink, whyLink, type Link } from "@/lib/verbs-chain";
 import { isOther, type Key, type Pane } from "@/lib/verbs-model";
 import { breathed, countCell, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
@@ -11,7 +11,7 @@ import { Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import { Grow } from "./Climb";
 import Finger from "./Finger";
-import { Why } from "./bits";
+import { Turns } from "./bits";
 import { kanaOf, useTell } from "./tell";
 
 // 一气呵成: on the sheet a verb and what is to be said with it, 行く and 当时不想去. Three towers stand one behind the other on a
@@ -171,7 +171,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
             <p className="kg-ja fw-grow" lang="ja" style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
               <Grow l={l} s={told ? goal : made ? l : bad} look={told || made ? "good" : bad ? "bad" : phase === "slip" ? "wait" : "ask"} late={false} box={box} />
             </p>
-            {phase === "slip" ? <p className="fw-why" lang="zh-Hans"><Why text={whyLink(l)} /></p> : (
+            {phase === "slip" ? <Turns t={turnedLink(l)} me={l.last} says={whyLink(l)} /> : (
               <ol className="fw-steps" aria-label={`${Math.min(k, end)} / ${end}`}>
                 {links.map((x, i) => (
                   <li key={i} className={i < k + +made ? "done" : i === k ? "now" : ""}>

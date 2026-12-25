@@ -129,6 +129,24 @@ function card(c: Can, p: VerbsProgress, part: Part, word?: boolean): Play {
   return { k: "play", ask: askOf(c), at: at(c), word: word ?? !knows, tail: l < 3 || part === "scale", part, slot: 0 };
 }
 
+// What a slip comes back as: never the same sentence, since then it is the window that is remembered and not the rule. The
+// first time the same change on another verb of its kind (頼みたい, 飲みたい), the second time on one of another kind that goes to
+// the same storey (遊びたい). Where it was the word that didn't come to mind it is the same word, in another sentence and
+// again only from what it means. deck: what is asked in this flight.
+export function anew(p: VerbsProgress, c: Play, deck: Card[], word: boolean): Play {
+  const v = c.ask.v, form = c.ask.form, key = rightKey(v, form), on = deck.flatMap((x) => (x.k === "play" ? [x] : []));
+  const asked = (x: Can) => on.some((o) => o.ask.v === x.v && o.at.frame === x.frame && o.at.line === x.line) || (x.v === v && x.frame === c.at.frame && x.line === c.at.line);
+  const open = openForms(p), near = on.slice(-1).concat(on.filter((x) => x.again)).map((x) => x.ask.v);
+  const other = (x: Can) => !(x.v === v && x.frame === c.at.frame && x.line === c.at.line), like = (x: Can) => x.v.cls === v.cls && rightKey(x.v, x.form) === key && other(x), every = word ? [] : pool(p).flatMap((o) => can(o, p));
+  const same = word ? can(v, p).filter((x) => (open.includes(x.form) || x.form === form) && other(x)) : every.filter((x) => x.form === form && like(x));
+  // An ending that is only in one sentence yet: another one on the same storey, 頼まれて and 飲まない.
+  const all = same.length ? same : every.filter((x) => FORMS[x.form].row === FORMS[form].row && open.includes(x.form) && like(x));
+  const worth = (x: Can) => (asked(x) ? -8 : 0) + (word ? (x.form === form ? 0 : 2) : (x.v === v ? -6 : 0) + (near.includes(x.v) ? -3 : 0) + ((x.v.fam === v.fam) === !c.again ? 4 : 0) + (x.v.known ? 1 : 0) + (x.frame ? 1 : 0)) + Math.random();
+  const [to] = all.map((x) => ({ x, k: worth(x) })).sort((a, b) => b.k - a.k);
+  const again = (c.again ?? 0) + 1;
+  return to ? { ...c, ask: askOf(to.x), at: at(to.x), word: !word, tail: true, again } : { ...c, word: true, tail: true, again };
+}
+
 // Takes cards one at a time, the best by score with a little chance in it, never the same verb twice running.
 function draw(from: Can[], n: number, score: (c: Can) => number, used: Map<string, number>, last: { v: string }): Can[] {
   const out: Can[] = [];

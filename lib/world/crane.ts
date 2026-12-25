@@ -83,14 +83,6 @@ function sheet(): THREE.BufferGeometry {
   return g;
 }
 
-// The hind edge of a wing as it is drawn, at k from the body (0) to the tip (1), and so much behind it. beat: where the wing
-// is in its beat; what is farther behind is later.
-export function hind(k: number, back: number, beat: number): P3 {
-  const q = Math.min(1, k), z = 0.3 * (1 - q ** 2.6), x = 0.085 + 1.055 * k, f = beat - Math.max(0, back) * 0.55;
-  const a = (Math.sin(f) * 0.55 + 0.14) * x + Math.sin(f - 1.1) * 0.25 * x * x;
-  return [x * Math.cos(a), 0.12 + 0.07 * q + 0.12 * q * (1 - q) - z * 0.75 * q * q + x * Math.sin(a), 0.1 * q + z + back + 0.05 * x * Math.cos(f)];
-}
-
 export type Bird = {
   x: number; y: number; z: number; size: number;
   yaw: number; pitch: number; roll: number; beat: number;
@@ -219,7 +211,7 @@ export class Trail {
   readonly tint = { value: new THREE.Vector4(1, 0.75, 0.4, 0) };
   private pts: { p: P3; a: number }[] = [];
   private buf: THREE.BufferAttribute;
-  constructor(e: Engine, readonly n = 40, readonly wide = 0.1) {
+  constructor(e: Engine, readonly n = 40, public wide = 0.1) {
     const g = new THREE.BufferGeometry(), q = new Float32Array(n * 6), ix: number[] = [];
     for (let i = 0; i < n; i++) (q.set([-1, i / n, 0, 1, i / n, 0], i * 6), i + 1 < n && ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2));
     g.setAttribute("position", new THREE.BufferAttribute(q, 3));

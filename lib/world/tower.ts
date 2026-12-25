@@ -787,6 +787,9 @@ export class Rack {
     if (s === 2) (this.floors.value[i].y = this.floors.value[i].w = 1), (this.hot[i] = 0);
     this.state[i] = s;
   }
+  red(k: Pane) {
+    return this.state[ORDER.indexOf(k)] === 2;
+  }
   clear() {
     this.state.fill(0);
     this.only = false;

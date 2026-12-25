@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BLACK, hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, tagOf, whyWrong, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
+import { BLACK, hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, askedTag, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { hearVerb, hidOnce, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
@@ -12,7 +12,7 @@ import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
 import { Tick } from "@/components/kintsugi/Signs";
 import Finger from "./Finger";
-import { Tiles, Why, Word, labelsOf, secs } from "./bits";
+import { Tiles, Turn, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS + 900 ? "fine" : "ok");
@@ -389,7 +389,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     miss(null);
   }
 
-  const chip = card.tail && tagOf(ask.form), soon = phase === "right" && !flown, open = phase === "ask" || phase === "again";
+  const chip = card.tail && askedTag(ask), soon = phase === "right" && !flown, open = phase === "ask" || phase === "again";
   const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "", line = `kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`;
   return (
     <>
@@ -423,7 +423,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
         </p>
         <div className={`fw-under${(open || soon) && !chip ? " none" : ""}`}>
           {(open || soon) && chip && <span className="fw-chip tail" lang="zh-Hans">{chip}</span>}
-          {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, (slip?.key as Key | null | undefined) ?? null) : `${v.id}：${v.zh}`} /></p>}
+          {phase === "slip" && (slip?.shape || !slip ? <Turn v={v} tail={ask.tail} was={slip && !isOther(slip.key!) ? (slip.key as Key | null) : null} /> : <p className="fw-why" lang="zh-Hans">{v.id}：{v.zh}</p>)}
           {done && !soon && (
             <div className="fw-time">
               {phase === "right" && !slip && <em><Tick /></em>}

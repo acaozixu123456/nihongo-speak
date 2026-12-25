@@ -75,11 +75,15 @@ export function askedTail(tail: string): string {
   const f = formOf(tail), t = flat(tail);
   return f === "dic" || f === "imp" || f === "pot" ? t.slice(1) : t;
 }
-// What comes in between where a る is only dropped: 食べ(ら)れる, 食べ(さ)せる. Whether it does is what has to be known, so it
-// is written like that, in brackets, for every verb in る: 断る(ら)れる.
-const MAYBE: Partial<Record<FormId, string>> = { pass: "ら", caus: "さ", vol: "よ", pot: "られ" };
-export const maybeOf = (last: string, tail: string): string => (last === "る" && !/^され/.test(tail) ? (MAYBE[formOf(tail)] ?? "") : "");
-export const tagOf = (f: FormId): string => (["pot", "pass", "caus", "vol", "imp", "dic"].includes(f) ? FORMS[f].zh : "");
+// Whether something comes in between where a る is only dropped (食べられる, 食べさせる, 食べよう): then the ending by itself doesn't
+// say yet how the word will end.
+export const varies = (last: string, tail: string): boolean => last === "る" && !/^され/.test(tail) && ["pass", "caus", "vol", "pot"].includes(formOf(tail));
+// What such an ending is to mean, where it doesn't show. 〜う by itself is …吧; 〜うと思う is what somebody has in mind.
+export const tagOf = (f: FormId): string => (f === "vol" ? "…吧" : ["pot", "pass", "caus", "imp", "dic"].includes(f) ? FORMS[f].zh : "");
+export function askedTag(a: Ask): string {
+  const on = plain(a.after);
+  return a.form !== "vol" ? tagOf(a.form) : /^とし|^とす/.test(on) ? "正想" : /^と/.test(on) ? "想要" : /吧/.test(a.zh) ? "…吧" : "要";
+}
 
 // ---- A verb ----
 export type Line = { before: Src; tail: string; after: Src; zh: string };
@@ -326,6 +330,20 @@ export function hearings(a: Ask): { kana: string; ok: boolean; key: Key | null }
   return [...out.values()];
 }
 const trim = (s: string) => hira(s).replace(/[、。…！？\s]/g, "");
+
+// The rule as it is shown after a slip: the kana that turn (む ぶ ぬ), what they turn into (ん), or nothing if a る only
+// goes, and what comes after it (で).
+export type Turned = { from: Src[]; to: Src; add: string; note: string };
+export function turned(v: Verb, tail: string, key: Key | null = null): Turned {
+  const form = formOf(tail), s = shape(v, tail), last = v.id.at(-1)!, add = s.tail.replace(/[、。…]/g, "");
+  if (form === "dic") return { from: [], to: lastOf(v), add: "", note: "原形，不用变" };
+  if (v.cls === "s" || v.cls === "k") return { from: [lastOf(v)], to: v.cls === "k" ? `来{${s.hit}}` : s.hit, add, note: "" };
+  if (v.cls === "1") return { from: ["る"], to: s.hit, add, note: "" };
+  const onbin = form === "te" || form === "ta";
+  if (onbin && v.id === "行く") return { from: ["く"], to: s.hit, add, note: "只有行く" };
+  const like = onbin ? ["うつる", "むぶぬ"].find((g) => g.includes(last)) : undefined;
+  return { from: [...(like ?? last)], to: s.hit, add, note: key === "ped" && last === "る" ? "る 不能去掉" : "" };
+}
 
 // Why the key played was wrong, in one short Chinese line.
 export function whyWrong(v: Verb, tail: string, key: Key | null): string {

@@ -1,20 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { hung, isOther, play as playKey, rightKey, tagOf, whyWrong, type Key, type Pane, type Shape } from "@/lib/verbs-model";
+import { hung, isOther, play as playKey, rightKey, tagOf, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { countQuick, sayText, type Quick, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
 import type { Hand } from "./Ask";
-import { RuleRows, Why, Word, labelsOf } from "./bits";
+import { RuleRows, Turn, Word, labelsOf } from "./bits";
 
 // 连发: rack after rack against the clock, one verb to each, flown through as fast as they are answered, while a dragon of
 // blank paper waits ahead: each answer paints one part of it, and the last opens its eyes (画龙点睛). In the middle of a
 // flight it ends with that; when it is flown for the record, sixty seconds, one dragon comes after another.
 const READY = 2300; // it has to be seen coming up first
+const BEAT = 1350; // and after each answer there is nothing but the dragon, with one more part of it in colour
 export default function Volley({ deck, secs, parts, record, shop, flight, hand, onDone }: {
   deck: Quick[];
-  secs: number;
+  secs: number; // for the record all that passes; otherwise only while there is something to answer
   parts: number; // answers to one dragon
   record?: boolean;
   shop: Shop;
@@ -27,13 +28,14 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   const [bad, setBad] = useState<Key | null>(null);
   const [go, setGo] = useState(false);
   const [open, setOpen] = useState(false); // the first towers are there
+  const [live, setLive] = useState(-1); // the question whose windows can be read
   const [over, setOver] = useState<"" | "time" | "done">("");
   const [done, setDone] = useState(0); // parts painted, of all the dragons
+  const [made, setMade] = useState<Shape | null>(null); // what has just been said, while one flies through it
   const from = useRef(0);
   const got = useRef(0);
   const painted = useRef(0);
   const missed = useRef<Quick[]>([]);
-  const [made, setMade] = useState<Shape | null>(null); // what has just been said, while one flies through it
   const busy = useRef(false);
   const sheet = useRef<HTMLDivElement>(null);
   const cb = useRef(onDone);
@@ -52,11 +54,15 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight]);
+  const running = record ? open : live === k && !made && !over, left = useRef(secs * 1000);
   useEffect(() => {
-    if (!open) return;
-    const t = setTimeout(() => setOver((o) => o || "time"), secs * 1000);
-    return () => clearTimeout(t);
-  }, [open, secs]);
+    if (!running) return;
+    const t0 = performance.now(), t = setTimeout(() => setOver((o) => o || "time"), left.current);
+    return () => {
+      left.current -= performance.now() - t0;
+      clearTimeout(t);
+    };
+  }, [running]);
   // Painted to the end, it flies over us first; otherwise it goes under again.
   useEffect(() => {
     if (!over) return;
@@ -74,6 +80,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
       if (!flight.legible) return void (raf = requestAnimationFrame(look));
       from.current = performance.now();
       setOpen(true);
+      setLive(k);
     };
     from.current = Infinity;
     look();
@@ -85,7 +92,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
 
   const press = useRef<(key: Pane | null) => void>(() => {});
   press.current = (key) => {
-    if (!key || isOther(key) || !open || over || busy.current) return;
+    if (!key || isOther(key) || (record ? !open : live !== k) || over || busy.current) return;
     const right = rightKey(x.v, x.form);
     const said = playKey(x.v, x.tail, right);
     if (key === right || playKey(x.v, x.tail, key).kana === said.kana) {
@@ -109,7 +116,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
       next.current = setTimeout(() => {
         setMade(null);
         setK(k + 1);
-      }, t * 1000 + 40);
+      }, t * 1000 + (record ? 40 : BEAT));
     } else {
       buzz(2);
       if (bad) return flight.again(key);
@@ -129,12 +136,12 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   }, [hand]);
   return (
     <>
-      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : open ? "" : " rise"}`}>
-        <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
+      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : !open ? " rise" : !record && !over && (made || live !== k) ? ` gone${made ? " late" : ""}` : ""}`}>
+        <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s`, "--run": running ? "running" : "paused" } as React.CSSProperties}><i /></div>
         {!open ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
-            <p className="kg-ja fw-quick" key={`q${k}`} lang="ja"><Word v={x.v} tail={x.tail} s={made ?? (bad ? playKey(x.v, x.tail, bad) : undefined)} look={made ? "good" : bad ? "bad" : "ask"} />{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
-            <p className={bad ? "fw-why" : "fw-zh"} lang="zh-Hans">{bad ? <Why text={whyWrong(x.v, x.tail, bad)} /> : x.v.zh}</p>
+            <p className="kg-ja fw-quick" key={`q${k}${record || live === k}`} lang="ja"><Word v={x.v} tail={x.tail} s={made ?? (bad ? playKey(x.v, x.tail, bad) : undefined)} look={made ? "good" : bad ? "bad" : "ask"} />{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
+            {bad ? <Turn v={x.v} tail={x.tail} was={bad} /> : <p className="fw-zh" lang="zh-Hans">{x.v.zh}</p>}
             <p className="fw-pips" aria-label={`${done % parts} / ${parts}`}><DragonSign />{Array.from({ length: parts }, (_, i) => <i key={i} className={i < (made && done % parts === 0 ? parts : done % parts) ? "on" : ""} />)}</p>
           </>
         )}

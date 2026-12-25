@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
-import { FORMS, VERB_LIST, cellKey, rankOf, shape, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
+import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  breathDeck, chainDeck, count, cranes, drilled, foldDeck, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
+  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -25,7 +25,7 @@ import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
 import { Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
-type Flown = { key: Key; grade: Grade | null }; // grade null: not right the first time
+type Flown = { key: Key; grade: Grade | null; mended?: boolean }; // grade null: not right the first time; mended: but later
 type Took = { v: Verb; form: FormId; ms: number | null; was: number; right: boolean }; // was: how long forms like this took before
 type Tally = { flown: Flown[]; verb: Verb | null; took: Took[] };
 type View =
@@ -211,14 +211,14 @@ const Crane = () => (
 
 // ---- A flight ----
 const COUNT_IN = 3; // cards between a miss and its coming back
-// Three stages to a flight, and at last the dragon, which every flight ends with. Which of the three comes first goes round from
+// Three stages to a flight, and at its very end the dragon. Which of the three comes first goes round from
 // flight to flight, so that no two in a row are alike.
 const STAGES = ["fold", "climb", "breath"] as const; // 一指成词, 登天, 一气呵成
 const STAGE_AT = [0.16, 0.4, 0.62]; // how far on the way
-const VOLLEY_LATE = 0.82; // and the dragon
 const VOLLEY_AT = 5; // where there is nothing else yet, so many right in a row bring it earlier, or
 const VOLLEY_BY = 8; // so many right in all: whoever slips now and then sees it too
-const VOLLEY_SECS = 20;
+// For one answer against the dragon: near twice as long as such things take one by now, and never too little to read it.
+const volleySecs = (p: VerbsProgress) => Math.min(6, Math.max(3.4, ((speedOf(p) ?? 3000) * 1.8) / 1000));
 const SHEETS: Country[] = ["haru", "ten", "aki", "asa", "fuyu", "natsu"]; // the countries 一指成词 is folded out of
 // The first dragons are soon done; those after them take more.
 const partsOf = (dragons: number) => (dragons < 2 ? 5 : dragons < 6 ? 6 : 8);
@@ -298,15 +298,15 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (c.again) r = { ...r, ms: null };
     shop.update((p) => count(p, c, r));
     if (r.right) {
-      if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms === null ? null : (r.whole ?? r.ms)) });
+      if (c.again) mark(c.slot, { key, grade: null, mended: true });
+      else mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms === null ? null : (r.whole ?? r.ms)) });
       s.n++;
       s.run++;
       s.good++;
       s.apart++;
       setCombo(s.n);
-      const late = pos >= cs.length * VOLLEY_LATE && (s.run >= 2 || pos >= cs.length - 4);
       const early = stages.length < 2 && !s.volleys && pos < cs.length * 0.6 && (s.run >= VOLLEY_AT || s.good >= VOLLEY_BY);
-      if ((late || early) && s.volleys < (stages.length < 2 ? 2 : 1) && pos < cs.length - 2) s.due = true;
+      if (early) s.due = true;
       // Above the clouds, every line told again brings the whale up, unless a dragon is to come.
       if (flight.here === "ten" && !s.due) setTimeout(() => alive.current && flight.whaleUp(s.n % 2 ? 1 : 0, s.n % 2 ? 1 : -1), 900);
       return;
@@ -314,8 +314,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     s.n = s.run = 0;
     setCombo(0);
     mark(c.slot, { key, grade: null });
-    // It comes round again a few cards on, with the word given, so the flight doesn't end on a miss.
-    if ((c.again ?? 0) < 2) setCards([...cs.slice(0, pos + 1 + COUNT_IN), { ...c, again: (c.again ?? 0) + 1, word: true, tail: true }, ...cs.slice(pos + 1 + COUNT_IN)]);
+    // What it was comes round again a few cards on, as another question, so the flight doesn't end on a miss.
+    if ((c.again ?? 0) < 2) setCards([...cs.slice(0, pos + 1 + COUNT_IN), anew(shop.p, c, cs, !!r.wrongWord), ...cs.slice(pos + 1 + COUNT_IN)]);
   }
   function redo() {
     const b = before.current;
@@ -340,12 +340,15 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     setNote("");
     if (card.k === "meet") shop.update((p) => metVerb(p, card.v.id));
     const s = run.current;
-    if (s.due) {
+    // With the last of the questions done there is the dragon, and from it one flies straight into the sunrise.
+    if (s.due || (pos + 1 >= deck.current.length && s.volleys < 2 && view.cards.length > 7)) {
       s.due = false;
       const scale = view.cards.find((c): c is Play => c.k === "play" && c.part === "scale")?.ask.form ?? scaleForm(shop.p);
       const open = openForms(shop.p).filter((f) => f !== "dic");
       const items = volleyDeck(shop.p, s.volleys ? open[Math.floor(Math.random() * open.length)] : scale);
-      if (items.length > 5) {
+      // Where there are none it isn't asked for again.
+      if (items.length <= 5) s.volleys = 2;
+      else {
         s.volleys++;
         parts.current = partsOf(shop.p.dragons ?? 0);
         s.run = s.good = 0;
@@ -421,13 +424,15 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     setVoice(v);
   }
 
+  // How far one has come never goes back: what comes round again is the red one, which waits to be mended.
+  const asking = card.k === "play" && !rush && !climb && !breath && !fold, ahead = card.k === "play" ? card.slot : -1;
   if (last) return <button className="fw-skip" aria-label="继续" onClick={() => { clearTimeout(timer.current); skip.current?.(); }} />;
   return (
     <>
       <header className="fw-bar">
         <button className="fw-x" aria-label="结束" onClick={onClose}><Cross /></button>
         <div className="fw-dots9" aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
-          {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? "miss" : ""}${card.k === "play" && card.slot === i && !rush && !climb && !breath && !fold ? " at" : ""}`} />)}
+          {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? (f.mended ? "mended" : "miss") : ""}${asking && (card.again ? card.slot === i : i === ahead) ? " at" : ""}`} />)}
         </div>
         {/* Going up, and against the dragon, there are only the windows. */}
         <div className={`fw-seg${rush || climb || breath || fold ? " out" : ""}`} role="group" aria-label="怎么回答">
@@ -441,7 +446,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       {rush ? (
         <Volley
           deck={rush}
-          secs={VOLLEY_SECS}
+          secs={Math.round(volleySecs(shop.p) * parts.current)}
           parts={parts.current}
           shop={shop}
           flight={flight}
@@ -553,9 +558,9 @@ function Rule({ form, onNext }: { form: FormId; onNext: () => void }) {
 }
 
 // ---- After the sunrise ----
-const WORTH: Record<Grade, number> = { fast: 1, fine: 0.85, ok: 0.7 };
+const WORTH: Record<Grade, number> = { fast: 1, fine: 0.85, ok: 0.7 }, MENDED = 0.5;
 export const starsOf = (flown: Flown[]) => {
-  const x = flown.reduce((n, f) => n + (f.grade ? WORTH[f.grade] : 0.2), 0) / Math.max(1, flown.length);
+  const x = flown.reduce((n, f) => n + (f.grade ? WORTH[f.grade] : f.mended ? MENDED : 0.2), 0) / Math.max(1, flown.length);
   return x >= 0.86 ? 3 : x >= 0.66 ? 2 : 1;
 };
 const made = (t: { v: Verb; form: FormId }) => shape(t.v, plainTail(t.form));
