@@ -198,7 +198,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-mid .fw-card { animation: fw-down 0.42s cubic-bezier(0.2, 1.25, 0.4, 1) both; }
 .fw-foot { bottom: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); gap: 10px; animation: fw-up 0.7s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes fw-up { from { opacity: 0; transform: translateY(40px); } }
-.fw .fw-skip { position: absolute; inset: 0; z-index: 3; width: 100%; }
+.fw .fw-skip { position: absolute; inset: 0; z-index: 3; }
+.fw .fw-over { position: absolute; z-index: 4; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 14px); min-height: 44px; border-radius: 999px; background: rgba(20, 24, 54, 0.34); animation: fw-up 0.5s 0.6s both; }
 .fw .fw-text { min-height: 40px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px var(--shade); }
 .fw .fw-low > .fw-text { padding: 0 20px; border-radius: 999px; background: rgba(20, 24, 54, 0.42); }
 .fw-note { color: #fff; font-size: 14px; }

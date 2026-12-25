@@ -39,7 +39,7 @@ bool inGap(vec2 fc){ if(uGapOn<.5) return false; vec2 f=fc/uRes*2.-1.; vec2 a=uG
 float sq(float x){ return x*x; }
 // 言灵. uVoid: up to the first everything has folded itself away, up to the second it stands again.
 uniform vec2 uVoid; uniform vec4 uBow;
-float gone(float s){ return clamp((uVoid.x-s)/30.,0.,1.)*clamp((s-uVoid.y)/30.,0.,1.); }
+float gone(float s){ return clamp((uVoid.x-s)/75.,0.,1.)*clamp((s-uVoid.y)/30.,0.,1.); }
 // The lights go out before it.
 float dark(float s){ return clamp((uVoid.x+80.-s)/12.,0.,1.)*clamp((s-uVoid.y)/30.,0.,1.); }
 // uBow: how far it has come, how deep, whether all lean one way (1), away before us (2) or each towards the river (0). Their feet stay where they are.
@@ -51,7 +51,7 @@ float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2
 // 〜ば. Within a ring on the water it is another country: whatever is seen in it there stands in the light of the second one.
 uniform vec4 uIf, uIfL; uniform vec3 uIfC;
 float ring(vec2 p){ float q=distance(p,uIf.xy); return q+(vn(p*vec2(.2,.34)+7.)-.5)*min(12.,q*.35)-uIf.z; }
-int side(vec3 w){ if(-w.z>uDoor) return ${PAL_N}; if(uIf.z>0.&&uIfC.y<0.&&w.y>0.&&ring(mix(uIfC.xz,w.xz,uIfC.y/(uIfC.y-w.y)))<0.) return ${PAL_N}; return 0; }
+int side(vec3 w){ if(-w.z>uDoor) return ${PAL_N}; if(uIf.z>0.&&ring(uIfC.y<0.?mix(uIfC.xz,w.xz,uIfC.y/(uIfC.y-max(w.y,0.))):w.xz)<0.) return ${PAL_N}; return 0; }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.5; } return s; }
 // The part of the sky kept as a picture: 170 degrees wide, from just under the horizon to straight up. Behind one's back it is
 // the same once more, the other way round, so that it closes without a seam, and drawn out of shape, so that nobody sees that.
@@ -168,6 +168,8 @@ void main(){
   // Inside the open doors it is already the next season.
   if(inGap(gl_FragCoord.xy)) i=${PAL_N};
   if(uIf.z>0.&&uIfC.y<0.&&d.y>0.&&ring(uIfC.xz-d.xz*uIfC.y/d.y)<0.) i=${PAL_N};
+  // The sky turns after the land, from the horizon up.
+  if(uIf.z>0.&&uIfC.y>=0.&&d.y+(vn(d.xz*5.)-.5)*.14<(uIf.z-40.)/300.*1.35-.06) i=${PAL_N};
   vec3 e=vec3(d.x,abs(d.y),d.z);
   vec2 uv=skyUV(e);
   vec3 c=i==0?textureLod(uSkyA,uv,0.).rgb:textureLod(uSkyB,uv,0.).rgb;
@@ -240,7 +242,7 @@ void main(){
   vec3 v=uCam-vW; float dist=length(v); v/=dist;
   vec3 n=normalize(vN); bool leaf=vA.z>.02; if(!leaf&&dot(n,v)<0.) n=-n;
   vec3 base=vC.rgb*vC.rgb;
-  if(i>0&&uIfC.y<0.&&uIf.z>0.&&-vW.z<uDoor){ float g=dot(base,vec3(.3,.55,.15)); base=mix(base,uIfL.rgb*(.3+g*1.5),max(leaf?1.:0.,smoothstep(.15,.6,n.y)*uIfL.a)); }
+  if(i>0&&uIf.z>0.&&-vW.z<uDoor){ float g=dot(base,vec3(.3,.55,.15)); base=mix(base,uIfL.rgb*(.3+g*1.5),max(leaf?1.:0.,smoothstep(.15,.6,n.y)*uIfL.a)); }
   // The grain of the sheet, and the light caught on its folded edges.
   vec3 an=abs(n); vec2 g=an.y>.6?vL.xz:vec2(vL.x+vL.z,vL.y);
   float fib=texture(uPaper,g*.21).r; base*=.86+fib*.3;
@@ -369,7 +371,7 @@ void main(){
   vec2 n3=n+(texture(uWaves,p*.71+vec2(-uT*.05,uT*.07)).xy-.5)*AIR(i).w*.8; vec3 H=normalize(L+v); vec3 N2=normalize(vec3(n3.x*1.5,1.,n3.y*1.5)); float sp=pow(max(dot(N2,H),0.),420.); c+=DISC(i).rgb*sp*.17*step(.001,SUN(i).a)*exp(-dist*.004)*smoothstep(4.,16.,dist);
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); c+=uStarC.rgb*uStar.w*.055/(1.+d2*.16)*(1.+n.x*2.);
   e=uBurst.xyz-vW; d2=dot(e,e); c+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.012)*max(0.,1.+(n.x+n.y)*3.);
-  c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held; c+=rim*(vec3(1.,.93,.8)*.9+KEY(i).rgb*.5);
+  c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held; c+=rim*(vec3(1.,.93,.8)*.2+KEY(i).rgb*.15);
   // Its banks are cloud: mist lies over the shore.
   if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; float ed=sd+f-2.1; // under them it is dark, so that it is they that lie over the river, and not the river that lies on them
     c*=mix(1.,.42,smoothstep(4.6,8.2,ed)*in1); c=mix(c,(ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15)*.55,smoothstep(7.4,10.4,ed)*.96*in1); }
@@ -614,16 +616,14 @@ export const TRAIL_FRAG = /* glsl */ `in vec2 vQ; in float vA2; in vec3 vW; out 
 
 // ---- The towers ----
 // A tower stands up storey after storey, like a lantern pulled open. piv: its axis, the storey's foot, the storey's number.
-// It bows to who comes: bent all the way up, its foot where it stands. az: how far back it stands.
-export const NOD = (az: string) => `if(uNod>0.){ float R=24./uNod, q=l.y/R, r=R-l.z+${az}; l.y=r*sin(q); l.z=${az}+R-r*cos(q); }`;
 const STAND = /* glsl */ `
-uniform vec4 uRack; uniform vec2 uTurn; uniform float uRise, uNod; uniform vec4 uFloor[14];
+uniform vec4 uRack; uniform vec2 uTurn; uniform float uRise; uniform vec4 uFloor[14];
 mat2 facing(){ return mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x); }
 vec3 stand(vec3 p, float ax, float az, float y0, int n, out float t){
   t=clamp(uRise*1.9-y0*.034,0.,1.); float b=t-1., e=max(1.+2.5*b*b*b+1.5*b*b,0.); float a=(1.-e)*1.1, c=cos(a), s=sin(a);
   p.xz=mat2(c,s,-s,c)*p.xz*mix(.25,1.,e)*step(.001,t); p.y*=e; float up=clamp(uRise*1.75,0.,1.); up=up*up*(3.-2.*up);
   vec4 f=uFloor[n]; p.x+=sin(uT*61.)*f.w*.16; p.z+=sin(uT*47.)*f.w*.1;
-  vec3 l=vec3(ax+p.x,y0*up+p.y,az+p.z); ${NOD("az")} l.xz=facing()*l.xz; l.y*=1.+uRack.w; return l+uRack.xyz; }
+  vec3 l=vec3(ax+p.x,y0*up+p.y,az+p.z); l.xz=facing()*l.xz; l.y*=1.+uRack.w; return l+uRack.xyz; }
 `;
 export const TOWER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;

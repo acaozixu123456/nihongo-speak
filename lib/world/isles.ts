@@ -7,6 +7,7 @@ import { toGeo } from "./geo";
 import { COMMON, HAZE } from "./glsl";
 import { GROW, LAND, Mesher, mix, rgb, rng, type Fold, type P3, type RGB, type Rnd } from "./kit";
 import * as T from "./things";
+import { Mills, undone } from "./tokens";
 
 // ja: the word as it was said, src: and how it is read; head: so many of its letters are the word itself, and what comes after them
 // is what became of it.
@@ -19,6 +20,7 @@ const SEPIA = [rgb(0xead9b2), rgb(0xd2ba8a), rgb(0xa98c62), rgb(0x7a6044), rgb(0
 
 // At x, z of the island, which is turned towards the way.
 type On = { m: Mesher; R: Rnd; at: (x: number, y: number, z: number, ry?: number, fold?: Fold) => Mesher; mound: (x: number, z: number, r: number, h: number, top?: RGB[]) => void };
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const pick = <V,>(R: Rnd, a: V[]) => a[Math.floor(R() * a.length)];
 
 // ---- What they are made of ----
@@ -128,7 +130,7 @@ function splash(m: Mesher, r: number, n: number) {
   }
 }
 const moon = (m: Mesher, x: number, y: number, z: number, r: number, c: RGB, glow: number) => ((m.foot = 0), m.color(c, glow).lump(x, y, z, r, r, 0.012, 2));
-const stake = (m: Mesher, x: number, y: number, z: number) => m.color(rgb(0xe8cf9a), 0.1).stick([x, -1.4, z], [x, y, z], 0.045, 0.03, 4);
+const stake = (m: Mesher, x: number, y: number, z: number) => m.color(rgb(0xf4dca8), 0.42).stick([x, -1.4, z], [x, y, z], 0.03, 0.02, 4);
 
 // ---- What each ending leaves behind ----
 const LEFT: Record<Omen, (o: On) => void> = {
@@ -141,15 +143,41 @@ const LEFT: Record<Omen, (o: On) => void> = {
     T.crownTree(at(-7.2, 0.6, -1.2), 5, DARK, BLOOM, rgb(0xe88aa6), 5, 80, 0.46);
     m.foot = 0.35;
   },
-  // Not yet: it ends in the air, and what it wants lies ready.
+  // It goes on: windmills, which turn for as long as one looks. They are put there by Isles, since they move.
+  keep: ({ m, R, at, mound }) => {
+    mound(0, 0, 5, 0.9);
+    T.machiya(at(-1.2, 0.8, -2.4), 3.2, 2.2, { wall: rgb(0xf6e6cc), wood: rgb(0x9a6a4a), tile: rgb(0x6a6a9a), cloth: rgb(0xc8402c), lit: 0.6 }, false);
+    for (let i = 0; i < 16; i++) at((R() - 0.5) * 7, 0.55, 1 + R() * 2.6).color(pick(R, BLOOM), 0.1).lump(0, 0.12, 0, 0.2, 0.16, 0.05, 1);
+    m.foot = 0.35;
+  },
+  // You may: two golden doors, slid open, and a light behind them.
+  may: ({ m, at, mound }) => {
+    mound(0, 0, 5, 0.9);
+    const W = 3.7, H = 5.6, w = 2.1;
+    at(0, 0.75, -0.2).color(rgb(0xb98a5a)).box(W * 2 + 1.2, 0.3, 2.2, 0, 0, 0).box(3.4, 0.26, 1, 0, -0.26, 1.5);
+    m.color(LACQUER, 0.05);
+    for (const x of [-W, W]) m.box(0.34, H + 0.3, 0.4, x, 0.3, 0);
+    m.box(W * 2 + 1.1, 0.42, 0.56, 0, H + 0.5, 0).color(RED, 0.1).box(W * 2 + 1.5, 0.2, 0.7, 0, H + 0.92, 0);
+    m.foot = 0;
+    for (const s of [-1, 1]) for (const k of [0, 1]) {
+      // Each a leaf of gold with waves below, in a black frame; the inner ones have gone back behind the outer.
+      const x = s * (W - 0.2 - w / 2 - k * 0.42), z = k ? -0.14 : 0.08;
+      m.color(LACQUER, 0.05).box(w, H, 0.12, x, 0.3, z);
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) m.color(mix(rgb(0xf2b640), rgb(0xffd67a), ((i + j) % 2) * 0.8), 0.3).box(w / 2 - 0.12, H * 0.17, 0.05, x + (i - 0.5) * (w / 2 - 0.08), 0.3 + H * (0.28 + j * 0.175), z + 0.07);
+      m.color(rgb(0x2a5aa0), 0.16).box(w - 0.2, H * 0.24, 0.05, x, 0.42, z + 0.07).color(WHITE, 0.2).box(w - 0.2, 0.1, 0.06, x, 0.42 + H * 0.24, z + 0.075);
+      m.color(LACQUER).lump(x - s * (w / 2 - 0.34), 0.3 + H * 0.42, z + 0.16, 0.16, 0.16, 0, 1);
+    }
+    m.lamp([0, 2.6, -1], 1.7, 12, [1, 0.78, 0.44], 2.6);
+    for (const [x, z, r] of [[0.3, 3.2, 0.6], [-0.3, 4.2, 0.5]] as const) at(x, 0.62, z).color(STONE[1]).lathe([[r, -0.3], [r, 0.08], [0, 0.12]], 7);
+    for (const x of [-3.9, 3.9]) T.stoneLantern(at(x, 0.5, 2), 1.05);
+  },
+  // Not yet: half a gate, the rest of it a dotted line, and what it wants lies ready.
   mada: ({ at, mound }) => {
-    mound(-6, 0, 3, 0.9);
-    mound(6, 0, 3, 0.9);
-    bridge(at(0, 0.55, 0), 10.6, 3.2, 2.5, (i) => i < 10);
-    const m = at(5.6, 0.9, 0.4);
-    for (let i = 0; i < 5; i++) m.color(i % 2 ? WOOD : RED).box(2.8, 0.2, 0.5, (i % 2) * 0.12, i * 0.21, 0.1 * (i % 3));
-    for (const x of [1.4, 3]) at(x, 0, 0).color(RED).box(0.24, 2.6, 0.24, 0, -1.2, 1).box(0.24, 2.6, 0.24, 0, -1.2, -1);
-    T.stoneLantern(at(-6.6, 0.7, 1.5), 1.1);
+    mound(0, 0, 5.2, 0.8);
+    undone(at(0, 0.4, 0), 6.6, 7.4, 0.32);
+    const m = at(2, 0.72, 2.6, 0.3);
+    for (let i = 0; i < 5; i++) m.color(i % 2 ? WOOD : RED).box(2.6, 0.2, 0.46, (i % 2) * 0.12, i * 0.21, 0.1 * (i % 3));
+    T.stoneLantern(at(-4.2, 0.5, 2), 1.05);
   },
   // It is done, and cannot be undone: it lies in the water.
   oops: ({ R, at, mound }) => {
@@ -204,17 +232,17 @@ const LEFT: Record<Omen, (o: On) => void> = {
   // Not wanted: it has gone down behind the screen that was put before it.
   loath: ({ m, at, mound }) => {
     mound(0, 0, 4.8, 0.8);
-    moon(at(1.4, 0.5, -2.4), 0, 1.5, 0, 2.2, rgb(0x7a86c4), 0.24);
+    moon(at(1.4, 0.5, -2.4), 0, 1.5, 0, 2.2, rgb(0xaab6ec), 0.5);
     for (let i = 0; i < 6; i++) {
       const z = i % 2 ? 0.55 : 0, x = -3 + i * 1.12;
-      at(x, 0.62, 0.8).color(i % 2 ? rgb(0x3c4c86) : rgb(0x4a5c9a), 0.14).quad([0, 0, z], [1.12, 0, 0.55 - z], [1.12, 2.9, 0.55 - z], [0, 2.9, z]);
+      at(x, 0.62, 0.8).color(i % 2 ? rgb(0x5a6cb4) : rgb(0x7084c8), 0.24).quad([0, 0, z], [1.12, 0, 0.55 - z], [1.12, 2.9, 0.55 - z], [0, 2.9, z]);
       m.color(GOLD, 0.05).quad([0, 2.82, z + 0.01], [1.12, 2.82, 0.56 - z], [1.12, 2.95, 0.56 - z], [0, 2.95, z + 0.01]);
     }
   },
   // Politely: even the tower bows.
   masu: ({ m, at, mound }) => {
     mound(0, 0, 5, 0.9);
-    T.pagoda(at(0, 0.8, -1.4).turn(0, 0, 0, 0, 0.42), 3.5, 4, { body: rgb(0xc84a34), tile: rgb(0x44508a), lit: 0.7 });
+    T.pagoda(at(0, 0.8, -1.4).turn(0, 0, 0, 0, 0.42), 3.5, 4, { body: rgb(0xc84a34), tile: rgb(0x5a68a8), lit: 0.95 });
     for (const x of [-2.9, 2.9]) (at(x, 0.5, 1.7).turn(0, 0, 0, 0, 0.34), T.stoneLantern(m, 1.05));
   },
   // Please: a crane with its head to the ground, and a present before it.
@@ -248,9 +276,10 @@ const LEFT: Record<Omen, (o: On) => void> = {
     mound(0, 0, 4.4, 0.7);
     const k = Array.from({ length: 9 }, () => 0.8 + R() * 0.4), rows: [number, number][] = [[2.7, 0], [2.2, 2.6], [1.9, 5.4], [1.7, 8], [1.2, 9.6]];
     at(0.4, 0.3, -1.6);
+    m.foot = 0.15;
     const p = (i: number, j: number): P3 => [Math.cos((i / 9) * 6.283 + j * 0.2) * rows[j][0] * k[(i + j * 2) % 9], rows[j][1], Math.sin((i / 9) * 6.283 + j * 0.2) * rows[j][0] * k[(i + j * 2) % 9]];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 9; i++) m.color(STONE[(i * 2 + j) % 3]).quad(p(i + 1, j), p(i, j), p(i, j + 1), p(i + 1, j + 1));
-    for (let i = 0; i < 9; i++) m.color(MOSS[i % 3]).tri(p(i + 1, 4), p(i, 4), [0, 10.2, 0]);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 9; i++) m.color([rgb(0x9a94b0), rgb(0xaca4ba), rgb(0x8a86a6)][(i * 2 + j) % 3], 0.12).quad(p(i + 1, j), p(i, j), p(i, j + 1), p(i + 1, j + 1));
+    for (let i = 0; i < 9; i++) m.color(MOSS[i % 3], 0.12).tri(p(i + 1, 4), p(i, 4), [0, 10.2, 0]);
     crane(at(-1.2, 1.5, 3, 2.6), 1.15, WHITE, { up: 0.1, bow: 0.4 });
   },
   // Too much: rice cakes, one on the other, and one more.
@@ -364,11 +393,13 @@ function island(omen: Omen, side: number, seed: number) {
 
 // ---- The banner with its word ----
 // The island lies beyond its banner, so that both are seen at once as one comes near.
-const ASIDE = 14.5, BACK = 13, BIG = 1.32, POLE = 4.6, WIDE = 2.3, CELL = 128, ROWS = 8, STEP = 27;
+const ASIDE = 13.2, BACK = 13, BIG = 1.32, POLE = 4.6, WIDE = 2.3, CELL = 128, ROWS = 8, STEP = 30;
+// The windmills on the island of what goes on: where, how tall and how big.
+const PINS = [[-3.6, 2.4, 3.4, 1.5], [-0.6, 3.2, 5, 1.95], [2.6, 2.2, 3.9, 1.6], [4.6, 0.4, 2.6, 1.2], [1.6, -2.2, 6.2, 1.7]] as const;
 const FLAG_VERT = /* glsl */ `
-uniform float uOff, uFront, uX; uniform vec3 uLong; uniform float uLit; out vec2 vQ; out vec3 vW, vN; out float vS;
+uniform float uOff, uFront, uX, uCut; uniform vec3 uCam; uniform vec3 uLong; uniform float uLit; out vec2 vQ; out vec3 vW, vN; out float vS;
 // uLong: how high the cloth hangs, how long it is, which side its pole is on.
-void main(){ float u=position.x, v=position.y, s=-uOff; float k=clamp((uFront-s)/46.-.55,0.,1.); k=1.-(1.-k)*(1.-k)*(1.-k);
+void main(){ float u=position.x, v=position.y, s=-uOff; float k=clamp((uFront-s)/46.-.55,0.,1.); k=1.-(1.-k)*(1.-k)*(1.-k); k*=smoothstep(uCut,uCut+7.,uCam.z-uOff);
   float z=uOff, m=wayD(z), l=inversesqrt(1.+m*m); vec2 X=vec2(1.,-m)*l, Z=vec2(m,1.)*l;
   float a=u*(.35+.65*v)*.62, w=sin(uT*2.6-u*2.4+v*4.2+uX)*a, d=cos(uT*2.6-u*2.4+v*4.2+uX)*a;
   float y=mix(.6,uLong.x,k)-v*uLong.y*k; vec3 p=vec3(wayX(z),y,z); p.xz+=X*(uX+uLong.z*(u*${WIDE.toFixed(2)}+.12-.1*w))+Z*(w*.9+.05);
@@ -380,7 +411,7 @@ void main(){ if((uClip>.5&&vW.y<0.)||vS<.02) discard; int i=side(vW); vec3 v=uCa
   float nl=dot(n,SUN(i).xyz); vec3 light=mix(AGND(i).rgb,ASKY(i).rgb,n.y*.5+.5)*1.1+KEY(i).rgb*(.5+.5*max(nl,0.)+.55*max(-nl,0.));
   float hem=step(vQ.y,.035)+step(.985,vQ.y); vec3 c=mix(t.rgb*t.rgb,uDye,min(hem,1.)); c*=light*.8+.16+uLit*vec3(.9,.6,.3); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*.55); o=vec4(c,1.); }`;
 
-type Isle = { s: number; side: number; all: THREE.Object3D[]; off: { value: number }; lit: { value: number }; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; what: Made; top: number; met: boolean };
+type Isle = { s: number; side: number; all: THREE.Object3D[]; off: { value: number }; lit: { value: number }; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; what: Made; rise: { value: number }; top: number; met: boolean; said: boolean };
 
 export class Isles {
   readonly group = new THREE.Group();
@@ -389,7 +420,11 @@ export class Isles {
   private tex: THREE.CanvasTexture;
   private grid = new THREE.PlaneGeometry(1, 1, 5, 14).translate(0.5, 0.5, 0);
   // from: where the first of them stands.
-  constructor(private e: Engine, made: Made[], from: number) {
+  // From how near on a banner folds away: before the edge of the picture reaches it.
+  readonly cut = { value: 17 };
+  private mills: Mills | null = null;
+  private pin: number[] = [];
+  constructor(private e: Engine, made: Made[], from: number, world: (s: number, x: number, y: number) => P3) {
     this.cv.width = this.cv.height = CELL * ROWS;
     const g = this.cv.getContext("2d")!;
     g.fillStyle = "#fbf5e8";
@@ -413,9 +448,12 @@ export class Isles {
       const m = island(w.omen, side, 900 + i * 31 + n);
       // Its pole stands in the water at that side of the island which is nearer to the way.
       const x = side * POLE;
-      m.obj(x, 0, 2.4).color(rgb(0x6a4a3e)).stick([0, -1.5, 0], [0, high + 0.35, 0], 0.11, 0.07, 6).stick([0, high, 0], [side * (WIDE + 0.25), high, 0], 0.05, 0.04, 4);
-      m.color(GOLD, 0.15).lump(0, high + 0.5, 0, 0.2, 0.2, 0, 1);
-      const raw = m.raw(), geo = toGeo(raw), mat = e.paper({ uOff: off }), body = new THREE.Mesh(geo, mat), all: THREE.Object3D[] = [body], mats: THREE.Material[] = [mat], geos = [geo];
+      // It folds away with the cloth, so that no bare pole stands before the glass.
+      const rod = new Mesher(rng(i + 3)), rise = { value: -1e9 };
+      rod.obj(x, 0, 2.4).color(rgb(0x6a4a3e)).stick([0, -1.5, 0], [0, high + 0.35, 0], 0.11, 0.07, 6).stick([0, high, 0], [side * (WIDE + 0.25), high, 0], 0.05, 0.04, 4);
+      rod.color(GOLD, 0.15).lump(0, high + 0.5, 0, 0.2, 0.2, 0, 1);
+      const staff = new THREE.Mesh(toGeo(rod.raw()), e.paper({ uOff: off, uFront: rise }));
+      const raw = m.raw(), geo = toGeo(raw), mat = e.paper({ uOff: off }), body = new THREE.Mesh(geo, mat), all: THREE.Object3D[] = [body, staff], mats: THREE.Material[] = [mat, staff.material], geos = [geo, staff.geometry];
       const lamps = raw.lamps.filter((l) => l.s > 0);
       if (lamps.length) {
         const h = e.halos(lamps, off);
@@ -424,12 +462,17 @@ export class Isles {
         geos.push(h.geometry);
       }
       const dye: RGB[] = [[0.62, 0.06, 0.03], [0.04, 0.1, 0.36], [0.03, 0.26, 0.16], [0.42, 0.16, 0.02]];
-      const flag = new THREE.Mesh(this.grid, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + FLAG_VERT, fragmentShader: COMMON + HAZE + FLAG_FRAG, uniforms: { ...e.u, uOff: { value: 0 }, uX: { value: x }, uLong: { value: new THREE.Vector3(high, long, side) }, uLit: lit, uWords: { value: this.tex }, uCell: { value: new THREE.Vector4(i / ROWS, 1 / ROWS, 0, px / (CELL * ROWS)) }, uDye: { value: new THREE.Vector3(...dye[i % 4]) } } }));
+      const flag = new THREE.Mesh(this.grid, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + FLAG_VERT, fragmentShader: COMMON + HAZE + FLAG_FRAG, uniforms: { ...e.u, uOff: { value: 0 }, uX: { value: x }, uCut: this.cut, uLong: { value: new THREE.Vector3(high, long, side) }, uLit: lit, uWords: { value: this.tex }, uCell: { value: new THREE.Vector4(i / ROWS, 1 / ROWS, 0, px / (CELL * ROWS)) }, uDye: { value: new THREE.Vector3(...dye[i % 4]) } } }));
       flag.material.uniforms.uOff = { get value() { return off.value + 2.4; } } as THREE.IUniform;
       all.push(flag);
       mats.push(flag.material);
       all.forEach((q) => ((q.frustumCulled = false), this.group.add(q)));
-      this.list.push({ s: -off.value, side, all, off, lit, geo: geos, mats, what: w, top: high, met: false });
+      if (w.omen === "keep") {
+        const s = from + i * STEP + BACK;
+        (this.mills ??= new Mills(e, world, () => {})).plant(PINS.map(([x, z, h, r], k) => ({ s: s - z, x: side * ASIDE + x, y: 0.7, h, r, g: (k * 0.37 + 0.12) % 1 })));
+        this.pin = [i];
+      }
+      this.list.push({ s: -off.value, side, all, off, lit, geo: geos, mats, what: w, rise, top: high, met: false, said: false });
     });
     e.scene.add(this.group);
   }
@@ -445,12 +488,17 @@ export class Isles {
       l.lit.value *= Math.exp(-1.6 * dt);
       if (!l.met && front > l.s + 14) (l.met = true), up(i);
       if (round && l.s < s - 6 - BACK) {
+        const was = l.s;
         l.s = Math.max(this.last + STEP, front + 12);
+        if (this.pin.includes(i)) this.mills?.move(l.s - was);
         l.off.value = -l.s;
       }
+      const u = clamp((l.s - s - this.cut.value) / 7, 0, 1);
+      l.rise.value = Math.min(front, l.s - 10 + 90 * u);
       const seen = l.s > s - 14 - BACK && l.s < s + 260;
       l.all.forEach((q) => (q.visible = seen));
     });
+    this.mills?.step(dt, s - 4, front);
   }
   // The middle of a banner, s, x and y of it.
   banner(i: number): [number, number, number] {
@@ -458,6 +506,7 @@ export class Isles {
     return [l.s - 2.4, l.side * (POLE + WIDE / 2), l.top * 0.55];
   }
   destroy() {
+    this.mills?.dispose();
     this.e.scene.remove(this.group);
     this.list.forEach((l) => (l.geo.forEach((g) => g.dispose()), l.mats.forEach((m) => m.dispose())));
     this.grid.dispose();
@@ -471,5 +520,5 @@ export function kept(made: Made[]): Made[] {
   const seen = new Set<Omen>(), words = new Set<string>(), out: Made[] = [];
   for (const m of [...made].reverse()) if (!seen.has(m.omen) && !words.has(m.ja)) (seen.add(m.omen), words.add(m.ja), out.push(m));
   for (const m of [...made].reverse()) if (out.length < 5 && !words.has(m.ja)) (words.add(m.ja), out.push(m));
-  return out.slice(0, MOST - 1).sort((a, b) => made.indexOf(a) - made.indexOf(b));
+  return out.slice(0, 5).sort((a, b) => made.indexOf(a) - made.indexOf(b));
 }
