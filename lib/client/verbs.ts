@@ -412,20 +412,29 @@ export function writeFolded(x: Partial<Folded>) {
     localStorage.setItem(FOLDED, JSON.stringify({ ...readFolded(), ...x }));
   } catch {}
 }
+// Whether an ending goes one way in one of these words and another in the next (書かない, 食べない): then it is the verb that has
+// to be looked at. How many such pairs there are.
+const pairs = (ls: Link[]) => ls.reduce((n, l, i) => n + +ls.slice(0, i).some((o) => o.add === l.add && flickOf(o) !== flickOf(l)), 0);
 export function foldDeck(p: VerbsProgress, of = 3): Chain[] {
   const open = openForms(p), met = pool(p), was = readFolded(), n = was.last.length;
   const ways = FOLDS.map((w) => {
     const all = verbsOf(w).filter((v) => met.includes(v)).map((v) => ({ v, way: w.id, links: grow(v, w) })).filter((c) => c.links.every((l) => !l.cell || (open.includes(l.cell.form) && cellLevel(p.c[cellKey(l.cell.form, l.cell.fam)]) > 0)));
     // The first time the shortest of them, so that what is new is only the finger.
-    return { all: shuffle(all), k: (was.last.indexOf(w.id) + 1) * (6 / Math.max(6, n)) + Math.random() * 1.5 + (was.n ? 0 : w.puts.length * 3) };
-  }).filter((x) => x.all.length).sort((a, b) => a.k - b.k);
-  const out: Chain[] = [], keys = (c: Chain) => c.links.map(flickOf).join();
-  for (const { all } of ways) {
-    // No two of the same moves, nor of the same verb.
-    const c = all.find((x) => !out.some((o) => o.v === x.v || keys(o) === keys(x)));
-    if (c) out.push(c);
-    if (out.length === of) break;
-  }
+    return { all, k: (was.last.indexOf(w.id) + 1) * (6 / Math.max(6, n)) + (was.n ? 0 : w.puts.length * 3) };
+  }).filter((x) => x.all.length);
+  const keys = (c: Chain) => c.links.map(flickOf).join();
+  const one = () => {
+    const out: Chain[] = [];
+    for (const { all } of ways.map((x) => ({ ...x, k: x.k + Math.random() * 1.5 })).sort((a, b) => a.k - b.k)) {
+      // No two of the same moves, nor of the same verb.
+      const c = shuffle(all.filter((x) => !out.some((o) => o.v === x.v || keys(o) === keys(x))))[0];
+      if (c) out.push(c);
+      if (out.length === of) break;
+    }
+    const ls = out.flatMap((c) => c.links);
+    return { out, good: out.length * 9 + pairs(ls) * 2 + new Set(ls.map(flickOf)).size };
+  };
+  const { out } = Array.from({ length: 12 }, one).sort((a, b) => b.good - a.good)[0];
   return out.sort((a, b) => a.links.length - b.links.length || a.links.at(-1)!.ja.length - b.links.at(-1)!.ja.length);
 }
 // A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it

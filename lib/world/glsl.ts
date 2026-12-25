@@ -494,7 +494,7 @@ mat3 rot(vec3 a){ float cy=cos(a.x),sy=sin(a.x),cx=cos(a.y),sx=sin(a.y),cz=cos(a
 void main(){
   vec3 b=position; float f=iRot.w, x=abs(b.x);
   // The wing bends as it beats: the tip is always a little late.
-  float wing=smoothstep(.06,.2,x); float a=(sin(f)*.55+.14)*x+sin(f-1.1)*.34*x*x; vec3 w=vec3(sign(b.x)*(mix(x,x*cos(a),wing)),b.y+x*sin(a)*wing,b.z+.05*x*cos(f)); 
+  float wing=smoothstep(.06,.2,x); float a=(sin(f)*.55+.14)*x+sin(f-1.1)*.25*x*x; vec3 w=vec3(sign(b.x)*(mix(x,x*cos(a),wing)),b.y+x*sin(a)*wing,b.z+.05*x*cos(f)); 
   w.y+=(1.-wing)*(-sin(f)*.05);
   float m=iHow.x; vec3 p=mix(mix(flat0,mid,m),mix(mid,w,m),m); float tq=.7854*(1.-smoothstep(0.,.7,m)); p.xz=vec2(p.x*cos(tq)-p.z*sin(tq),p.x*sin(tq)+p.z*cos(tq));
   vec3 q=rot(iRot.xyz)*p*iPos.w+iPos.xyz; vW=q; vL=p; vU=vec2(flat0.x-flat0.z,-flat0.x-flat0.z)*.5+.5; vE=edge; vH=iHow; vT=iTint; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`;

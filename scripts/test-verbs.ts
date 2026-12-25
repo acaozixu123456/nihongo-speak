@@ -134,16 +134,23 @@ for (const w of WAYS) {
 }
 // 一指成词: written out by hand, with the way each step goes.
 const FOLDED: Record<string, string> = {
-  "f-nakatta": "行く:行かない 行かなかった:tap tap|買う:買わない 買わなかった:tap tap",
-  "f-takatta": "話す:話したい 話したかった:left tap",
-  "f-nakunarimashita": "飲む:飲まない 飲まなくなりました:tap up",
-  "f-takunarimashita": "帰る:帰りたい 帰りたくなりました:left up",
-  "f-toomoimasu": "行く:行こう 行こうと思います:down left|待つ:待とう 待とうと思います:down left|帰る:帰ろう 帰ろうと思います:down left",
-  "f-bayokatta": "書く:書けば 書けばよかった:right tap",
-  "f-nakerebayokatta": "買う:買わない 買わなければ 買わなければよかった:tap right tap",
-  "f-takunakatta": "行く:行きたい 行きたくない 行きたくなかった:left up tap",
+  "f-nakatta": "行く:行かない 行かなかった:tap tap|買う:買わない 買わなかった:tap tap|食べる:食べない 食べなかった:cut tap|帰る:帰らない 帰らなかった:tap tap",
+  "f-takatta": "話す:話したい 話したかった:left tap|見る:見たい 見たかった:cut tap",
+  "f-nakunarimashita": "飲む:飲まない 飲まなくなりました:tap up|食べる:食べない 食べなくなりました:cut up",
+  "f-takunarimashita": "帰る:帰りたい 帰りたくなりました:left up|寝る:寝たい 寝たくなりました:cut up",
+  "f-toomoimasu": "行く:行こう 行こうと思います:down left|作る:作ろう 作ろうと思います:down left|食べる:食べよう 食べようと思います:cut left",
+  "f-bayokatta": "書く:書けば 書けばよかった:right tap|食べる:食べれば 食べればよかった:right tap",
+  "f-teimasen": "書く:書いている 書いていません:left cut|話す:話している 話していません:right cut|飲む:飲んでいる 飲んでいません:up cut|待つ:待っている 待っていません:tap cut|食べる:食べている 食べていません:cut cut|泳ぐ:泳いでいる 泳いでいません:left cut",
+  "f-temitai": "行く:行ってみる 行ってみたい:tap cut|飲む:飲んでみる 飲んでみたい:up cut|着る:着てみる 着てみたい:cut cut",
+  "f-teshimatta": "忘れる:忘れてしまう 忘れてしまった:cut tap|飲む:飲んでしまう 飲んでしまった:up tap|話す:話してしまう 話してしまった:right tap",
+  "f-sugita": "飲む:飲みすぎる 飲みすぎた:left cut|食べる:食べすぎる 食べすぎた:cut cut",
+  "f-tasou": "行く:行きたい 行きたそう:left cut|食べる:食べたい 食べたそう:cut cut",
+  "f-nakerebayokatta": "買う:買わない 買わなければ 買わなければよかった:tap right tap|見る:見ない 見なければ 見なければよかった:cut right tap",
+  "f-takunakatta": "行く:行きたい 行きたくない 行きたくなかった:left up tap|起きる:起きたい 起きたくない 起きたくなかった:cut up tap",
   "f-takunakereba": "飲む:飲みたい 飲みたくない 飲みたくなければ:left up right",
-  "f-nakerebanarimasen": "行く:行かない 行かなければ 行かなければなりません:tap right left",
+  "f-nakerebanarimasen": "行く:行かない 行かなければ 行かなければなりません:tap right left|覚える:覚えない 覚えなければ 覚えなければなりません:cut right left",
+  "f-enakatta": "行く:行ける 行けない 行けなかった:right cut tap|食べる:食べられる 食べられない 食べられなかった:cut cut tap",
+  "f-teinakatta": "聞く:聞いている 聞いていない 聞いていなかった:left cut tap|寝る:寝ている 寝ていない 寝ていなかった:cut cut tap",
 };
 for (const w of FOLDS) {
   for (const t of (FOLDED[w.id] ?? fail(`一指成词 ${w.id}: not written out by hand`) ?? "").split("|").filter(Boolean)) {
@@ -153,7 +160,6 @@ for (const w of FOLDS) {
   }
   for (const v of verbsOf(w)) {
     if (!v) fail(`一指成词 ${w.id}: a verb that isn't there`);
-    else if (v.cls !== "5") fail(`一指成词 ${w.id}: ${v.id} has no row to go along`);
     else
       for (const l of grow(v, w)) {
         const f = foldsOf(l), all = FLICKS.flatMap((k) => f[k] ?? []);
@@ -163,7 +169,11 @@ for (const w of FOLDS) {
       }
   }
 }
-// Where the last window is mustn't tell which it is.
+// The same ending has to go different ways, or one learns the way and not the verb.
+for (const w of FOLDS) {
+  const first = new Set(verbsOf(w).map((v) => flickOf(grow(v, w)[0])));
+  if (first.size < 2 && w.id !== "f-bayokatta") fail(`一指成词 ${w.id}: always ${[...first].join()}`);
+}
 // 剪线: cut where it says, what stays is the word as it was before, but for its last kana.
 for (const w of WAYS)
   for (const v of verbsOf(w))

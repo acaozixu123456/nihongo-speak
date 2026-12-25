@@ -24,7 +24,7 @@ function sheet(): THREE.BufferGeometry {
       mid.push(...q.m);
       ed.push(...[[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0]][i]);
     });
-  const W = pt([1, 0], [0.16, 1.02, 0], [1.22, 0.2, 0.1]);
+  const W = pt([1, 0], [0.16, 1.02, 0], [1.14, 0.19, 0.1]);
   const RF = pt([0.26, -0.5], [0.08, 0.1, -0.26], [0.085, 0.12, -0.3]), RB = pt([0.26, 0.5], [0.08, 0.1, 0.26], [0.085, 0.12, 0.3]);
   const E1 = pt([0.5, -0.5], [0.02, -0.18, -0.2], [0.015, -0.17, -0.2]), E2 = pt([0.5, 0.5], [0.02, -0.18, 0.2], [0.015, -0.17, 0.2]);
   const O = pt([0, 0], [0, 0.24, 0], [0, 0.24, 0]), M = pt([0, -0.5], [0, 0.15, -0.3], [0, 0.17, -0.34]), N = pt([0, 0.5], [0, 0.15, 0.3], [0, 0.17, 0.34]);
@@ -35,17 +35,19 @@ function sheet(): THREE.BufferGeometry {
     const q = (a: Pt) => (s > 0 ? a : flip(a));
     const t = (a: Pt, b: Pt, c: Pt) => (s > 0 ? tri(a, b, c) : tri(q(a), q(c), q(b)));
     // Wing, in strips so it can bend; the fold under its leading and trailing edges.
-    const n = 5;
+    const n = 6;
+    // It stays broad for long and then runs out quickly: a point of paper, and not a wire.
+    const wide = (x: Pt, k: number): Pt => (k > 0.99 ? x : { ...x, p: [x.p[0], x.p[1], W.p[2] * k + ((x.p[2] - W.p[2] * k) * (1 - k ** 2.2)) / (1 - k)] });
     for (let i = 0; i < n; i++) {
       const a = i / n, b = (i + 1) / n, B = 0.03;
-      const f0 = lerp(RF, W, a, B), f1 = lerp(RF, W, b, B), b0 = lerp(RB, W, a, B), b1 = lerp(RB, W, b, B);
+      const f0 = wide(lerp(RF, W, a, B), a), f1 = wide(lerp(RF, W, b, B), b), b0 = wide(lerp(RB, W, a, B), a), b1 = wide(lerp(RB, W, b, B), b);
       const c0 = lerp(f0, b0, 0.5), c1 = lerp(f1, b1, 0.5);
       c0.p[1] += 0.035 * (1 - a);
       c1.p[1] += 0.035 * (1 - b);
       t(f0, c0, c1);
       if (i < n - 1) (t(f0, c1, f1), t(c0, b0, b1), t(c0, b1, c1));
       else t(c0, b0, c1);
-      const e0 = lerp(E1, W, a), e1 = lerp(E1, W, b), g0 = lerp(E2, W, a), g1 = lerp(E2, W, b);
+      const e0 = wide(lerp(E1, W, a), a), e1 = wide(lerp(E1, W, b), b), g0 = wide(lerp(E2, W, a), a), g1 = wide(lerp(E2, W, b), b);
       for (const [x, k] of [[e0, a], [e1, b], [g0, a], [g1, b]] as [Pt, number][]) x.p[1] = Math.max(x.p[1], x.p[1] + 0.12 * k * (1 - k) * 4);
       t(f0, e1, e0);
       t(b0, g0, g1);
