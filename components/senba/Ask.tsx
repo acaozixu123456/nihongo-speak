@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BLACK, hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, askedTag, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
-import { hearVerb, hidOnce, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
+import { hearVerb, hidOnce, isFast, learnt, readMs, readTaught, sayAsk, sayText, warmSay, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz, verdict } from "@/lib/client/fx";
@@ -45,7 +45,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   flight: Flight;
   hand: Hand;
   onResult: (r: Result, key: Key) => void;
-  onNext: () => void;
+  onNext: (on?: boolean) => void; // on: what is being said may go on
   onNoMic: () => void;
   onRedo: () => void; // a slip that the ear got wrong: taken back
 }) {
@@ -103,7 +103,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   useEffect(() => {
     gone.current = false;
     if (flight.posed !== id) pose(flight, card, voice, id);
-    const warm = setTimeout(() => flight.kitted(), 600);
+    const warm = setTimeout(() => (flight.kitted(), void warmSay([best.ja])), 600);
     goAt.current = Infinity;
     // The sheet and the towers are there together, and only then the time begins.
     let raf = 0, t: ReturnType<typeof setTimeout> | undefined;
@@ -233,7 +233,21 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
 
   // Through the window; then the verb flies behind the crane on kites while the sentence is read out, and they fold into one
   // more crane. The towers after it rise while its last words are said. A tap anywhere goes straight on.
+  // At once: then no time is lost on it, and the next towers stand close behind; every fifth of them has it all the same.
   async function through(key: Key, o: { grade: Grade; fixed?: boolean }, said?: Promise<void>) {
+    const on = !said && !o.fixed && o.grade !== "ok" && (streak + 1) % 5 ? peek() : null;
+    if (on) {
+      const t = flight.right(key, { ...o, swift: true, secs: 0.6 });
+      void wait(140).then(() => (gone.current ? undefined : sayText(playKey(v, ask.tail, key).src)));
+      await wait(t * 1000 + 70);
+      if (gone.current) return;
+      setFlown(true);
+      flight.follow(spoken(ask), seedOf(v.id));
+      pose(flight, on.card, voice, on.id);
+      await wait(330);
+      if (!gone.current) cb.current.onNext(true);
+      return;
+    }
     const text = spoken(ask), grand = (streak + 1) % 5 === 0, least = grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
     const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length;
     flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);

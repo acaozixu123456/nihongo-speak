@@ -352,26 +352,59 @@ export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
   }
   return out;
 }
-// 千门: one verb of five steps with six endings, and then one ending with six verbs, those that come slowest or were never
-// right before the others. Never in a row that can be guessed: the same door seldom twice running, nor two in turns.
+// 千门: question after question for as long as the flame lasts, in threes: one verb with three endings, one ending where the
+// sound changes with three kinds of verbs, or three that have nothing in common. What comes slowest or was never right comes
+// more often; never the same door twice running, so that where it was the last time tells nothing.
 const ALWAYS: FormId[] = ["nai", "te", "masu", "ta"]; // every verb takes these
-export function gateDeck(p: VerbsProgress, of = 6): Quick[][] {
+// life: how many seconds a full flame lasts at the first door. Whoever is slow has more of them, but not in proportion, so that
+// who gets quicker also gets further.
+export type GateRun = { next: () => Quick; again: (x: Quick) => void; life: number };
+export function gateRun(p: VerbsProgress): GateRun | null {
   const open = openForms(p).filter((f) => f !== "dic"), vs = pool(p);
-  const fits = (v: Verb, f: FormId) => said(v, f) && (ALWAYS.includes(f) || can(v, p).some((c) => c.form === f));
-  const make = (v: Verb, form: FormId): Quick => ({ v, form, tail: PLAIN[form] });
-  const doors = (qs: Quick[]) => new Set(qs.map(quickKey)).size, weak = (qs: Quick[]) => qs.reduce((n, q) => n + 3 - lv(p, q.form, q.v), 0) / Math.max(1, qs.length);
-  const line = (all: Quick[]) => {
-    const dull = (qs: Quick[]) => qs.reduce((n, q, i) => n + (i && quickKey(qs[i - 1]) === quickKey(q) ? 3 : 0) + (i > 2 && quickKey(qs[i - 2]) === quickKey(q) && quickKey(qs[i - 3]) === quickKey(qs[i - 1]) ? 2 : 0), 0);
-    return Array.from({ length: 24 }, () => shuffle(all)).sort((a, b) => dull(a) - dull(b))[0];
+  const all = vs.flatMap((v) => open.filter((f) => said(v, f) && (ALWAYS.includes(f) || can(v, p).some((c) => c.form === f))).map((form): Quick => ({ v, form, tail: PLAIN[form] })));
+  const doors = (qs: Quick[]) => new Set(qs.map(quickKey)).size;
+  const rich = vs.filter((v) => doors(all.filter((q) => q.v === v)) > 2);
+  if (!rich.length || doors(all) < 4) return null;
+  const ms = Object.values(p.c).flatMap((c) => (c?.ok ? [c.ms] : [])).sort((a, b) => a - b), mine = Math.min(6000, Math.max(900, ms[ms.length >> 1] ?? 3000));
+  const seen = new Map<string, number>(), was: Quick[] = [], late: Quick[] = [];
+  const cell = (q: Quick) => cellKey(q.form, q.v.fam), had = (k: string) => seen.get(k) ?? 0;
+  const worth = (q: Quick) => (3 - lv(p, q.form, q.v)) * 0.8 + Math.random() * 2.4 - had(q.v.id + q.form) * 6 - had(cell(q)) * 1.1 - (was.slice(-4).some((o) => o.v === q.v) ? 2.5 : 0);
+  // so many out of these, each behind another door than those beside it. て and た are one and the same for one verb.
+  const draw = (of: Quick[], n: number, ok: (q: Quick, got: Quick[]) => boolean) => {
+    const got: Quick[] = [], row = of.map((q) => ({ q, k: worth(q) })).sort((a, b) => b.k - a.k);
+    while (got.length < n) {
+      const last = got.at(-1) ?? was.at(-1), x = row.find(({ q }) => !got.includes(q) && (!last || quickKey(last) !== quickKey(q)) && ok(q, got));
+      if (!x) break;
+      got.push(x.q);
+    }
+    return got;
   };
-  const best = (sets: Quick[][]) => sets.filter((s) => s.length > 4 && doors(s) > 1).map((s) => ({ s, k: Math.min(4, doors(s)) * 1.3 + weak(s) + Math.random() * 1.6 })).sort((a, b) => b.k - a.k)[0]?.s;
-  const one = best(vs.filter((v) => v.cls === "5").map((v) => shuffle(open.filter((f) => fits(v, f)).map((f) => make(v, f))).sort((a, b) => lv(p, a.form, a.v) - lv(p, b.form, b.v)).slice(0, of)));
-  const many = best(open.map((f) => {
-    // One of each kind first, so that no two of them end alike.
-    const all = shuffle(vs.filter((v) => v !== one?.[0].v && fits(v, f)).map((v) => make(v, f))), kinds = all.filter((q, i) => all.findIndex((o) => o.v.fam === q.v.fam) === i);
-    return [...kinds, ...all.filter((q) => !kinds.includes(q))].slice(0, of);
-  }));
-  return one && many ? [line(one), line(many)] : [];
+  const other = (q: Quick, got: Quick[]) => !got.some((o) => quickKey(o) === quickKey(q));
+  let turn = 0, block: Quick[] = [];
+  const fill = () => {
+    const kind = turn++ % 4;
+    if (kind % 2 === 0) {
+      const v = rich.map((v) => ({ v, k: draw(all.filter((q) => q.v === v), 3, other).reduce((n, q) => n + worth(q), 0) })).sort((a, b) => b.k - a.k)[0].v;
+      block = draw(all.filter((q) => q.v === v), 3, other);
+    } else if (kind === 1) {
+      const form = Math.random() < 0.5 && open.includes("ta") ? "ta" : "te";
+      block = draw(all.filter((q) => q.form === form), 3, (q, got) => other(q, got) && !got.some((o) => o.v.fam === q.v.fam));
+    }
+    if (kind === 3 || block.length < 2) block = draw(all, 3, (q, got) => other(q, got) && !got.some((o) => o.v === q.v || o.form === q.form));
+    if (!block.length) block = [shuffle(all)[0]];
+  };
+  return {
+    life: 4.7 * Math.sqrt(mine / 1000),
+    again: (x) => void late.push(x),
+    next: () => {
+      if (!block.length) fill();
+      const back = late.findIndex((q) => !was.length || quickKey(was.at(-1)!) !== quickKey(q)), x = back < 0 ? block.shift()! : late.splice(back, 1)[0];
+      seen.set(x.v.id + x.form, had(x.v.id + x.form) + 1);
+      seen.set(cell(x), had(cell(x)) + 1);
+      was.push(x);
+      return x;
+    },
+  };
 }
 // 登天: a word that grows. Of all the ways it can, one whose steps are practice of what has come right already, the slowest
 // first, with at most one new; never one of the last few, but one that slipped the last time comes again.
@@ -438,8 +471,8 @@ export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
 }
 // 一指成词: three words, each step of them one move of the finger; the shortest first. What was folded the longest ago comes first.
 const FOLDED = "nihongo-speak:senba-fold";
-export type Folded = { n: number; last: string[]; go: number; tour: number; gated: number }; // go: with which of the stages the next flight begins; tour: how many there were, for the way it takes
-const NONE: Folded = { n: 0, last: [], go: 0, tour: 0, gated: 0 };
+export type Folded = { n: number; last: string[]; go: number; tour: number; gated: number; far: number }; // go: with which of the stages the next flight begins; tour: how many there were, for the way it takes; far: through how many gates of 千门 the longest flight went
+const NONE: Folded = { n: 0, last: [], go: 0, tour: 0, gated: 0, far: 0 };
 export function readFolded(): Folded {
   try {
     return { ...NONE, ...(JSON.parse(localStorage.getItem(FOLDED) ?? "null") as Folded | null) };

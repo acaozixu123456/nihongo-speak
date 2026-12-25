@@ -42,9 +42,11 @@ float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retur
 vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.5; } return s; }
-// The part of the sky kept as a picture: 170 degrees wide, from just under the horizon to straight up.
+// The part of the sky kept as a picture: 170 degrees wide, from just under the horizon to straight up. Behind one's back it is
+// the same once more, the other way round, so that it closes without a seam, and drawn out of shape, so that nobody sees that.
 const float AZ=2.967, EL0=-.21, EL1=1.5708;
-vec2 skyUV(vec3 d){ float el=asin(clamp(d.y,-1.,1.)); return vec2(atan(d.x,-d.z)/AZ+.5, (el-EL0)/(EL1-EL0)); }
+vec2 skyUV(vec3 d){ float el=asin(clamp(d.y,-1.,1.)), az=atan(d.x,-d.z); if(abs(az)<=AZ*.5) return vec2(az/AZ+.5,(el-EL0)/(EL1-EL0));
+  float k=(3.14159265-abs(az))/(3.14159265-AZ*.5), w=sin(k*3.14159265); return vec2(.5+.5*sign(az)*(k-.24*w), min((max(el,0.)*(1.+4.7*k*k*(1.-k))+min(el,0.)-EL0)/(EL1-EL0),.998)); }
 vec3 skyDir(vec2 uv){ float az=(uv.x-.5)*AZ, el=mix(EL0,EL1,uv.y); return vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)); }
 `;
 export const HAZE = /* glsl */ `
@@ -144,7 +146,8 @@ float disc(vec3 d, int i, inout vec3 c){
 }
 float stars(vec3 d, float amt){
   if(amt<=0.||d.y<0.) return 0.; float s=0.;
-  vec2 uv=vec2(atan(d.x,-d.z)*cos(asin(min(d.y,1.))*.8),asin(min(d.y,1.)));
+  float az=atan(d.x,-d.z); if(abs(az)>1.5708) az=sign(az)*(3.14159265-abs(az));
+  vec2 uv=vec2(az*cos(asin(min(d.y,1.))*.8),asin(min(d.y,1.)));
   for(int k=0;k<3;k++){ float f=26.+float(k)*31.; vec2 g=uv*f+float(k)*17.; vec2 id=floor(g); vec2 r=h22(id+float(k)*9.);
     if(r.x<.42){ vec2 q=fract(g)-(.2+.6*h22(id+5.)); float m=pow(r.y,5.)*1.6+.12; float tw=.65+.35*sin(uT*(1.5+r.y*4.)+r.x*40.); float px=fwidth(g.x); s+=m*tw*smoothstep(px*(1.3+m),0.,length(q))*(1.2-float(k)*.3); } }
   return s*amt*smoothstep(.03,.3,d.y);

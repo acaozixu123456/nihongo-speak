@@ -1,14 +1,16 @@
 // 千門: a way through a thousand vermilion gates that stand in a lake, one hard upon the other, as on the hill of Inari. Now
 // and then one of them is shut with paper doors, and on each door is a kana. The crane goes where the finger goes; through the
-// right door it tears its way, and the glass comes after it, over the water, to the next. At the end one looks back: on the
-// far side of the posts, where at Inari the givers' names are, stands every word that was made.
+// right door it tears its way, and the glass comes after it, over the water, to the next. A flame burns in every wall, lower the
+// longer one waits and higher with each right door; when it is out, that was the last. Then one looks back: on the far side of
+// the posts, where at Inari the givers' names are, stand the words that came slowest, and from high over the lake one sees how
+// far the way behind has been lit.
 import * as THREE from "three";
 import type { Key, Pane } from "@/lib/verbs-model";
 import type { Eye } from "./breath";
 import type { Engine } from "./engine";
 import { ALL } from "./forms";
 import { toGeo } from "./geo";
-import { PAL_N, wayD } from "./glsl";
+import { PAL_N, wayD, wayX } from "./glsl";
 import { PANE } from "./hall";
 import { Mesher, rgb, rng, smooth, type P3 } from "./kit";
 import { Rack, type Labels } from "./tower";
@@ -97,21 +99,8 @@ function walls(e: Engine): Shut {
       for (let q = 0; q <= n; q++) b.color(DARK, 0.05).box(0.13, PANE - 0.1, 0.12, -w / 2 + 0.16 + (q / n) * (w - 0.32), 0.05, 0.14);
       for (const y of [0.62, PANE - 0.78]) b.color(GOLD, 0.2).box(w - 0.3, 0.16, 0.08, 0, y, 0.2);
     } else {
-      // The jewel of Inari, round below and drawn out to a point, in its flames.
-      const shape = (x: number, y: number, k: number, h: number, z: number, wave: number) => {
-        const at = (u: number, s: number): P3 => {
-          const r = Math.sin(Math.PI * Math.min(1, u * 1.22) ** 0.8) * (u > 0.82 ? (1 - u) / 0.18 : 1) * (1 - 0.32 * u) + wave * Math.max(0, Math.sin(u * 25)) * (1 - u);
-          return [x + s * k * r, y + h * u, z];
-        };
-        const N = 26;
-        for (let i = 0; i < N; i++) b.quad(at(i / N, -1), at(i / N, 1), at((i + 1) / N, 1), at((i + 1) / N, -1), [0.8, 1, 1, 0.8]);
-      };
-      b.color(rgb(0xd2502a), 0.42);
-      shape(0, 0.34, 1.02, 2.5, 0.12, 0.42);
-      b.color(rgb(0xf2c25a), 0.5);
-      shape(0, 0.5, 0.74, 1.72, 0.2, 0);
-      b.color(rgb(0xfff0b8), 0.6);
-      shape(-0.22, 0.86, 0.13, 0.7, 0.24, 0);
+      // The bowl that the flame stands in.
+      b.color(rgb(0x8a5a2a), 0.2).lathe([[0.34, 0.16], [0.42, 0.24], [0.86, 0.5], [0.92, 0.62], [0.78, 0.62]], 12, { z: 0.24 });
     }
     return toGeo(b.raw());
   };
@@ -164,52 +153,88 @@ export class Wall extends Rack {
   }
 }
 
+// ---- The flame in it ----
+const FIRE_VERT = /* glsl */ `
+in vec4 iAt; out vec2 vQ; out vec3 vW; out float vSeed;
+void main(){ vec3 l=vec3(4.85+position.x*2.3,${(LOW + 4 * ROW + 0.42).toFixed(2)}+position.y*4.,.34); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=position.xy; vSeed=iAt.y; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+const FIRE_FRAG = /* glsl */ `
+in vec2 vQ; in vec3 vW; in float vSeed; out vec4 o; uniform float uFuel; uniform float uClip;
+void main(){ if((uClip>.5&&vW.y<0.)||uFuel<.004) discard; float f=clamp(uFuel,0.,1.2), h=mix(.2,.74,f), y=vQ.y/h; float t=uT*3.1+vSeed;
+  float n=vn(vec2(vQ.x*2.1,vQ.y*3.4-t))*.62+vn(vec2(vQ.x*5.2+7.,vQ.y*7.-t*1.7))*.38; float x=vQ.x+(n-.5)*(.16+.62*y)*(.6+.4*f);
+  float w=mix(.2,.5,f)*pow(max(0.,1.-y),.62)*smoothstep(-.1,.16,y)*(1.+.35*(n-.5)); float d=abs(x)/max(w,.004); float a=smoothstep(1.,.62,d)*step(y,1.);
+  float core=smoothstep(.72,.1,d+y*.55); vec3 c=mix(vec3(1.35,.2,.03),vec3(1.6,.72,.14),smoothstep(.95,.3,d+y*.25)); c=mix(c,vec3(1.75,1.45,.8),core); c=mix(c*vec3(.8,.6,.75),c,smoothstep(.0,.35,f));
+  float r=length(vec2(vQ.x,(vQ.y-h*.36)*1.7)); o=vec4(c*a+vec3(.95,.34,.07)*exp(-r*r*5.5)*.42*(.4+.6*f)*(.88+.12*n),0.); }`;
+class Fires {
+  readonly mesh: THREE.Mesh;
+  readonly fuel = { value: 1 };
+  private geo = new THREE.InstancedBufferGeometry();
+  private at = new THREE.InstancedBufferAttribute(new Float32Array(3 * 4), 4);
+  constructor(e: Engine) {
+    this.geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.geo.setAttribute("iAt", this.at);
+    this.mesh = new THREE.Mesh(this.geo, e.glow(FIRE_VERT, FIRE_FRAG, { uFuel: this.fuel }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 61;
+  }
+  // The walls that stand now, each turned as the way runs there.
+  put(ws: [x: number, z: number, a: number][]) {
+    ws.slice(0, 3).forEach(([x, z, a], i) => this.at.setXYZW(i, x, z, Math.cos(a), Math.sin(a)));
+    this.geo.instanceCount = Math.min(3, ws.length);
+    this.at.needsUpdate = true;
+  }
+}
+
 // ---- The gates between them ----
 const GATES_VERT = /* glsl */ `
-in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; in vec4 iAt; in vec2 iHow; uniform vec2 uDoorsAt; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
-// iAt: where it stands and how it is turned; iHow: how far along the way, and how old: the paint fades. uReach: as far as they have come up out of the water; uPulse: a wave of light that runs through them.
-uniform float uReach; uniform vec2 uEnds; uniform vec2 uPulse;
+in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; in vec4 iAt; in vec3 iHow; uniform vec2 uDoorsAt; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
+// iAt: where it stands and how it is turned; iHow: how far along the way, how old, for the paint fades, and whether it is lit once one looks back from above, as far as uGold. uReach: as far as they have come up out of the water; uPulse: a wave of light that runs through them.
+uniform float uReach; uniform float uGold; uniform float uBest; uniform vec2 uEnds; uniform vec2 uPulse;
 // What the paper doors throw on it: they are a wall of light, seen from here so far off and so large.
 float glow(vec3 p,vec3 n,float s,float at){ vec3 d=vec3(clamp(p.x,-4.5,4.5)-p.x,clamp(p.y,3.,16.)-p.y,-(at-s)-p.z); float r=dot(d,d); return clamp(dot(n,d)/sqrt(r+.5)+.12,0.,1.)*.8/(1.+r*.012)*step(abs(at-s),90.); }
-void main(){ vec3 l=position+vec3(piv.xy,0.); vec3 q0=l; float on=clamp((uReach-iHow.x)/62.,0.,1.); on=1.-(1.-on)*(1.-on)*(1.-on); l.y-=(1.-on)*27.; mat2 R=mat2(iAt.z,-iAt.w,iAt.w,iAt.z); l.xz=R*l.xz; vec3 n=nor.xyz; n.xz=R*n.xz;
-  vW=vec3(iAt.x,0.,iAt.y)+l; vN=n; float pu=exp(-abs(iHow.x-uPulse.x)*.16)*uPulse.y*step(.45,col.r); vec3 old=mix(vec3(1.04,1.,.94),vec3(.94,1.14,1.32),iHow.y*iHow.y)*mix(1.03,.86,iHow.y); old*=mix(.78,1.06,smoothstep(0.,15.,position.y+piv.y)); vC=vec4(col.rgb*(col.r>.45?old:vec3(1.)),min(1.,col.a+pu)); vA=vec4(aux.xyz,min(1.,sqrt(aux.w*aux.w+glow(q0,nor.xyz,iHow.x,uDoorsAt.x)+glow(q0,nor.xyz,iHow.x,uDoorsAt.y)))); vL=position+piv; vK=1.; vS=999.; gl_Position=projectionMatrix*viewMatrix*vec4(vW,step(.001,on)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y)); }`;
+void main(){ vec3 l=position+vec3(piv.xy,0.); vec3 q0=l; float on=clamp((uReach-iHow.x)/62.,0.,1.); on=1.-(1.-on)*(1.-on)*(1.-on); l.y-=(1.-on)*30.; mat2 R=mat2(iAt.z,-iAt.w,iAt.w,iAt.z); l.xz=R*l.xz; vec3 n=nor.xyz; n.xz=R*n.xz;
+  vW=vec3(iAt.x,0.,iAt.y)+l; vN=n; float pu=exp(-abs(iHow.x-uPulse.x)*.16)*uPulse.y*step(.45,col.r); vec3 old=mix(vec3(1.04,1.,.94),vec3(.94,1.14,1.32),iHow.y*iHow.y)*mix(1.03,.86,iHow.y); old*=mix(.78,1.06,smoothstep(0.,15.,position.y+piv.y)); vC=vec4(col.rgb*(col.r>.45?old:vec3(1.)),min(1.,col.a+pu)); float gd=max(iHow.z*smoothstep(uGold,uGold-14.,iHow.x),step(abs(iHow.x-uBest),1.8)*.55)*step(.45,col.r); vC=vec4(mix(vC.rgb,vec3(1.,.45,.12),gd*.76),min(1.,vC.a+gd*(.26+.62*exp(-abs(position.y+piv.y-1.5)*.15)))); vA=vec4(aux.xyz,min(1.,sqrt(aux.w*aux.w+glow(q0,nor.xyz,iHow.x,uDoorsAt.x)+glow(q0,nor.xyz,iHow.x,uDoorsAt.y)))); vL=position+piv; vK=1.; vS=999.; gl_Position=projectionMatrix*viewMatrix*vec4(vW,step(.001,on)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y)); }`;
 // What light falls between them, in bars on the water.
 const BARS_VERT = /* glsl */ `
-in vec4 iAt; in vec2 iHow; uniform float uReach; uniform vec2 uEnds; out vec2 vQ; out vec3 vW; out float vO;
-void main(){ int i=-iAt.y>uDoor?${PAL_N}:0; float side=SUN(i).x>0.?1.:-1.; vO=smoothstep(46.,80.,uReach-iHow.x)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y); vec3 l=vec3(position.x*7.1,.05,-(position.y*.62+.19)*${STEP.toFixed(2)}+position.x*side*1.5); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2(position.x*side,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+in vec4 iAt; in vec3 iHow; uniform float uReach; uniform vec2 uEnds; uniform float uGold; out vec2 vQ; out vec3 vW; out float vO; out float vG;
+void main(){ vG=iHow.z*smoothstep(uGold,uGold-14.,iHow.x); int i=-iAt.y>uDoor?${PAL_N}:0; float side=SUN(i).x>0.?1.:-1.; vO=smoothstep(46.,80.,uReach-iHow.x)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y); vec3 l=vec3(position.x*7.1,.05,-(position.y*.62+.19)*${STEP.toFixed(2)}+position.x*side*1.5); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2(position.x*side,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const BARS_FRAG = /* glsl */ `
-in vec2 vQ; in vec3 vW; in float vO; out vec4 o; uniform float uClip;
-void main(){ if(uClip>.5) discard; int i=-vW.z>uDoor?${PAL_N}:0; float e=smoothstep(0.,.22,vQ.y)*smoothstep(1.,.78,vQ.y), r=.5+.5*vQ.x; float leaf=vn(vW.xz*.9+vec2(uT*.12,0.))*.6+vn(vW.xz*2.6-vec2(0.,uT*.2))*.4;
-  float a=e*mix(.18,1.,r)*(.45+.55*smoothstep(.12,.5,leaf))*vO; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d); vec3 c=KEY(i).rgb*.55+GLOW(i).rgb*.5+vec3(.16,.06,.02); c*=min(1.,.42/max(c.r,max(c.g,c.b))); o=vec4(c*a*.62,0.); }`;
+in vec2 vQ; in vec3 vW; in float vO; in float vG; out vec4 o; uniform float uClip;
+void main(){ if(uClip>.5) discard; int i=-vW.z>uDoor?${PAL_N}:0; float w1=vn(vec2(vW.x*.55+uT*.3,vW.z*1.7-uT*.5)), w2=vn(vec2(vW.x*1.3-uT*.4,vW.z*4.3+uT*.7)); float y=vQ.y+(w1-.5)*1.1+(w2-.5)*.5, r=.5+.5*vQ.x;
+  float e=smoothstep(0.,.34,y)*smoothstep(1.,.66,y)*smoothstep(0.,.1,vQ.y)*smoothstep(1.,.9,vQ.y); float glint=smoothstep(.42,.72,w2)*.75+.25;
+  float a=e*glint*mix(.12,1.,r*r)*vO; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d); vec3 c=KEY(i).rgb*.55+GLOW(i).rgb*.5+vec3(.16,.06,.02); c*=min(1.,.42/max(c.r,max(c.g,c.b))); c=mix(c,vec3(1.1,.46,.12),vG); o=vec4(c*a*.62,0.); }`;
 // The words on the backs of the posts, cut into them and black; said, they are gold.
 const VERSE_VERT = /* glsl */ `
 in vec4 iAt; in vec4 iVerse; out vec2 vQ; out vec3 vW; flat out vec2 vH;
-void main(){ float a=position.x*.98-iVerse.y*.36; vec3 l=vec3(iVerse.y*${HALF.toFixed(2)}+sin(a)*${(POST * 1.075).toFixed(3)},iVerse.z+position.y*11.,-cos(a)*${(POST * 1.075).toFixed(3)}); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2((iVerse.x+.5-position.x*.5)/8.,1.-position.y); vH=vec2(iVerse.w,iVerse.x); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+void main(){ float a=position.x*.98-iVerse.y*.5; vec3 l=vec3(iVerse.y*${HALF.toFixed(2)}+sin(a)*${(POST * 1.075).toFixed(3)},iVerse.z+position.y*11.,-cos(a)*${(POST * 1.075).toFixed(3)}); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2((iVerse.x+.5-position.x*.5)/4.,1.-position.y); vH=vec2(iVerse.w,iVerse.x); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const VERSE_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; flat in vec2 vH; out vec4 o; uniform sampler2D uVerse; uniform float uClip;
 void main(){ if((uClip>.5&&vW.y<0.)||vH.x<0.) discard; float a=texture(uVerse,vQ).r; if(a<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam); vec3 c=mix(vec3(.018,.010,.014),vec3(2.1,1.35,.42),clamp(vH.x,0.,1.))+vec3(1.6,1.3,.8)*max(vH.x-1.,0.);
   c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)*.7); o=vec4(c*a,a); }`;
 
-const MANY = 92, VERSES = 8;
+const MANY = 460, SEEN = 92, VERSES = 4;
 class Gates {
   readonly group = new THREE.Group();
   readonly reach = { value: -1e6 };
   readonly ends = { value: new THREE.Vector2(-1e6, 1e6) }; // the first and the last: they come up ahead of the crane, not through it, and one flies out from under the last of them
+  readonly gold = { value: -1e6 };
+  readonly best = { value: -1e6 };
   readonly pulse = { value: new THREE.Vector2(0, 0) };
   readonly doors = { value: new THREE.Vector2(-1e6, -1e6) }; // where the next walls stand: their light falls on what is near
   private at: THREE.InstancedBufferAttribute;
   private how: THREE.InstancedBufferAttribute;
   private geo: THREE.InstancedBufferGeometry[];
   private from = NaN;
+  private many = 0;
   private cv = document.createElement("canvas");
   private tex: THREE.CanvasTexture;
   private vAt = new THREE.InstancedBufferAttribute(new Float32Array(VERSES * 4), 4);
   private vHow = new THREE.InstancedBufferAttribute(new Float32Array(VERSES * 4), 4);
-  constructor(e: Engine, private spot: (s: number) => [x: number, z: number, a: number]) {
+  constructor(e: Engine, readonly spot: (s: number) => [x: number, z: number, a: number]) {
     const m = new Mesher(rng(32));
     m.obj(0, 0, 0);
     m.jitter = 0.03;
-    gate(m, 21, 17.4);
+    gate(m, 24, 20.4);
     const one = toGeo(m.raw()), lay = (src: THREE.BufferGeometry) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a);
@@ -217,13 +242,13 @@ class Gates {
       return g;
     };
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4);
-    this.how = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 2), 2);
+    this.how = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 3), 3);
     const bar = new THREE.BufferGeometry();
     bar.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     bar.setIndex([0, 1, 2, 0, 2, 3]);
     this.geo = [lay(one), lay(bar)];
     for (const g of this.geo) (g.setAttribute("iAt", this.at), g.setAttribute("iHow", this.how));
-    const own = { uReach: this.reach, uEnds: this.ends, uPulse: this.pulse, uDoorsAt: this.doors }, wood = e.paper({ ...own });
+    const own = { uReach: this.reach, uGold: this.gold, uBest: this.best, uEnds: this.ends, uPulse: this.pulse, uDoorsAt: this.doors }, wood = e.paper({ ...own });
     wood.vertexShader = wood.vertexShader.slice(0, wood.vertexShader.indexOf("in vec3 piv")) + GATES_VERT;
     const v = new THREE.InstancedBufferGeometry(), S = 6, p: number[] = [], ix: number[] = [];
     for (let i = 0; i <= S; i++) p.push(-1 + (2 * i) / S, 0, 0, -1 + (2 * i) / S, 1, 0);
@@ -251,24 +276,26 @@ class Gates {
     for (let i = 0; i < VERSES; i++) this.vHow.setW(i, -1);
   }
   // Only as many as can be seen, from a little behind the glass on; none where a wall of doors stands.
-  lay(from: number, walls: number[]) {
-    const first = Math.floor(from / STEP);
-    if (first === this.from && !walls.length) return;
+  // to: seen from above, all of them down to that one. lit: whether the stretch that ends at a wall was flown without a slip.
+  lay(from: number, walls: number[], to = 0, lit: { s: number; ok: boolean }[] = []) {
+    const first = Math.floor(from / STEP), many = to ? Math.min(MANY, Math.ceil((to - from) / STEP) + 1) : SEEN;
+    if (first === this.from && many === this.many && !walls.length) return;
     this.from = first;
+    this.many = many;
     let n = 0;
-    for (let j = 0; j < MANY; j++) {
+    for (let j = 0; j < many; j++) {
       const s = (first + j) * STEP;
       if (walls.some((w) => Math.abs(w - s) < STEP * 0.62)) continue;
       const [x, z, a] = this.spot(s);
       this.at.setXYZW(n, x, z, Math.cos(a), Math.sin(a));
-      this.how.setXY(n++, s, Math.abs(Math.sin((first + j) * 12.9898) * 43758.5453) % 1);
+      this.how.setXYZ(n++, s, Math.abs(Math.sin((first + j) * 12.9898) * 43758.5453) % 1, to && (lit.find((w) => w.s >= s - 0.1) ?? lit.at(-1))?.ok ? 1 : 0);
     }
     for (const g of this.geo) g.instanceCount = n;
     this.at.needsUpdate = this.how.needsUpdate = true;
   }
-  // words: one for each post, written from the top down.
-  write(words: string[], at: number[], side: number) {
-    const g = this.cv.getContext("2d")!, C = 128;
+  // words: one for each post, written from the top down; side: which of the two posts.
+  write(words: string[], at: number[], side: number[]) {
+    const g = this.cv.getContext("2d")!, C = 256;
     g.fillStyle = "#000";
     g.fillRect(0, 0, 1024, 1024);
     g.fillStyle = "#f00";
@@ -276,9 +303,9 @@ class Gates {
     g.textBaseline = "middle";
     for (let i = 0; i < VERSES; i++) {
       const w = [...(words[i] ?? "")];
-      this.vHow.setXYZW(i, i, side, 2.2, w.length ? 0 : -1);
+      this.vHow.setXYZW(i, i, side[i] ?? 1, 2.2, w.length ? 0 : -1);
       if (!w.length) continue;
-      const [x, z, a] = this.spot(at[i]), fs = Math.min(122, 1000 / w.length);
+      const [x, z, a] = this.spot(at[i]), fs = Math.min(150, 1000 / w.length);
       this.vAt.setXYZW(i, x, z, Math.cos(a), Math.sin(a));
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
       // Set to the top of it; the little kana stand to the right and up, as they do in a column.
@@ -304,11 +331,16 @@ export type Host = {
   torn: (w: Wall, k: Pane) => void; // the crane has gone through
   struck: (w: Wall, k: Pane) => void; // and here it hasn't
   rises: (p: P3) => void; // a post comes up out of the water
+  best: (p: P3) => void; // further than ever before: at either post
+  runs: (p: P3) => void; // the head of the light, over the roofs
+  lights: (p: P3 | null, clean: boolean) => void; // one stretch after the other is lit; null: that was all of it
 };
-type Stand = Gate & { s: number; wall: Wall | null; key: Pane | null; torn: boolean };
+type Stand = Gate & { s: number; wall: Wall | null; key: Pane | null; torn: boolean; ok: boolean };
 type Page = { W: number; H: number; sheet: number; tan: number; fov: number };
 const EYE = 5.8; // how high the glass is while one reads
-const bump = (x: number) => (x < 0 ? smooth(-21, -2.5, x) : 1 - smooth(1.2, 24, x));
+const bump = (x: number) => (x < 0 ? smooth(-21, -2.5, x) : 1 - smooth(1, 19, x));
+const soft = (x: number) => x * x * (3 - 2 * x);
+const OUT = 34, UP = 19, ASIDE = 46, DOWN = 0.12; // so far beyond the last gate, so high and so far to the side the glass is when it looks at all of them
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 
 export class Senmon {
@@ -331,7 +363,16 @@ export class Senmon {
   private went = 0; // since it was sent off
   // Looking back: how far round the glass has turned.
   private round = 0;
-  private back: { at: number[]; k: number; side: number; lit: number[] } | null = null;
+  get turned() {
+    return this.round > 0.12;
+  }
+  private back: { at: number[]; k: number; lit: number[] } | null = null;
+  private aim = 0; // looking back: to which side
+  // From above: how far up it is, and how far the light on the gates has run.
+  private above = false;
+  private high = 0;
+  private flank = 1;
+  private run = -1; // seconds since the light set out
   private leaving = false;
   private off = 0;
   private pulseAt = -1e6;
@@ -340,6 +381,13 @@ export class Senmon {
   private now = 0;
   private turnTo = 0;
   gone = false; // all of it is over
+  // The flame: how much of it there is, and how much of that goes each second while a door is waited at.
+  readonly fires: Fires;
+  fuel = 1;
+  burn = 0;
+  least = 0; // it doesn't sink below this
+  private flare = 0;
+  best = 0; // so many gates the longest way had
   eye: Eye;
   constructor(private h: Host, at: { s: number; behind: number; x: number; y: number; v: number }, eye: Eye) {
     this.gates = new Gates(h.e, (s) => {
@@ -353,6 +401,8 @@ export class Senmon {
     this.v = at.v;
     this.eye = eye;
     this.from = eye;
+    this.fires = new Fires(h.e);
+    this.gates.group.add(this.fires.mesh);
     h.e.scene.add(this.gates.group);
   }
   private from: Eye;
@@ -360,8 +410,27 @@ export class Senmon {
   // The next walls of doors. They stand well ahead of wherever we are.
   add(list: Gate[]) {
     const last = this.list.at(-1)?.s ?? -1e9, s0 = Math.ceil(Math.max(this.c + 92, last + GAP) / STEP) * STEP;
-    list.forEach((g, i) => this.list.push({ ...g, s: s0 + i * Math.round(GAP / STEP) * STEP, wall: null, key: null, torn: false }));
-    this.back = null;
+    list.forEach((g, i) => this.list.push({ ...g, s: s0 + i * Math.round(GAP / STEP) * STEP, wall: null, key: null, torn: false, ok: false }));
+  }
+  // How many gates one is through, up to the last wall.
+  get passed() {
+    const x0 = this.gates.ends.value.x;
+    return x0 < -1e5 ? 0 : clamp(Math.floor((Math.min(this.c, this.over ? this.list.at(-1)!.s : 1e9) - x0) / STEP), 0, 9999);
+  }
+  over = false;
+  // How far it is back to the first of them.
+  get long() {
+    return this.c - this.gates.ends.value.x;
+  }
+  beaten = false; // further than ever
+  // No more of them than have been flown through.
+  close() {
+    this.list.splice(this.i).forEach((w) => w.wall?.hide());
+    this.over = true;
+  }
+  feed(x: number) {
+    this.fuel = clamp(this.fuel + x, this.least, 1);
+    if (x > 0) this.flare = Math.min(1, x * 3);
   }
   get wall(): Wall | null {
     return this.list[this.i]?.wall ?? null;
@@ -379,10 +448,11 @@ export class Senmon {
     return this.legible && this.v < 2;
   }
   // Right: it is off at once.
-  pass(k: Pane) {
+  pass(k: Pane, ok: boolean) {
     const w = this.list[this.i];
     if (!w?.wall) return;
     w.key = k;
+    w.ok = ok;
     w.wall.clear();
     w.wall.mark(k, 1);
     w.wall.touch(k, true);
@@ -394,11 +464,11 @@ export class Senmon {
   snag(k: Pane | null) {
     if (k) this.knock = { t: 0, k, hit: false };
   }
-  // Round: and there is what one has made, post after post.
+  // Round: on the posts there is what came slowly, left and right in turn.
   look(words: string[]) {
-    const s0 = Math.ceil(Math.max(this.c + 4, (this.list.at(-1)?.s ?? this.c) + 14) / STEP) * STEP, at = words.map((_, i) => s0 + i * STEP * 2), side = 1;
-    this.gates.write(words, at, side);
-    this.back = { at, k: -1, side, lit: words.map(() => 0) };
+    const s0 = Math.ceil(Math.max(this.c + 4, (this.list.at(-1)?.s ?? this.c) + 14) / STEP) * STEP, at = words.map((_, i) => s0 + i * STEP * 3);
+    this.gates.write(words, at, words.map((_, i) => (i % 2 ? -1 : 1)));
+    this.back = { at, k: -1, lit: words.map(() => 0) };
   }
   // The word that is said now.
   say(k: number) {
@@ -409,15 +479,34 @@ export class Senmon {
     this.gates.pulse.value.set(this.back.at[k], 0.12);
     this.pulseAt = -1e6;
   }
-  // Forward again: to more of them, or out.
-  on(leave = false) {
+  // Out from under the last of them and up, with the eyes on where one has come from.
+  rise() {
+    if (this.above) return;
     this.back = null;
-    this.leaving = leave;
+    this.above = true;
+    // On the side where the way bends away from.
+    const at = (d: number) => this.gates.spot(this.c - d)[0], bow = at(140) - (at(0) + at(280)) / 2;
+    this.flank = bow > 0 ? -1 : 1;
     // Nobody sees yet what is ahead: there it ends now, and the lake lies open behind the last of them.
-    if (leave) this.gates.ends.value.y = this.c + 74;
+    this.gates.ends.value.y = Math.ceil((this.c + (this.round > 0.6 ? 9 : 40)) / STEP) * STEP;
+  }
+  // From above: what is tall between the glass and them stands aside. As in uSight.
+  get aside(): [number, number, number, number] | null {
+    const E = this.gates.ends.value.y, z = 6 - E;
+    return this.above ? [E - 6, wayX(z) + this.flank * 32, this.flank * 0.3, 20] : null;
+  }
+  // How far the light has come, of all of the way.
+  get lit() {
+    const e = this.gates.ends.value, last = this.list.at(-1)?.s ?? e.y;
+    return this.run < 0 ? 0 : clamp((this.gates.gold.value - e.x) / (last - e.x), 0, 1);
+  }
+  // And away over the lake.
+  on() {
+    this.leaving = true;
+    this.back = null;
   }
   frame(p: Page) {
-    const wide = p.W > p.H, top = wide ? 26 : p.sheet + 12, foot = p.H - (wide ? 20 : clamp(p.H * 0.105, 60, 92));
+    const wide = p.W > p.H, top = wide ? 26 : p.sheet + 12, foot = p.H - (wide ? 20 : clamp(p.H * 0.15, 84, 118));
     this.per = Math.min((foot - top) / (TOP + 0.7), (p.W * (wide ? 0.5 : 0.76)) / (HALF * 2 - 0.9));
     this.hold = p.H / 2 / p.tan / this.per;
     // Where the horizon lies on the page, for the doors to fill the space between the sheet and the foot.
@@ -447,13 +536,14 @@ export class Senmon {
     });
     this.walls.forEach((w) => w.update(dt));
     // ---- The glass ----
-    const next = this.list[this.i], last = this.list.at(-1), B = this.back;
+    const next = this.list[this.i], last = this.list.at(-1), B = this.back, E = G.ends.value.y;
     const open = clamp((G.reach.value - this.c - 20) / 100, 0.16, 1); // never faster than they come up
     let to = next ? next.s - this.hold : this.c + 60, vmax = next ? 88 + Math.min(20, this.i * 2) : 46, k = 3.7;
     if (B) (to = B.at[clamp(B.k, 0, B.at.length - 1)] + this.far(page)), (vmax = 46), (k = this.round < 1 ? 2.2 : 5);
     else if (!next && last && this.c < last.s + 30) vmax = 60;
+    if (this.above) (to = E + OUT + Math.max(0, this.run) * 2.4), (vmax = 46), (k = 1.7);
     if (this.leaving) (to = this.c + 60), (vmax = 38);
-    this.v = near(this.v, clamp((to - this.c) * k, 0, vmax * open), B ? (this.round < 1 ? 3.2 : 9) : 9, dt);
+    this.v = near(this.v, clamp((to - this.c) * k, 0, vmax * open), B ? (this.round < 1 ? 3.2 : 9) : this.above ? 3.4 : 9, dt);
     this.off = this.leaving && !this.round ? Math.min(1, this.off + dt / 1.5) : 0;
     const off = this.off * this.off * (3 - 2 * this.off);
     this.c += this.v * dt;
@@ -463,22 +553,25 @@ export class Senmon {
       if (!w.key || !w.wall || Math.abs(w.s - this.c) > 30) continue;
       const q = w.wall.seat(w.key), at = this.c - w.s, u = bump(at), d = (bump(at + 0.5) - bump(at - 0.5)) as number;
       x += q.x * u;
-      y += (q.y + 0.15 - EYE) * u;
+      y += (q.y - 0.35 - EYE) * u;
       dx += q.x * d;
       dy += (q.y - EYE) * d;
     }
-    // Looking back it keeps to the side, for the posts of the other to be seen one beside the other.
-    this.turnTo = B && this.c > (last?.s ?? 0) + 10 ? 1 : 0;
+    // Looking back it is in the middle of the way, and turns to the post that is meant.
+    this.turnTo = (B && this.c > (last?.s ?? 0) + 10) || (this.above && !this.leaving) ? 1 : 0;
     this.round = clamp(this.round + (Math.sign(this.turnTo - this.round) * dt) / 1.15, Math.min(this.round, this.turnTo), Math.max(this.round, this.turnTo));
-    const R = this.round * this.round * (3 - 2 * this.round), side = B?.side ?? 1;
-    x = x * (1 - R) + side * 2 * R;
+    this.aim = near(this.aim, B ? (Math.max(0, B.k) % 2 ? -6.4 : 6.4) : 0, 7, dt);
+    if (this.above) this.high = clamp(this.high + (this.leaving ? -dt / 1.9 : this.c > E - 5 ? dt / 2.3 : 0), 0, 1);
+    const R = soft(this.round), T = soft(this.high);
+    x = x * (1 - R) + this.flank * ASIDE * T;
     y = (y * (1 - R) + 6.4 * R) * (1 - off) + (this.y + 1.7) * off;
+    y += (UP - y) * T;
     // A step to the side with the crane: what is near moves before what is far, and the doors stay where they are.
     this.cx = near(this.cx, next && !R ? this.x * 0.13 : 0, 4, dt);
-    const p = h.world(this.c, x + this.cx, y + Math.sin(this.now * 0.9) * 0.06), [ax, , az] = h.world(this.c + this.hold, x * 0.25, 0), [bx, , bz] = h.world(this.c - 20, side * (2 + 20 * 0.29), 0);
+    const p = h.world(this.c, x + this.cx, y + Math.sin(this.now * 0.9) * 0.06), [ax, , az] = h.world(this.c + this.hold, x * 0.25, 0), [bx, , bz] = h.world(this.c - 20 - 100 * T, this.aim, 0);
     const yf = Math.atan2(ax - p[0], p[2] - az), yb = Math.atan2(bx - p[0], p[2] - bz), half = Math.atan2(Math.sin(yb - yf - Math.PI), Math.cos(yb - yf - Math.PI)) + Math.PI;
-    const fast = clamp((this.v - 24) / 70, 0, 1);
-    const eye: Eye = { p, yaw: yf + half * R, pitch: clamp(dy * 0.34, -0.3, 0.3) * (1 - R) + 0.05 * R, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off), fov: page.fov + 17 * fast, roll: clamp(-dx * 0.16, -0.16, 0.16) * (1 - R) };
+    const fast = clamp((this.v - 24) / 70, 0, 1) * (1 - T);
+    const eye: Eye = { p, yaw: yf + half * R, pitch: clamp(dy * 0.34, -0.3, 0.3) * (1 - R) + 0.05 * R - DOWN * T, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off) * (1 - T), fov: page.fov + 17 * fast, roll: clamp(-dx * 0.16, -0.16, 0.16) * (1 - R) };
     if (this.came < 1) {
       const u = this.came * this.came * (3 - 2 * this.came), a = this.from, mixed = (q: number, r: number) => q + (r - q) * u;
       // The glass that was handed over goes on along the way with ours until it is ours.
@@ -508,7 +601,10 @@ export class Senmon {
       this.x = near(this.x, tx, 27, dt);
       this.y = near(this.y, ty, 27, dt);
       const off = Math.hypot(this.x - tx, this.y - ty);
+      // Never overtaken by the glass, however fast that comes on.
       if (off < 0.55 || this.went > 0.16) this.s += Math.max(this.v * 1.06, 64) * dt;
+      else this.s = Math.min(w.s - 1.6, this.s + this.v * dt);
+      this.s = Math.max(this.s, this.c + 9);
       if (this.s >= w.s) {
         w.torn = true;
         w.wall.tear(w.key);
@@ -517,21 +613,21 @@ export class Senmon {
       }
     } else {
       // Before the wall it goes where the finger is; let alone, it waits low, between the doors.
-      const lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, stop = w ? w.s - 3.2 : 1e9, far = Math.max(3, this.s - this.c), T = Math.tan((eye.fov * Math.PI) / 360) * far;
-      // Let alone it is always in the picture, at its foot.
-      const free = hand ?? (R || off || !w ? { x: side * 3.8 * R + Math.sin(this.now * 0.7) * 0.4, y: 3.5 + Math.sin(this.now * 1.1) * 0.4 } : { x: line(MID, 0, w.s)[0] + Math.sin(this.now * 0.8) * 0.25, y: Math.max(1, y + (-0.68 + eye.ly) * T) + Math.sin(this.now * 1.7) * 0.16 });
-      const aim = B ? this.c - 11 : Math.min(this.c + lead, stop);
+      // Let alone it is low over the water, below the doors and before them, where it covers none.
+      const idle = !hand && !!w && !R && !off, lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, foot = (y - 1) / ((0.84 - eye.ly) * Math.tan((eye.fov * Math.PI) / 360));
+      const free = hand ?? (R || off || !w ? { x: (this.above ? this.beside(p, eye) : -Math.sign(this.aim || 1) * 3) * R + Math.sin(this.now * 0.7) * 0.4, y: T ? y - 13 * Math.tan(DOWN * T) - 2.2 * T : 3.5 + Math.sin(this.now * 1.1) * 0.4 } : { x: x + this.cx + Math.sin(this.now * 0.8) * 0.3, y: 1 + Math.sin(this.now * 1.7) * 0.14 });
+      const aim = R > 0.5 ? this.c - (this.above ? 13 : 11) : Math.min(this.c + (idle ? clamp(foot, 8, 30) : lead), w ? w.s - 3.2 : 1e9);
       // It keeps its place before the glass, wherever that goes, and moves from there.
       const gx = x + this.cx - this.gx, gy = y - this.gy, q = hand ? 24 : 4.5;
-      this.x = near(this.x + gx, clamp(free.x, -7.4, 7.4), q, dt);
-      this.y = near(this.y + gy, clamp(free.y, 0.8, TOP + 0.6), q, dt);
+      this.x = near(this.x + gx, T ? free.x : clamp(free.x, -7.4, 7.4), q, dt);
+      this.y = near(this.y + gy, clamp(free.y, 0.8, T ? 1e3 : TOP + 0.6), q, dt);
       // So far before the glass, whatever that does.
       this.s = this.c + near(this.s - this.c + this.v * dt, aim - this.c, 6, dt);
     }
     this.gx = x + this.cx;
     this.gy = y;
     this.moved = (this.s - was) / Math.max(dt, 1e-4);
-    this.size = near(this.size, w && !w.key && this.v < 30 && !R ? 1.7 : R > 0.5 ? 1.5 : 1.15, 6, dt);
+    this.size = near(this.size, w && !w.key && this.v < 30 && !R ? 1.7 : R > 0.5 ? 1.6 : 1.15, 6, dt);
     // ---- The gates, and the light that runs on through them ----
     const P = G.pulse.value;
     if (this.pulseAt > -1e5) {
@@ -545,17 +641,46 @@ export class Senmon {
       G.lit(i, Math.max(0, B.lit[i]));
     });
     const was0 = G.reach.value;
-    if (ready && was0 < -1e5 && !this.leaving) G.reach.value = G.ends.value.x = this.s + 15;
+    if (ready && was0 < -1e5 && !this.leaving) {
+      G.reach.value = G.ends.value.x = this.s + 15;
+      // The one that nobody has gone beyond yet is of gold; where a wall comes to stand, the one behind it.
+      const n = this.best && Math.round((G.ends.value.x + this.best * STEP) / STEP);
+      if (n) G.best.value = (n + +((n - Math.round((this.list[0]?.s ?? 0) / STEP)) % Math.round(GAP / STEP) === 0)) * STEP;
+    }
+    if (G.best.value > 0 && this.c > G.best.value - 24 && !this.beaten && !this.over) (this.beaten = true), [1, -1].forEach((q) => h.best(h.world(G.best.value, q * HALF, 9)));
     G.reach.value = ready ? Math.min(this.c + 250, Math.max(G.reach.value, this.c - 40) + dt * 135) : -1e6;
     // Those close by are seen to come up.
     const r1 = G.reach.value;
     if (!this.leaving && was0 > -1e5) for (let j = Math.ceil(was0 / STEP); j * STEP < r1; j++) if (j % 3 === 0 && j * STEP > this.c + 4 && j * STEP < this.c + 110) for (const q of [1, -1]) h.rises(h.world(j * STEP, q * HALF, 0));
-    if (this.off >= 1 && this.c > G.ends.value.y + 4) this.gone = true;
+    // From above: the light runs from the first of them all the way to where one is now.
+    if (this.above && this.high > 0.72 && this.run < 0) this.run = 0;
+    if (this.run >= 0) {
+      const x0 = G.ends.value.x, was = G.gold.value, long = clamp((E - x0) / 260, 1.6, 2.6);
+      this.run += dt;
+      G.gold.value = x0 + (E + 20 - x0) * Math.min(1, this.run / long);
+      if (this.run < long) h.runs(h.world(G.gold.value - 6, 0, 26));
+      for (const q of this.list) if (q.s > was && q.s <= G.gold.value) h.lights(h.world(q.s, 0, 12), q.ok);
+      if (this.run >= long && this.run - dt < long) h.lights(null, true);
+    }
+    if (this.off >= 1 && this.c > E + 4 && !this.high) this.gone = true;
     const lit = this.list.filter((q) => q.wall && !q.torn);
     G.doors.value.set(lit[0]?.s ?? -1e6, lit[1]?.s ?? -1e6);
-    G.lay(this.c - (R > 0 ? 190 : 26), this.list.filter((q) => q.wall).map((q) => q.s));
+    const shut = this.list.filter((q) => q.wall).map((q) => q.s);
+    if (this.above) G.lay(Math.max(G.ends.value.x, E - (MANY - 2) * STEP), shut, E, this.list);
+    else G.lay(this.c - (R > 0 ? 190 : 26), shut);
+    // ---- The flame ----
+    if (this.burn && this.legible) this.fuel = Math.max(this.least, this.fuel - this.burn * dt);
+    this.flare = Math.max(0, this.flare - dt * 2.4);
+    this.fires.fuel.value = near(this.fires.fuel.value, this.fuel + this.flare * 0.22, 11, dt);
+    this.fires.put(this.list.filter((q) => q.wall && q.wall.up > 0.9).map((q) => G.spot(q.s)));
   }
   moved = 0;
+  // From above it is on that side of the picture where the gates are not: so far across the way.
+  private beside(p: P3, e: Eye) {
+    const [gx, gz] = this.gates.spot(this.gates.ends.value.y), rx = Math.cos(e.yaw), rz = Math.sin(e.yaw), k = (gx - p[0]) * rx + (gz - p[2]) * rz > 0 ? -1.9 : 1.9;
+    const x = p[0] + Math.sin(e.yaw) * 13 + rx * k, z = p[2] - Math.cos(e.yaw) * 13 + rz * k;
+    return (x - wayX(z)) * Math.hypot(1, wayD(z));
+  }
   private gx = 0;
   private gy = EYE;
   private p0: P3 = ZERO;

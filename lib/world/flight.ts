@@ -283,7 +283,7 @@ export class Flight {
     // While a dragon is painted it has the sky between the sheet and the towers.
     this.room = near(this.room, this.quickly ? 1 : 0, 6, dt);
     this.frame();
-    this.framed = through !== null ? Math.min(this.framed, 1 - through) : near(this.framed, on ? 1 : 0, this.quickly ? 13 : on ? 3 : 4.5, dt);
+    this.framed = through !== null ? Math.min(this.framed, 1 - through) : near(this.framed, on ? 1 : 0, this.quickly ? 13 : on ? (this.brisk ? 7 : 3) : 4.5, dt);
     // The glass looks level, so that what is upright stays so; the picture is slid instead, as with a view camera.
     const wide = this.W > this.H, y = ((this.foot - this.camP.y * this.per - this.H / 2) * 2) / this.H, x = wide ? SLIDE : 0;
     this.lens.x = this.framed * x;
@@ -443,8 +443,10 @@ export class Flight {
   }
   protected keep() {
     if (this.book?.now.page) return this.keepPages();
-    const i0 = Math.floor((this.s - 26) / LONG), n = this.place === "natsu" ? 3 : 4;
-    for (let i = i0; i <= i0 + n; i++) {
+    // Whoever looks back from above sees the lake all the way that was flown.
+    const old = this.senmon?.over ? Math.min(6, Math.ceil(this.senmon.long / LONG)) : 0, here = Math.floor((this.s - 26) / LONG), i0 = here - old, n = (this.place === "natsu" ? 3 : 4) + old;
+    for (let j = 0; j <= n; j++) {
+      const i = here + (j > n - old ? n - old - j : j);
       const c = this.countryAt(i), was = this.leaves.get(i);
       if (was && was.c === c) continue;
       if (was) this.drop(was);
@@ -456,7 +458,7 @@ export class Flight {
   }
   protected unmirrored(s: number) {
     const far = Math.floor(s / LONG) + 2;
-    this.e.notMirrored = [...[...this.leaves.values()].filter((l) => l.i >= far).flatMap((l) => l.all), ...this.boughs.map((b) => b.group), ...this.nears.filter((n) => !n.stands).map((n) => n.group)];
+    this.e.notMirrored = [...[...this.leaves.values()].filter((l) => l.i >= far || l.i < far - 4).flatMap((l) => l.all), ...this.boughs.map((b) => b.group), ...this.nears.filter((n) => !n.stands).map((n) => n.group)];
   }
   // One piece of the land put where it belongs, if it is folded already.
   protected leaf(i: number, c: Country): Leaf | null {
@@ -503,6 +505,11 @@ export class Flight {
     if (r) {
       put(ridges(5, rgb(r[0]), { r: 330, h: 88, snow: r[2] }), 0.8);
       put(ridges(9, rgb(r[1]), { r: 560, h: 180, snow: r[2] }), 0.62);
+    }
+    if (r) {
+      // Behind one's back: seen only by who turns round.
+      put(ridges(23, rgb(r[1]), { r: 620, h: 120, snow: r[2], gap: 0.72, behind: true }), 0.62);
+      g.children[3].visible = false;
     }
     this.e.scene.add(g);
     return { c, g, free, mats };
@@ -623,7 +630,9 @@ export class Flight {
     if (this.hall && !this.steps && !this.quickly) return void ((this.posed = o.id ?? ""), (this.onOut = () => this.ask(labels, o)));
     const next = this.racks[this.rack === this.racks[0] ? 1 : 0], was = this.rack.s;
     const going = this.steps && o.level !== undefined, up = (going ? Math.min(2, o.level!) : 0) as High, plain = o.quick || o.plain, flip = !plain && Math.random() < 0.5;
-    const view = going || plain ? null : this.another();
+    let view = going || plain ? null : this.another();
+    // At that speed nothing is flown through on the way.
+    for (let i = 0; i < 5 && view && this.brisk && ["bridge", "gate", "torii"].includes(view.near); i++) view = this.another();
     this.staged = going ? (["water", "peak", "front"] as const)[up] : (view?.stage ?? "front");
     this.bag.near = view?.near ?? "";
     this.faces = flip ? -1 : 1;
@@ -631,10 +640,10 @@ export class Flight {
     this.rack = next;
     this.frame();
     // One after another they stand just so far apart that the glass, waiting for the answer, has left the last one behind it.
-    const stop = this.hold - this.ahead, near = Math.max(this.s + stop + 4, was + this.hold + 9), least = this.s + stop + 30;
+    const stop = this.hold - this.ahead, near = Math.max(this.s + stop + 4, was + this.hold + 9), least = this.brisk ? Math.max(near, this.s + stop + 14) : this.s + stop + 30;
     // Asked on the way down from the clouds, they stand just beyond where it comes to the river.
     const at = up ? Math.max(this.steps!.s, least) : this.landing ? this.snap(Math.max(least, this.nodes[this.nodes.length - 1].s + stop + 8)) : this.snap(o.quick ? near : clamp(this.nextS, least, this.s + stop + 84));
-    this.rack.set(at, labels, o.keys, o.blank, { c: this.staging ?? this.countryAt(Math.floor(at / LONG)), quick: o.quick, high: up });
+    this.rack.set(at, labels, o.keys, o.blank, { c: this.staging ?? this.countryAt(Math.floor(at / LONG)), quick: o.quick || this.brisk, high: up });
     this.says = labels;
     if (this.frontTo < at + 62) this.frontTo = at + 62;
     if (o.quick) this.frontTo = at + 62;
@@ -712,6 +721,7 @@ export class Flight {
     sill.set(left, right, low, back);
   }
   protected quickly = false;
+  protected brisk = false; // answered at once: no time is lost on the way to the next
   protected says: Labels = {};
   label(labels: Labels, blank = false) {
     this.rack.label(labels, blank);
@@ -776,8 +786,10 @@ export class Flight {
     // What stands in the water itself is still before the windows from further away.
     const n = this.nears.at(this.racks.indexOf(this.rack));
     if (n?.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
+    // Nor is anything asked through the back door of the storey one comes out of.
+    if (this.brisk && this.s - this.behind < this.leaving.s + 3) return false;
     if (this.tucked) return false;
-    return this.mode === "hang" || (this.rack.up > (this.quickly ? 0.5 : 0.9) && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
+    return this.mode === "hang" || (this.rack.up > 0.9 && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
   }
   // Which question the towers ahead are for.
   posed = "";
@@ -814,9 +826,10 @@ export class Flight {
     this.dull = 0;
     this.racks.forEach((r) => r !== this.rack || (r.clear(), r.mark(key, 1), r.dimmed(0), r.touch(key, true)));
     const seat = this.rack.seat(key), far = this.rack.s - seat.z - this.s, beat = this.band?.spb ?? 0.55;
-    let T = this.quickly ? 0.22 : this.phrase();
-    const v = this.quickly ? 150 : 84;
-    while (T < Math.max(0.22, far / v)) T += this.quickly ? 0.03 : beat / 2;
+    this.brisk = !!o.swift;
+    let T = this.quickly ? 0.22 : this.brisk ? 0.3 : this.phrase();
+    const v = this.quickly ? 150 : this.brisk ? 110 : 84;
+    while (T < Math.max(0.22, far / v)) T += this.quickly || this.brisk ? 0.03 : beat / 2;
     this.dash = { t: 0, T, s0: this.s, c0: this.s - this.behind, x0: this.x, y0: this.y, key, o, bump: false, done: false };
     this.mode = "dash";
     this.hoop = { s: this.rack.s - seat.back + 1, x: seat.x, y: seat.y, w: 0, past: false, from: this.quickly ? undefined : { x: this.camP.x, y: this.camP.y } };
@@ -913,6 +926,10 @@ export class Flight {
     const [b] = this.birds.splice(best, 1);
     this.said(b.text, b.seed, 3);
     return b.text;
+  }
+  // One more of them, without all that.
+  follow(text: string, seed: number) {
+    this.join(text, seed, true);
   }
   protected giftT = -1;
   protected giftOf = { text: "", seed: 0 };
@@ -1410,7 +1427,7 @@ export class Flight {
     } else if (this.steps) {
       // The way up is the reward.
       if (o.fixed) this.steps.clean = false;
-    } else if (!this.quickly) {
+    } else if (!this.quickly && !this.brisk) {
       const grand = !o.fixed && this.combo > 0 && this.combo % 5 === 0;
       if (o.fixed) return;
       const big = o.grade === "fast" ? 0.85 : o.grade === "fine" ? 0.5 : 0.2, name = grand ? (this.combo % 10 ? "koi" : "stars") : this.deal();
@@ -2282,6 +2299,21 @@ export class Flight {
             this.e.ripple(p[0], p[2], 1);
             this.bits.burst([p[0], 0.3, p[2] + 0.8], 9, 4, [0.95, 0.82, 0.95], { life: 0.9, size: 0.3, k: 1.4, v: [0, 9, 0], kind: 2 });
           },
+          best: (p) => {
+            this.shake = Math.max(this.shake, 0.25);
+            this.boost = 1;
+            this.band?.fx("boomL", 0.35, { rate: 1.1 });
+            this.band?.fx("gold", 0.25);
+            this.bits.burst(p, 26, 8, [1, 0.8, 0.36], { life: 1.1, size: 0.26, k: 1.8, v: [0, 5, 0] });
+          },
+          runs: (p) => {
+            const far = Math.max(1, Math.hypot(p[0] - this.camP.x, p[2] - this.camP.z) / 60);
+            this.bits.burst(p, 7, 5, [1, 0.76, 0.34], { life: 0.9, size: 0.42 * far, k: 1.6 });
+          },
+          lights: (p, clean) => {
+            if (!p) return void (this.band?.fx("boomL", 0.6, { rate: 0.9 }), this.band?.fx("gold", 0.45, { rate: 0.8 }));
+            clean && this.band?.pluck(++this.lamps);
+          },
           struck: (w, k) => {
             const p = w.where(k);
             this.shake = 0.45;
@@ -2295,6 +2327,7 @@ export class Flight {
         eyeOf(this.e.cam, this.lens.x, this.lens.y),
       );
     }
+    this.lamps = 0;
     if (!this.senmon.stands) (this.band?.fx("boomL", 0.5, { rate: 0.66 }), this.band?.fx("unfold", 0.5, { rate: 0.8 }));
     this.senmon.add(list);
   }
@@ -2309,7 +2342,7 @@ export class Flight {
   dart(k: Key, n: number, clean: boolean) {
     const g = this.senmon;
     if (!g) return;
-    g.pass(k);
+    g.pass(k, clean);
     if (clean) this.combo++;
     this.setLevel();
     this.dress();
@@ -2347,9 +2380,43 @@ export class Flight {
     this.senmon?.say(i);
     this.band?.fx("gold", 0.24, { rate: 1 + i * 0.05 });
   }
-  moveOn(leave: boolean) {
-    this.senmon?.on(leave);
+  // That was the last of them.
+  shutGates() {
+    this.senmon?.close();
   }
+  // Out and up, to see how far it was.
+  riseUp() {
+    this.senmon?.rise();
+    this.band?.fx("whoosh", 0.5, { rate: 0.62 });
+  }
+  moveOn() {
+    this.senmon?.on();
+    this.band?.fx("whoosh", 0.4, { rate: 0.8 });
+  }
+  // The flame in the doors. secs: how long a full one lasts while one waits before them; 0: it is still.
+  burn(secs: number, least = 0) {
+    if (this.senmon) (this.senmon.burn = secs && 1 / secs), (this.senmon.least = least);
+  }
+  feed(x: number) {
+    this.senmon?.feed(x);
+  }
+  get flame() {
+    return this.senmon?.fuel ?? 1;
+  }
+  // So many gates the longest way had until now; so many is one through; and how much of that has been lit again.
+  far(best: number) {
+    if (this.senmon) this.senmon.best = best;
+  }
+  get passed() {
+    return this.senmon?.passed ?? 0;
+  }
+  get beaten() {
+    return !!this.senmon?.beaten;
+  }
+  get relit() {
+    return this.senmon?.lit ?? 0;
+  }
+  protected lamps = 0;
   // Left in the middle of it.
   protected ungate() {
     this.senmon?.hide();
@@ -2807,6 +2874,7 @@ export class Flight {
     const by = this.book?.now.page ? this.heading(this.book.now) + (this.book.now.page.sun ?? 0) : 0, fx = b.c === "asa" ? 170 : -150, fz = b.c === "asa" ? 1150 : 1280;
     b.free[0].set(xc * 0.9 + fx * Math.cos(by) + fz * Math.sin(by), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)) - (this.lit === "tsuki" ? 900 : 0), zc - fz * Math.cos(by) + fx * Math.sin(by), 1);
     if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
+    if (b.free[3]) (b.free[3].set(xc * 0.9, -this.below, zc, 1), (b.g.children[3].visible = !!this.senmon?.turned));
   }
 
   // ---- One moment ----
@@ -2872,7 +2940,7 @@ export class Flight {
       // Where a gate has to be reached before the windows are free, it goes there faster.
       const soon = ["bridge", "gate", "torii"].includes(this.bag.near);
       const held = this.breath?.stops.length ? this.breath.from : null, left = held ? held.s - this.s : this.rack.s - this.hold + this.ahead - this.s;
-      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : soon ? 3.4 : 2.1), -7, this.quickly ? 150 : this.landing ? 80 : this.steps ? 58 : soon ? 66 : 50), this.quickly ? 24 : soon ? 9 : 6, dt);
+      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : this.brisk ? 4.4 : soon ? 3.4 : 2.1), -7, this.quickly ? 150 : this.brisk ? 104 : this.landing ? 80 : this.steps ? 58 : soon ? 66 : 50), this.quickly ? 24 : this.brisk ? 11 : soon ? 9 : 6, dt);
       this.s += this.vs * dt;
       if (left < 1.2) this.mode = "hang";
       this.want = { x: Math.sin(this.now * 0.8) * 0.35 - this.leftward * 3 + this.faces * ({ ridge: 1.1, boat: -0.8 }[this.bag.near] ?? 0), y: (held?.y ?? this.sill) - (this.quickly ? 0.3 : 0) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
@@ -2954,7 +3022,8 @@ export class Flight {
       this.boughs[i]?.step(this.s - this.behind, dt);
       this.nears[i]?.step(-this.camP.z, dt);
       // What spans the way, or stands where a tower comes up, folds down to make room for it.
-      const c = u.uClear.value[i];
+      const c = u.uClear.value[i], from = i ? null : this.senmon?.aside;
+      if (from) return void (c.set(this.s - 1, this.s + 1, -1e9, 1), u.uSight.value[0].set(...from));
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
       if (i < 4 && (!r.live || this.clouds.mesh.visible)) this.sights(i, r.live);
     });
@@ -3054,7 +3123,7 @@ export class Flight {
     if (this.word.length && key !== "ped") this.kites?.tear(this.says[key] ?? "", p, 1.36, this.wordAt);
     this.spin = 0;
     this.mode = "glide";
-    this.vs = this.quickly ? 90 : 31;
+    this.vs = this.quickly ? 90 : this.brisk ? 58 : 31;
     if (!this.quickly) this.still = 0.045 + big * 0.02;
     this.hall = { s: r.s - seat.back + 0.9, x: seat.x, y: seat.y };
     this.perch = { s: this.hall.s + 6, y: seat.y - 3.4, long: this.quickly ? 34 : this.place === "natsu" ? 24 + seat.y * 1.35 : 34 + seat.y * 2.6 };
@@ -3089,7 +3158,7 @@ export class Flight {
     const { big, secs } = this.leaving, h = this.hall!;
     this.hall = null;
     this.outAt = this.now;
-    this.vs = this.quickly ? 62 : 44 + big * 14;
+    this.vs = this.quickly ? 62 : this.brisk ? 74 : 44 + big * 14;
     this.boost = big;
     this.after(this.quickly ? 0.12 : 0.34, () => this.racks.forEach((r) => r.s < this.s && r.live && r.drop()));
     const p = this.world(h.s, h.x, h.y);
@@ -3100,17 +3169,17 @@ export class Flight {
     this.word = [];
     if (this.breath) return this.breathedOut();
     if (this.steps) return this.onward();
-    if (this.due) this.wonder(this.due.name, this.due.big, this.due.grand);
+    if (this.due && !this.brisk) this.wonder(this.due.name, this.due.big, this.due.grand);
     this.due = null;
-    this.band?.fx("whoosh", 0.4, { rate: 0.8 });
+    this.band?.fx("whoosh", 0.4, { rate: this.brisk ? 1.2 : 0.8 });
     this.band?.fx("unfold", 0.62);
     if (big > 0.8) this.band?.fx("crackle", 0.3);
-    const reach = clamp(26 * secs + 84, 130, 220);
+    const reach = this.brisk ? 118 : clamp(26 * secs + 84, 130, 220);
     this.speedy = 78 + big * 40;
     this.frontTo = Math.max(this.frontTo, this.rack.s + reach);
-    this.nextS = this.rack.s + reach - 14;
+    this.nextS = this.brisk ? this.s : this.rack.s + reach - 14;
     this.dueAt = this.now + secs;
-    this.orbsTo(this.nextS - 60);
+    if (!this.brisk) this.orbsTo(this.nextS - 60);
     const f = this.onOut;
     this.onOut = null;
     f?.();
@@ -3162,7 +3231,8 @@ export class Flight {
       const tx = hang ? side * (1.5 + hush * 0.55 + (r % 4) * 0.5 + Math.sin(a) * 0.12) * wide : (Math.cos(a) * (1.5 + (i % 5) * 0.42) + this.x * 0.45) * wide;
       const ds = hang ? 0.4 - r * 0.55 : 3.6 + (i * 13.7 * 0.31) % 13;
       const ty = hang ? Math.min(sill - 0.35, eye - ((eye + 1.9 + this.rack.lift * 45) * (this.ahead + ds)) / this.hold) - (r % 3) * 0.2 + Math.sin(a * 1.3) * 0.08 : 3.2 + Math.sin(a) * (1.3 + (i % 3) * 0.4) + this.y * 0.12;
-      const [X, Y, Z] = this.world(this.s + ds, clamp(tx, -5, 5), Math.max(0.6, ty));
+      // Seen from ahead they fly on beyond the crane.
+      const back = this.senmon?.turned ? 1 : 0, [X, Y, Z] = back ? this.world(this.s - 2.2 - r * 1.1, clamp(this.x - side * (1.6 + (r % 3) * 0.5), -6, 6), 1.2 + (r % 3) * 0.55 + Math.sin(a) * 0.3) : this.world(this.s + ds, clamp(tx, -5, 5), Math.max(0.6, ty));
       const k = (hang ? 5 : 2.2) + (i % 4) * 0.35, bx = b.x, by = b.y;
       b.x = near(b.x, X, k, dt);
       // Whoever is nearer to us than the crane keeps out of its way.
@@ -3171,13 +3241,15 @@ export class Flight {
       b.y = near(b.y, Y, k, dt);
       b.z = near(b.z, Z, 9, dt);
       // Never falls behind the glass.
-      if (b.z > this.camP.z + 1) b.z = this.camP.z + 1;
+      if (!this.senmon && b.z > this.camP.z + 1) b.z = this.camP.z + 1;
       const vx = (b.x - bx) / Math.max(dt, 1e-4), vy = (b.y - by) / Math.max(dt, 1e-4), side2 = wayD(b.z) * -this.vs;
       b.yaw = near(b.yaw, clamp(-(vx - side2) * 0.06, -0.8, 0.8) + Math.atan(wayD(b.z)), 5, dt);
       b.roll = near(b.roll, clamp(-(vx - side2) * 0.12, -0.9, 0.9), 5, dt);
       b.pitch = near(b.pitch, clamp(vy * 0.1, -0.5, 0.5), 5, dt);
       b.beat += dt * (6.2 + (i % 5) * 0.5) * (1 - 0.6 * hush);
       b.size = near(b.size, 0.5, 2, dt);
+      // Past the glass on the way there and back, and never into it.
+      if (this.senmon) b.size = Math.min(b.size, 0.5 * clamp((Math.hypot(b.x - this.camP.x, b.z - this.camP.z) - 2.4) / 3, 0, 1));
       b.glow = 0.12 + this.boost * 0.35;
     });
     this.flock.draw(this.sign ? [] : this.birds);
@@ -3312,4 +3384,4 @@ export class Flight {
 }
 type Spot = { x: number; y: number; r: number; w: number };
 // stroke: how much of the dragon is painted with this answer; more: another dragon comes after it.
-export type RightOpts = { grade: Grade; fixed?: boolean; secs?: number; stroke?: number; more?: boolean };
+export type RightOpts = { grade: Grade; fixed?: boolean; secs?: number; stroke?: number; more?: boolean; swift?: boolean }; // swift: straight on to the next, which stands close behind
