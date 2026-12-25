@@ -97,16 +97,20 @@ is(mergeVerbs({ ...emptyVerbs(), dragons: 4 }, { ...emptyVerbs(), dragons: 2 }).
 // 连变: written by hand, one word to each way of growing, and one that drops its る.
 const GROWN: Record<string, string> = {
   takunakatta: "書く:書きたい 書きたくない 書きたくなかった|起きる:起きたい 起きたくない 起きたくなかった|読む:読みたい 読みたくない 読みたくなかった",
-  nakereba: "書く:書かない 書かなければ 書かなければならない 書かなければならなかった|食べる:食べない 食べなければ 食べなければならない 食べなければならなかった|買う:買わない 買わなければ 買わなければならない 買わなければならなかった",
-  enakatta: "行く:行ける 行けない 行けなかった|食べる:食べられる 食べられない 食べられなかった|待つ:待てる 待てない 待てなかった",
+  takunakereba: "行く:行きたい 行きたくない 行きたくなければ|食べる:食べたい 食べたくない 食べたくなければ",
+  tagaranai: "帰る:帰りたい 帰りたがる 帰りたがらない|寝る:寝たい 寝たがる 寝たがらない",
+  tagatteiru: "行く:行きたい 行きたがる 行きたがっている|見る:見たい 見たがる 見たがっている",
+  nakereba: "書く:書かない 書かなければ 書かなければなりません|食べる:食べない 食べなければ 食べなければなりません|買う:買わない 買わなければ 買わなければなりません",
+  enakatta: "行く:行ける 行けない 行けなかった|食べる:食べられる 食べられない 食べられなかった|話す:話せる 話せない 話せなかった",
+  enakute: "書く:書ける 書けない 書けなくて|起きる:起きられる 起きられない 起きられなくて",
   teinakatta: "飲む:飲んでいる 飲んでいない 飲んでいなかった|泳ぐ:泳いでいる 泳いでいない 泳いでいなかった|見る:見ている 見ていない 見ていなかった|話す:話している 話していない 話していなかった",
-  yasukunatta: "読む:読みやすい 読みやすくなる 読みやすくなった|食べる:食べやすい 食べやすくなる 食べやすくなった",
+  yasukunarisou: "読む:読みやすい 読みやすくなる 読みやすくなりそう|食べる:食べやすい 食べやすくなる 食べやすくなりそう",
   sugite: "飲む:飲みすぎる 飲みすぎてしまう 飲みすぎてしまった|寝る:寝すぎる 寝すぎてしまう 寝すぎてしまった",
-  temitakatta: "行く:行ってみる 行ってみたい 行ってみたかった|着る:着てみる 着てみたい 着てみたかった",
-  aretakunakatta: "怒る:怒られる 怒られたくない 怒られたくなかった|見る:見られる 見られたくない 見られたくなかった",
-  sarenakatta: "待つ:待たされる 待たされない 待たされなかった|書く:書かされる 書かされない 書かされなかった",
-  setemorau: "休む:休ませる 休ませてもらう 休ませてもらえない 休ませてもらえなかった|食べる:食べさせる 食べさせてもらう 食べさせてもらえない 食べさせてもらえなかった",
-  teokitakatta: "買う:買っておく 買っておきたい 買っておきたかった|読む:読んでおく 読んでおきたい 読んでおきたかった",
+  temitakereba: "行く:行ってみる 行ってみたい 行ってみたければ|着る:着てみる 着てみたい 着てみたければ",
+  aretakunakute: "怒る:怒られる 怒られたくない 怒られたくなくて|見る:見られる 見られたくない 見られたくなくて",
+  saresou: "飲む:飲まされる 飲まされそうになる 飲まされそうになった|書く:書かされる 書かされそうになる 書かされそうになった",
+  setemoraou: "休む:休ませる 休ませてもらう 休ませてもらおう|食べる:食べさせる 食べさせてもらう 食べさせてもらおう",
+  teokebayokatta: "買う:買っておく 買っておけば 買っておけばよかった|読む:読んでおく 読んでおけば 読んでおけばよかった",
   enakunatta: "走る:走れる 走れない 走れなくなる 走れなくなった|食べる:食べられる 食べられない 食べられなくなる 食べられなくなった",
 };
 let grown = 0;
@@ -128,6 +132,10 @@ for (const w of WAYS) {
       }
   }
 }
+// Where the last window is mustn't tell which it is.
+const lasts = WAYS.map((w) => { const l = grow(verbsOf(w)[0], w).at(-1)!; return l.cls + l.key; });
+if (Math.max(...lasts.map((k) => lasts.filter((x) => x === k).length)) > WAYS.length / 3) fail(`连变: the last windows are ${lasts.join(" ")}`);
+if (!WAYS.some((w) => verbsOf(w).some((v) => grow(v, w).some((l) => l.cls === "i" && l.key === "ped")))) fail("连变: −い is never right");
 let known = emptyVerbs();
 for (const f of ["nai", "te", "masu", "ba"] as const) known = { ...known, c: { ...known.c, ...Object.fromEntries(VERB_LIST.map((v) => [cellKey(f, v.fam), playedCell(undefined, true, 1500, 1)])) } };
 for (let i = 0; i < 60; i++) {

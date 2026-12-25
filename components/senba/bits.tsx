@@ -54,7 +54,7 @@ export function Word({ v, tail, s, look = "ask", known = true, given = true, lat
         {ask ? (known ? <Tiles src={lastOf(v)} /> : "？") : s.hit ? (kuru ? <Tiles src={`来{${s.hit}}`} /> : s.hit) : <s><Tiles src={lastOf(v)} /></s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      {ask ? (given ? <span className="fw-tail">{askedTail(tail)}</span> : <span className="fw-open">？</span>) : <span className="fw-tail">{s.tail}</span>}
+      {ask ? (given ? <span className="fw-tail">{askedTail(tail)}</span> : <span className="fw-open" lang="zh-Hans">词尾</span>) : <span className="fw-tail">{s.tail}</span>}
     </span>
   );
 }

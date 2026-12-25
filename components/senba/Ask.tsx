@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, tagOf, whyWrong, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
+import { BLACK, hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, tagOf, whyWrong, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { hearVerb, hidOnce, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
@@ -80,18 +80,20 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     setPhase(p);
   };
   const best = rightShapes(ask, false)[0];
-  // The hand: at once the very first time; for the first verb that only drops its る, and from then on, only if nothing comes.
+  // The hand: at once the very first time; for the first verb that only drops its る, for the first window of the small
+  // tower, and from then on, only if nothing comes.
   const [taught] = useState(readTaught);
   const calm = taught.n < 3;
   // Only its meaning is given, and that is new: the verb is there for a moment first, and then has to be remembered.
   const ghost = !card.word && taught.hid < 3;
-  const guide = voice || !card.word ? null : best.key === "ped" && !taught.ped ? 2.2 : ([0.6, 3, 5][taught.n] ?? null);
+  const guide = voice || !card.word ? null : (best.key === "ped" && !taught.ped) || (BLACK.includes(best.key) && !taught.small) ? 2.2 : ([0.6, 3, 5][taught.n] ?? null);
   const helped = useRef(false);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sheet.current!;
+    flight.hangs = el.offsetTop + el.offsetHeight;
     // What the answer adds below hangs over the towers, which are behind us by then.
     if (phase !== "right" && phase !== "judge") flight.sheet = el.offsetTop + el.offsetHeight;
   });
@@ -101,6 +103,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   useEffect(() => {
     gone.current = false;
     if (flight.posed !== id) pose(flight, card, voice, id);
+    const warm = setTimeout(() => flight.kitted(), 600);
     goAt.current = Infinity;
     // The sheet and the towers are there together, and only then the time begins.
     let raf = 0, t: ReturnType<typeof setTimeout> | undefined;
@@ -118,6 +121,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       gone.current = true;
       cancelAnimationFrame(raf);
       clearTimeout(t);
+      clearTimeout(warm);
       flight.hush(false);
       flight.weigh(false);
       flight.loud = 0;
@@ -230,23 +234,24 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   // Through the window; then the verb flies behind the crane on kites while the sentence is read out, and they fold into one
   // more crane. The towers after it rise while its last words are said. A tap anywhere goes straight on.
   async function through(key: Key, o: { grade: Grade; fixed?: boolean }, said?: Promise<void>) {
-    const text = spoken(ask), grand = (streak + 1) % 5 === 0, least = grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.min(3.6, 0.6 + text.length / 7.5);
+    const text = spoken(ask), grand = (streak + 1) % 5 === 0, least = grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
     const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length;
-    flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })));
+    flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);
     const t = flight.right(key, { ...o, secs: secsOf });
+    // It is read out from the first beat of the flight: the crane goes through the paper to it.
+    let over = false, posed = false;
+    void (said ?? wait(260).then(() => (gone.current ? undefined : hearIt()))).then(() => (over = true));
     await wait(t * 1000 + 70);
     if (gone.current) return;
     setFlown(true);
     flight.said(text, seedOf(v.id), secsOf);
     setTimeout(() => !gone.current && setAway(true), least - 420);
     const t0 = performance.now();
-    let over = false, posed = false;
-    void (said ?? hearIt()).then(() => (over = true));
     for (;;) {
       await wait(40);
       if (gone.current) return;
       const spent = performance.now() - t0, a = soundAt(), left = over ? 0 : a.at > 0 && a.of ? a.of - a.at : 9;
-      const go = (hurry.current && spent > 350) || (over && spent > least);
+      const go = (hurry.current && spent > 350) || ((over || left < 0.35) && spent > least);
       // The next towers come up while the last words are said, except when there is something to see.
       if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1 : spent > least - 1300 && left < 1.6))) {
         posed = true;

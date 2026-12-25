@@ -23,7 +23,7 @@ in vec2 vQ; in vec4 vC; out vec4 o; void main(){ float x=1.-abs(vQ.x); float y=.
 
 const lin = (c: number, k: number): RGB => rgb(c).map((x) => x ** 2.2 * k) as RGB;
 const GOLD = 0xffb648;
-export const FIRE: [number, number][] = [[0xff5a3c, GOLD], [0x4fc3ff, 0xffffff], [0xff6fb0, 0xffd27a], [0x6affa8, 0xffe08a], [0xb58cff, 0xff8ac8], [GOLD, 0xff7a2e]];
+export const FIRE: [number, number][] = [[0x59e0d0, GOLD], [0x4fc3ff, 0xffffff], [0xff6fb0, 0xffd27a], [0x6affa8, 0xffe08a], [0xb58cff, 0xff8ac8], [GOLD, 0xff7a2e]];
 
 // Where the ink of a sign is, evenly picked, in a square of two about the middle.
 const signs = new Map<string, [number, number][]>();

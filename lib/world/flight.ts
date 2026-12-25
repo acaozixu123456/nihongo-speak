@@ -257,6 +257,7 @@ export class Flight {
   protected foot = 600; // where on the page they stand
   // How far down the page the sheet with the question reaches: the drums keep clear of it.
   sheet = 0;
+  hangs = 0; // and as it is now, with what an answer adds to it
   // On the page of one verb the lower part is covered: what matters is lifted into the upper.
   lift = 0;
   protected lens = { x: 0, y: 0 };
@@ -668,7 +669,7 @@ export class Flight {
     this.boughs[this.racks.indexOf(this.rack)].set(this.staging ?? this.countryAt(Math.floor(at / LONG)), s + LEAN, wayX(-s) - turn * LEAN - wayX(-s - LEAN), turn, this.hold, this.rack.all);
   }
   get legible() {
-    if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || (this.mode !== "seek" && this.mode !== "hang")) return false;
+    if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.mode !== "seek" && this.mode !== "hang")) return false;
     return this.mode === "hang" || (this.rack.up > (this.quickly ? 0.5 : 0.9) && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
   }
   // Which question the towers ahead are for.
@@ -1429,6 +1430,10 @@ export class Flight {
     return !!this.steps && this.steps.n >= this.steps.of;
   }
   // Through them, on the way down to the river: what comes next can be asked.
+  // Head first already.
+  get diving() {
+    return this.topped && this.nodes.length > 2 && this.s > this.nodes[this.nodes.length - 2].s;
+  }
   get landing() {
     return this.topped && !this.below;
   }
@@ -1496,7 +1501,7 @@ export class Flight {
       this.band?.fx("unfold", 0.5, { rate: 1.2 });
     } else {
       // Up once more; along above it all, if there is something to be seen; and head first through the clouds to the river.
-      const top = h + 74, off = top + (c.clean ? 96 : 34);
+      const top = h + 74, off = top + 104;
       let to = off + 188;
       for (let k = 0; k < 14 && !this.riverFree(to - 60, to + 10); k++) to += 7;
       N.push({ s: from, y: CLOUD }, { s: top, y: CLOUD + 30 }, { s: off, y: CLOUD + 28 }, { s: to, y: 0 });
@@ -1596,12 +1601,29 @@ export class Flight {
     }
   }
 
-  // What the word has become so far, on kites behind the crane: from the next window on.
-  tow(word: Kana[]) {
-    if (!this.kites) this.e.scene.add((this.kites = new Kites(this.e)).mesh);
+  // What the word has become so far, on kites over the crane: from the next window on. at: which of them the paper of that
+  // window is going to be.
+  tow(word: Kana[], at = 0) {
+    this.kitted();
     this.word = word;
-    if (!word.length) this.kites.set([]);
+    this.wordAt = at;
+    if (!word.length) this.kites?.set([]);
   }
+  // Made ready before they are wanted.
+  kitted() {
+    if (this.kites) return;
+    const k = (this.kites = new Kites(this.e));
+    this.e.scene.add(k.mesh);
+    k.warm(this.e.gl, this.e.cam);
+  }
+  // Another word at once, while they are out; and which kana of it is being said.
+  retow(word: Kana[]) {
+    this.kites?.set(word);
+  }
+  sing(i: number) {
+    if (this.kites) this.kites.sung = i;
+  }
+  protected wordAt = 0;
   protected kites: Kites | null = null;
   protected word: Kana[] = [];
   protected letOut = false; // they are out, and what they come from isn't known yet
@@ -1610,7 +1632,7 @@ export class Flight {
   protected towing(dt: number, X: number, Y: number, Z: number) {
     const K = this.kites, top = this.topped, end = this.nodes[this.nodes.length - 1]?.s ?? 0;
     const on = !!K?.any && !this.hall && !this.quickly && !this.going && (this.mode === "glide" || (this.mode === "seek" && this.rack.s - this.s > this.hold + 22)) && !(this.landing && end - this.s < 70);
-    this.leftward = near(this.leftward, on ? (top ? 1 : this.steps ? 0.45 : 0.6) : 0, on ? 1.6 : 3, dt);
+    this.leftward = near(this.leftward, on ? (top ? 0.2 : 0.3) : 0, on ? 1.6 : 3, dt);
     if (!K) return;
     if (this.furl && on) this.furl.out = true;
     if (this.furl?.out && !on) {
@@ -1622,9 +1644,9 @@ export class Flight {
       this.bits.burst([x, y, z], 14, 2.6, [1, 0.8, 0.42], { life: 0.9, size: 0.12, k: 2.2, r: 0.7, v: [0, 0.6, -this.vs] });
       this.band?.fx("fold", 0.5, { rate: 1.08 });
     }
-    const m = this.e.cam.matrixWorld.elements, far = Math.max(1, m[14] - Z), half = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect;
-    const over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
-    K.step(dt, on, { from: [X, Y - 0.06, Z + 0.55], first: 0.5 + this.rank * 0.16, head: Math.atan(wayD(Z)) * 0.3 + Math.atan2(X - m[12], m[14] - Z) * 0.7, eye: [m[12], m[13], m[14]], room: Math.min(8, half * 0.84 - over), wide: this.leftward > 0.45 ? (this.leftward - 0.45) / 0.55 : 0, fast: clamp((this.vs - 24) / 50, 0, 1) });
+    // Under the sheet, over the crane; up there alone in the sky.
+    const { matrixWorld, projectionMatrix } = this.e.cam, { W, H } = this, tall = Math.min(W, H) * 0.13;
+    K.step(dt, on, { from: [X, Y + 0.1, Z + 0.1], off: 6.4, row: top ? 0.33 : W > H ? 0.4 : Math.max(0.3, (this.hangs + tall * 1.05) / H), tall, sway: Math.sin(this.now * 0.7) * 3, sight: { m: matrixWorld.elements, p: projectionMatrix.elements, W, H } });
   }
 
   // ---- One moment ----
@@ -1680,7 +1702,8 @@ export class Flight {
         this.vs = near(this.vs, v, 1.8, dt);
         this.s += this.vs * dt;
         this.x = near(this.x, this.want.x, 3.4, dt);
-        this.y = near(this.y, this.want.y + this.air(this.s), 5, dt);
+        // Out of a window high up it glides down, and doesn't drop out of the picture.
+        this.y = near(this.y, this.want.y + this.air(this.s), 1.4 + 3.6 * ease(clamp((this.now - this.outAt) / 1.1, 0, 1)), dt);
       }
     } else if (this.mode === "seek" || this.mode === "hang") {
       const left = this.rack.s - this.hold + this.ahead - this.s;
@@ -1824,7 +1847,7 @@ export class Flight {
     // Through the paper and into the hall.
     const g = d.o.grade, big = d.o.fixed ? 0.45 : g === "fast" ? 1.25 : g === "fine" ? 0.95 : 0.7;
     r.tear(d.key);
-    if (this.word.length && d.key !== "ped") this.kites?.tear(this.says[d.key] ?? "");
+    if (this.word.length && d.key !== "ped") this.kites?.tear(this.says[d.key] ?? "", p, 1.36, this.wordAt);
     this.spin = 0;
     this.mode = "glide";
     this.vs = this.quickly ? 90 : 31;
@@ -1857,9 +1880,11 @@ export class Flight {
   }
   protected leaving = { big: 1, secs: 3.5, s: 0 };
   // Out at the back of the storey: the air again, and the land beyond opens as far as will be flown until the next is asked.
+  protected outAt = -9;
   protected out() {
     const { big, secs } = this.leaving, h = this.hall!;
     this.hall = null;
+    this.outAt = this.now;
     this.vs = this.quickly ? 62 : 44 + big * 14;
     this.boost = big;
     this.after(this.quickly ? 0.12 : 0.34, () => this.racks.forEach((r) => r.s < this.s && r.live && r.drop()));
@@ -2007,7 +2032,7 @@ export class Flight {
       if (h.past && h.w <= 0) this.hoop = null;
     }
     // Wherever it swings out to, it never leaves the picture.
-    const far = Math.max(1, this.camP.z - Z), room = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect * 0.76, over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
+    const far = Math.max(1, this.camP.z - Z), room = far * Math.tan((this.e.cam.fov * Math.PI) / 360) * this.e.cam.aspect * (0.76 - 0.28 * (this.kites?.out ?? 0)), over = X - this.camP.x - ((this.camL.x - this.camP.x) * far) / Math.max(1, this.camP.z - this.camL.z);
     if (Math.abs(over) > room) {
       const by = (over - Math.sign(over) * room) * (this.hoop && !this.hoop.past ? 1 - this.hoop.w : 1);
       this.camP.x += by;
@@ -2029,8 +2054,15 @@ export class Flight {
       at.y = along + (top - along) * this.eyed - (rush && this.steps.n === 2 ? 3 : 0) * this.swept;
       const off = this.topped && this.s < this.nodes[this.nodes.length - 2].s; // on the way up to where it dives from
       // Shut for as short a time as it takes to change what is below for what is above.
-      this.e.lens.fade = this.below ? (off ? 0 : 1 - ease(clamp((v + 3) / 6, 0, 1))) : ease(clamp((v - CLOUD + 9) / 6, 0, 1));
+      this.e.lens.fade = this.below ? (off ? 0 : 1 - ease(clamp(this.topped ? (v - 4) / 9 : (v + 3) / 6, 0, 1))) : ease(clamp((v - CLOUD + 9) / 6, 0, 1));
       if (c) this.e.lens.fadeC.setRGB(...c);
+    }
+    // While the word is up there the crane keeps under it, and the glass looks up that far.
+    const out = stand ? 0 : (this.kites?.out ?? 0);
+    if (out > 0.01) {
+      const row = this.topped ? (this.W > this.H ? 0.72 : 0.67) : this.W > this.H ? 0.64 : 0.6, dz = Math.max(1, p.z - Z), along = Math.max(1, p.z - at.z);
+      const want = Math.atan2(Y - p.y, dz) + Math.atan((row - 0.5) * 2 * Math.tan((this.e.cam.fov * Math.PI) / 360));
+      at.y += Math.max(0, Math.tan(Math.min(1.2, want)) - (at.y - p.y) / along) * along * out;
     }
     const tilt = stand ? 0.025 : flown ? 0.06 : 0.12, up = new THREE.Vector3(clamp(this.vx * 0.012, -tilt, tilt) + Math.sin(this.now * 0.4) * 0.006, 1, 0).normalize();
     const m = new THREE.Matrix4().lookAt(p, at, up);
@@ -2039,7 +2071,6 @@ export class Flight {
     this.e.cam.fov = near(this.e.cam.fov, stand ? this.fov : f, stand && this.quickly ? 13 : 5, dt);
     this.e.cam.updateProjectionMatrix();
     this.shift(stand, dt, flown ? after : null);
-    void Y;
   }
 
   // For the tests: what is going on.

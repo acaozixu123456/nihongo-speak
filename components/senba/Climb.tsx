@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
 import { askedAs, putIn, towersOf, whyLink, type Link } from "@/lib/verbs-chain";
-import { isOther, type Key, type Pane } from "@/lib/verbs-model";
-import { countCell, grewUp, sayText, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
+import { BLACK, isOther, type Key, type Pane } from "@/lib/verbs-model";
+import { countCell, grewUp, learnt, readTaught, sayText, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
+import { progress as soundAt } from "@/lib/client/player";
 import type { Flight } from "@/lib/world/flight";
 import type { Kana } from "@/lib/world/kites";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
@@ -17,19 +18,23 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // 登天: a word that grows. 書く, 書かない, 書かなければ, 書かなければならない: each time its last kana has to move for the next
 // piece, and each piece is a level higher: on the river, on a mountain that comes up out of it, on the clouds. It flies
-// along behind the crane on kites, a paper to each piece. At the top all of it is said, with what it has come to mean, and
-// then it goes down, head first, to the river: by itself, or at a touch.
+// over the crane on kites, a paper to each piece. At the top all of it is said, with what it has come to mean under it; then
+// what slipped on the way, that word on the kites too; and down it goes, head first, to the river: by itself, or at a touch.
 const TITLE = 1900;
 type Phase = "title" | "ask" | "slip" | "right" | "over";
 type Put = { hit: string; tail: string };
-// The word after so many steps, each kana with the piece it came with.
-const kanaOf = (c: Chain, k: number): Kana[] => {
-  let w: Kana[] = [...plain(c.v.src)].map((ch) => ({ ch, part: 0 }));
-  c.links.slice(0, k).forEach((l, i) => {
-    const part = i + 1, had = [...plain(l.base)].length;
-    while (w.length < had) w.push({ ch: [...plain(l.base)][w.length], part });
-    w = [...w.slice(0, had), ...[...(l.hit + l.tail)].map((ch) => ({ ch, part }))];
-  });
+// The word after so many steps, each kana with the piece it came with. next: with the word that comes in by itself before
+// the next of them (書かなければ なる).
+const kanaOf = (c: Chain, k: number, next = false): Kana[] => {
+  let w: Kana[] = [], part = 0;
+  const put = (s: string) => ((w = [...w, ...[...s].map((ch) => ({ ch, part }))]), part++);
+  put(plain(c.v.src));
+  for (const l of c.links.slice(0, k)) {
+    if (l.join) put(l.join);
+    w = w.slice(0, [...plain(l.base)].length);
+    put(l.hit + l.tail);
+  }
+  if (next && c.links[k]?.join) put(c.links[k].join!);
   return w;
 };
 export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Chain; shop: Shop; flight: Flight; hand: Hand; onDone: () => void }) {
@@ -41,9 +46,12 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   const [good, setGood] = useState<boolean[]>([]);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const now = useRef<Phase>("title");
-  const [said, setSaid] = useState(-1); // which of them is being said, at the end
+  const [down, setDown] = useState(false); // head first already
+  const [told, setTold] = useState(of - 1); // which of them is on the kites, at the end
   const from = useRef(0); // since when it can be answered; at the end, since when it is over
   const missed = useRef(false);
+  const [small, setSmall] = useState(() => readTaught().small); // until a window of the small tower was the answer once, a hand comes if nothing else does
+  const helped = useRef(false);
   const box = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const cb = useRef(onDone);
@@ -68,8 +76,11 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight]);
   useEffect(() => {
-    const el = sheet.current!;
-    if (phase === "ask" || phase === "slip") flight.sheet = el.offsetTop + el.offsetHeight;
+    const el = sheet.current;
+    if (!el) return;
+    flight.hangs = el.offsetTop + el.offsetHeight;
+    // The sheet stays as large as it is, so the towers know from the start what they have to keep clear of.
+    if (phase !== "right") flight.sheet = flight.hangs;
   });
   // The time runs from when the windows can be read.
   useEffect(() => {
@@ -80,6 +91,22 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     look();
     return () => cancelAnimationFrame(raf);
   }, [phase, k, flight]);
+  // The kites hop one after the other as their kana are said.
+  const sung = useRef(0);
+  async function tell(i: number) {
+    const me = ++sung.current, n = kanaOf(chain, i + 1).length;
+    let raf = 0;
+    const look = () => {
+      const a = soundAt();
+      if (sung.current !== me) return;
+      flight.sing(a.at > 0 && a.of ? ((a.at - 0.12) / Math.max(0.3, a.of - 0.4)) * n - 0.5 : -9);
+      raf = requestAnimationFrame(look);
+    };
+    look();
+    await Promise.race([sayText(links[i].src), wait(3500)]);
+    cancelAnimationFrame(raf);
+    if (sung.current === me) flight.sing(-9);
+  }
   // What was right stays there until the next windows can be read: nothing is asked that can't be answered yet.
   useEffect(() => {
     if (phase !== "right" || k === of - 1) return;
@@ -87,7 +114,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     const t0 = performance.now(), look = () => {
       const t = performance.now() - t0;
       if (!(flight.posed === `climb${k + 1}` && flight.legible && t > 700) && t < 6000) return void (raf = requestAnimationFrame(look));
-      missed.current = false;
+      missed.current = helped.current = false;
       setAt(null);
       setMade(null);
       setK(k + 1);
@@ -96,31 +123,46 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     look();
     return () => cancelAnimationFrame(raf);
   }, [phase, k, of, flight]);
-  // All of it once more; and what slipped on the way, to have it heard twice. Then down.
+  // All of it once more; and what slipped on the way, on the kites with its own meaning, to have it heard twice. Then down.
   useEffect(() => {
     if (phase !== "over") return;
     let gone = false;
     from.current = performance.now();
     void (async () => {
-      const least = wait(good.every(Boolean) ? 3600 : 1800);
-      await wait(120 * of);
-      for (const i of [of - 1, ...links.keys()].filter((i, n) => !n || (!good[i] && i < of - 1))) {
+      const least = wait(4200), slipped = [...links.keys()].filter((i) => !good[i] && i < of - 1);
+      await wait(650);
+      if (gone) return;
+      await tell(of - 1);
+      for (const i of slipped) {
+        await wait(450);
         if (gone) return;
-        setSaid(i);
-        await Promise.race([sayText(links[i].src), wait(3000)]);
-        await wait(260);
+        flight.retow(kanaOf(chain, i + 1));
+        setTold(i);
+        await wait(420);
+        if (gone) return;
+        await tell(i);
+      }
+      if (slipped.length) {
+        await wait(500);
+        if (gone) return;
+        flight.retow(kanaOf(chain, of));
+        setTold(of - 1);
+        await wait(700);
       }
       await least;
-      if (!gone) flight.dive();
+      if (!gone) dive();
     })();
     // Through the clouds the page goes on: what comes next is asked on the way down.
     const t = setInterval(() => {
+      if (flight.diving) setDown(true);
       if (flight.climbing && !flight.landing && performance.now() - from.current < 20000) return;
       clearInterval(t);
       cb.current();
     }, 60);
     return () => {
       gone = true;
+      sung.current++;
+      flight.sing(-9);
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,8 +187,12 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     buzz(2);
     keep(null);
   }
+  function dive() {
+    flight.dive();
+    setDown(true);
+  }
   function press(w: Pane | null) {
-    if (now.current === "over") return void (performance.now() - from.current > 400 && flight.dive());
+    if (now.current === "over") return void (performance.now() - from.current > 400 && dive());
     if (!w || isOther(w) || (now.current !== "ask" && now.current !== "slip")) return;
     void flight.sound();
     const got = putIn(l, w);
@@ -157,23 +203,26 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     }
     send(w, l.hit, "ok");
     const fixed = missed.current, took = performance.now() - from.current, last = k === of - 1, all = [...good, !fixed];
-    flight.tow(kanaOf(chain, k + 1));
+    flight.tow(kanaOf(chain, k + 1), [...plain(l.base)].length);
     const t = flight.right(w, { grade: fixed ? "ok" : took < 1500 ? "fast" : took < 3200 ? "fine" : "ok", fixed, secs: 2 }) * 1000;
     buzz();
     if (!fixed) {
       verdict("right", true);
-      keep(Math.max(200, took));
+      if (!helped.current) keep(Math.max(200, took));
     }
+    setSmall(learnt(w).small);
     to("right");
     setMade(l);
     setGood(all);
     if (last) {
       grewUp(chain, all.every(Boolean));
-      return void later(t + 420, () => to("over"));
+      return void later(t + 560, () => to("over"));
     }
-    void sayText(l.src);
-    // Out in the open the next stand ahead already.
-    later(t + 260, () => pose(k + 1));
+    void tell(k);
+    // Out in the open the next stand ahead already; but first the word that comes in by itself joins the others.
+    const join = links[k + 1].join;
+    if (join) later(t + 1050, () => flight.retow(kanaOf(chain, k + 1, true)));
+    later(t + (join ? 1000 : 260), () => pose(k + 1));
   }
   useEffect(() => {
     hand.current = press;
@@ -188,16 +237,9 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   return (
     <>
       {phase === "over" ? (
-        <div className={`fw-heaven${clean ? "" : " brief"}`}>
+        <div className="fw-heaven" aria-label={links[told].ja}>
           <h2 className="fw-shout">{clean ? "一气登天" : "登天"}</h2>
-          <ol>
-            {[v.id, ...links.map((x) => x.ja)].map((ja, i) => (
-              <li key={i} className={`${i && !good[i - 1] ? "slipped" : ""}${said === i - 1 && i ? " said" : ""}`} style={{ "--fs": `${Math.min(i === of ? 40 : 19 + i * 2.5, (i === of ? 372 : 340) / [...ja].length)}px`, "--i": i } as React.CSSProperties}>
-                <b className="kg-ja" lang="ja">{ja}</b>
-              </li>
-            ))}
-          </ol>
-          <p lang="zh-Hans" style={{ "--i": of + 1 } as React.CSSProperties}>{links[said >= 0 ? said : of - 1].zh}</p>
+          <p key={told} className={`${told === of - 1 ? "whole" : ""}${down ? " out" : ""}`} lang="zh-Hans">{links[told].zh}</p>
         </div>
       ) : (
         <div ref={sheet} className={`fw-card volley climb ${phase}`}>
@@ -208,7 +250,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
             </>
           ) : (
             <>
-              <p className="kg-ja fw-grow" lang="ja" style={{ "--fs": `${Math.min(33, 332 / long)}px` } as React.CSSProperties}>
+              <p className="kg-ja fw-grow" lang="ja" style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
                 <Grow l={l} s={done ? l : phase === "slip" ? made ?? l : null} look={done ? "good" : phase === "slip" ? (made ? "bad" : "wait") : "ask"} late={!!fly && (done || (phase === "slip" && !!made))} box={box} />
               </p>
               <p className={phase === "slip" ? "fw-why" : "fw-zh"} lang="zh-Hans">{phase === "slip" ? <Why text={whyLink(l)} /> : l.zh}</p>
@@ -217,7 +259,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
           <ol className="fw-steps" aria-label={`${good.length} / ${of}`}>
             {links.map((x, i) => (
               <li key={i} className={i < good.length ? (good[i] ? "done" : "done fixed") : i === k && phase !== "title" ? "now" : ""}>
-                <span lang="ja">{x.add}</span>{i < good.length && <Tick />}
+                <span lang="ja" style={{ fontSize: `min(18px, ${(76 / of / ((x.join?.length ?? 0) + x.add.length + 2.1)).toFixed(2)}vw)` }}>{x.join}<i>＋</i>{x.add}</span>{i < good.length && <Tick />}
               </li>
             ))}
           </ol>
@@ -226,17 +268,24 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
       {fly && (
         <span key={fly.n} className={`fw-fly ${fly.tone}`} lang="ja" style={{ "--x": `${fly.from[0]}px`, "--y": `${fly.from[1]}px`, "--tx": `${fly.to[0]}px`, "--ty": `${fly.to[1]}px` } as React.CSSProperties} aria-hidden>{fly.kana}</span>
       )}
+      {phase === "ask" && !small && BLACK.includes(l.key) && <Finger key={`a${k}`} flight={flight} at={l.key} after={3.2} onLead={() => ((helped.current = true), 0)} />}
       {phase === "slip" && <Finger key={k} flight={flight} at={l.key} after={at ? 3 : 0.7} />}
-      <div className="fw-low">{phase === "ask" && <button className="fw-text" onClick={() => slip(null)}>想不出</button>}</div>
+      <div className="fw-low">
+        {phase === "ask" && <button className="fw-text" onClick={() => slip(null)}>想不出</button>}
+        {phase === "over" && !down && <button className="fw-go fw-dive" onClick={dive}>俯冲</button>}
+      </div>
     </>
   );
 }
 
 // What stands there so far, its last kana in the box, and what is to be put on.
 function Grow({ l, s, look, late, box }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement> }) {
+  // The word that has just come in lands behind what stood there.
+  const cut = l.join && !s ? 1 - [...l.join].length : l.base.length;
   return (
-    <span className={`fw-verb ${look}`}>
-      <Tiles src={l.base} />
+    <span className={`fw-verb ${look}${l.join && !s ? " joins" : ""}`}>
+      <Tiles src={l.base.slice(0, cut)} />
+      {cut < 0 && <span className="fw-in">{l.base.slice(cut)}</span>}
       <span className={`fw-box${late ? " late" : ""}${s && !s.hit ? " cut" : ""}`} ref={box}>
         {!s ? l.last : s.hit || <s>{l.last}</s>}
         {look === "bad" && <i><Cross /></i>}

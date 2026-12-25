@@ -14,19 +14,24 @@ type Put = { join?: string; add: string; zh: string };
 type Way = { id: string; puts: Put[]; verbs: string };
 // The meaning of a verb where it stands inside a sentence, when that isn't the word in the list.
 const ZH: Record<string, string> = { 話す: "说", 作る: "做", 考える: "想", 降りる: "下车", 乗る: "坐车", 走る: "跑", 泳ぐ: "游", 払う: "付钱", 返す: "归还", 忘れる: "忘", 覚える: "记住", 座る: "坐", 急ぐ: "赶快", 休む: "休息", 寝る: "睡", 怒る: "骂" };
-// Every word on the way is one that somebody would say, not only the last: so no 飲まされたい.
+// Every word on the way is one that somebody would say, not only the last: so no 飲まされたい. And the windows of the last
+// step are as mixed as can be: they don't all end in なかった, or where it is would be learnt instead of what it is.
 export const WAYS: Way[] = [
   { id: "takunakatta", verbs: "行く 買う 書く 待つ 帰る 話す 読む 泳ぐ 手伝う 働く 走る 払う 謝る 返す 食べる 見る 起きる 着る 覚える 触る 並ぶ 休む", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
-  { id: "nakereba", verbs: "行く 書く 待つ 帰る 買う 払う 返す 働く 謝る 断る 運ぶ 直す 急ぐ 並ぶ 休む 食べる 起きる 調べる 決める 片付ける 伝える 覚える 辞める 降りる", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ない", zh: "必须＿" }, { add: "た", zh: "当时必须＿" }] },
+  { id: "takunakereba", verbs: "行く 買う 飲む 食べる 話す 働く 走る 泳ぐ 払う 起きる 触る 並ぶ", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
+  { id: "tagaranai", verbs: "帰る 行く 話す 食べる 飲む 働く 走る 起きる 着る 寝る 泳ぐ 休む", puts: [{ add: "たい", zh: "想＿" }, { add: "がる", zh: "（别人）想＿" }, { add: "ない", zh: "（别人）不愿意＿" }] },
+  { id: "tagatteiru", verbs: "帰る 行く 飲む 食べる 読む 使う 見る 話す 買う 触る 乗る", puts: [{ add: "たい", zh: "想＿" }, { add: "がる", zh: "（别人）想＿" }, { add: "ている", zh: "（别人）正想＿" }] },
+  { id: "nakereba", verbs: "行く 書く 待つ 帰る 買う 払う 返す 働く 謝る 断る 運ぶ 直す 急ぐ 並ぶ 休む 食べる 起きる 調べる 決める 片付ける 伝える 覚える 辞める 降りる", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
   { id: "enakatta", verbs: "行く 書く 待つ 買う 話す 読む 泳ぐ 帰る 走る 働く 休む 運ぶ 直す 選ぶ 断る 食べる 起きる 決める 覚える 続ける", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "た", zh: "没能＿" }] },
+  { id: "enakute", verbs: "行く 書く 話す 読む 泳ぐ 帰る 走る 休む 運ぶ 食べる 起きる 決める 覚える", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "て", zh: "因为没能＿，…" }] },
   { id: "teinakatta", verbs: "飲む 食べる 見る 書く 話す 読む 働く 泳ぐ 待つ 使う 聞く 寝る 走る 笑う 泣く", puts: [{ add: "ている", zh: "正在＿" }, { add: "ない", zh: "没在＿" }, { add: "た", zh: "当时没在＿" }] },
-  { id: "yasukunatta", verbs: "書く 読む 使う 食べる 作る 覚える 運ぶ 走る 選ぶ 見つける", puts: [{ add: "やすい", zh: "容易＿" }, { add: "なる", zh: "会变得容易＿" }, { add: "た", zh: "变得容易＿了" }] },
+  { id: "yasukunarisou", verbs: "書く 読む 使う 食べる 作る 覚える 運ぶ 走る 選ぶ 見つける", puts: [{ add: "やすい", zh: "容易＿" }, { add: "なる", zh: "会变得容易＿" }, { add: "そう", zh: "看样子会变得容易＿" }] },
   { id: "sugite", verbs: "飲む 食べる 買う 話す 働く 寝る 作る 笑う 考える 使う 走る", puts: [{ add: "すぎる", zh: "＿太多" }, { add: "てしまう", zh: "会不小心＿太多" }, { add: "た", zh: "不小心＿太多了" }] },
-  { id: "temitakatta", verbs: "行く 飲む 食べる 読む 書く 話す 使う 作る 乗る 泳ぐ 着る 聞く 頼む 調べる 触る", puts: [{ add: "てみる", zh: "试着＿" }, { add: "たい", zh: "想试着＿" }, { add: "た", zh: "当时想试着＿" }] },
-  { id: "aretakunakatta", verbs: "笑う 見る 怒る 呼ぶ 聞く 使う", puts: [{ add: "れる", zh: "被＿" }, { add: "たくない", zh: "不想被＿" }, { add: "た", zh: "当时不想被＿" }] },
-  { id: "sarenakatta", verbs: "飲む 書く 行く 待つ 買う 読む 働く 手伝う 払う 運ぶ 走る", puts: [{ add: "される", zh: "被逼着＿" }, { add: "ない", zh: "不会被逼着＿" }, { add: "た", zh: "当时没被逼着＿" }] },
-  { id: "setemorau", verbs: "休む 帰る 行く 使う 話す 読む 手伝う 食べる 見る 決める", puts: [{ add: "せる", zh: "让人＿" }, { add: "てもらう", zh: "获准＿" }, { add: "えない", zh: "不让我＿" }, { add: "た", zh: "当时没让我＿" }] },
-  { id: "teokitakatta", verbs: "買う 調べる 決める 読む 作る 直す 洗う 確かめる", puts: [{ add: "ておく", zh: "先＿好" }, { add: "たい", zh: "想先＿好" }, { add: "た", zh: "当时想先＿好" }] },
+  { id: "temitakereba", verbs: "行く 飲む 食べる 読む 書く 話す 使う 作る 乗る 泳ぐ 着る 聞く 触る", puts: [{ add: "てみる", zh: "试着＿" }, { add: "たい", zh: "想试着＿" }, { add: "ば", zh: "想试着＿的话" }] },
+  { id: "aretakunakute", verbs: "笑う 見る 怒る 呼ぶ 断る", puts: [{ add: "れる", zh: "被＿" }, { add: "たくない", zh: "不想被＿" }, { add: "て", zh: "因为不想被＿，…" }] },
+  { id: "saresou", verbs: "飲む 書く 待つ 買う 読む 働く 手伝う 払う 運ぶ 走る", puts: [{ add: "される", zh: "被逼着＿" }, { add: "そうになる", zh: "快要被逼着＿" }, { add: "た", zh: "差点被逼着＿" }] },
+  { id: "setemoraou", verbs: "休む 帰る 使う 話す 読む 手伝う 食べる 見る 決める 行く", puts: [{ add: "せる", zh: "让人＿" }, { add: "てもらう", zh: "获准＿" }, { add: "う", zh: "请人让我＿吧" }] },
+  { id: "teokebayokatta", verbs: "買う 調べる 決める 読む 作る 直す 洗う 確かめる", puts: [{ add: "ておく", zh: "先＿好" }, { add: "ば", zh: "先＿好的话" }, { join: "よい", add: "た", zh: "要是先＿好就好了" }] },
   { id: "enakunatta", verbs: "行く 泳ぐ 走る 話す 書く 読む 乗る 使う 働く 食べる 待つ", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "なる", zh: "会变得不能＿" }, { add: "た", zh: "变得不能＿了" }] },
 ];
 
@@ -43,13 +48,13 @@ export type Link = {
   ja: string;
   zh: string;
   cell: { form: FormId; fam: string } | null; // what of the verb's own changes this is practice of
-  joined: boolean; // a new word came in just before
+  join?: string; // a word that came in just before, by itself: なる
 };
 const voiced = (t: string) => t.replace(/^て/, "で").replace(/^た/, "だ");
 // What a word ends in once this has been put on.
 const clsOf = (add: string): Cls => (/い$/.test(add) ? "i" : /(せる|れる|える|される|られる|ている|てみる|すぎる)$/.test(add) ? "1" : "5");
 // The keys an adjective's い goes to.
-const adjKey = (add: string): Key => (/^た/.test(add) ? "tsu" : /^ば/.test(add) ? "ii" : /^(そう|すぎ)/.test(add) ? "ped" : "n");
+const adjKey = (add: string): Key => (/^た/.test(add) ? "tsu" : /^ば/.test(add) ? "ii" : /^(そう|すぎ|がる)/.test(add) ? "ped" : "n");
 const asVerb = (src: Src, cls: "5" | "1"): Verb => {
   const id = plain(src);
   return { id, src, cls, zh: "", known: true, fam: cls === "1" ? "1" : id.at(-1)! } as Verb;
@@ -60,7 +65,7 @@ const long = (add: string, cls: Cls) => (cls !== "1" ? add : add.replace(/^え(?
 export function grow(v: Verb, way: Way): Link[] {
   let src = v.src, cls: Cls = v.cls === "1" ? "1" : "5";
   return way.puts.map((p) => {
-    if (p.join) (src += p.join), (cls = "5");
+    if (p.join) (src += p.join), (cls = clsOf(p.join));
     const last = src.slice(-1), base = src.slice(0, -1);
     let key: Key, hit: string, tail: string, cell: Link["cell"] = null;
     if (cls === "i") {
@@ -76,7 +81,7 @@ export function grow(v: Verb, way: Way): Link[] {
       if ("むぶぬぐ".includes(last) && cls === "5" && (form === "te" || form === "ta")) tail = voiced(tail);
       cell = { form, fam: w.fam };
     }
-    const out: Link = { base, last, cls, add: p.add, key, hit, tail, src: base + hit + tail, ja: plain(base + hit + tail), zh: p.zh.replace("＿", ZH[v.id] ?? v.zh.replace(/\(.*?\)/, "")), cell, joined: !!p.join };
+    const out: Link = { base, last, cls, add: p.add, key, hit, tail, src: base + hit + tail, ja: plain(base + hit + tail), zh: p.zh.replace("＿", ZH[v.id] ?? v.zh.replace(/\(.*?\)/, "")), cell, join: p.join };
     src = out.src;
     cls = clsOf(p.add);
     return out;
