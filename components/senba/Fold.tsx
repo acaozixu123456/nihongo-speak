@@ -99,7 +99,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
       return to("ask", [w + 1, 0]);
     }
     to("out");
-    writeFolded({ n: readFolded().n + 1, last: [...readFolded().last.filter((x) => !deck.some((c) => c.way === x)), ...deck.map((c) => c.way)], turn: "fold" });
+    writeFolded({ n: readFolded().n + 1, last: [...readFolded().last.filter((x) => !deck.some((c) => c.way === x)), ...deck.map((c) => c.way)] });
     when(() => {
       const secs = flight.packUp();
       if (secs) then(secs + 0.35, () => cb.current());
@@ -113,9 +113,14 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
     const mid: [number, number] = [b.left + b.width / 2 - all.left, b.top + b.height / 2 - all.top];
     setHop((h) => ({ id: (h?.id ?? 0) + 1, kana: way === "cut" ? l.last : kana, cut: way === "cut", from: way === "cut" ? mid : [p.left - all.left + p.width * (0.5 + 0.31 * TO[way][0]), p.top - all.top + p.width * (0.5 + 0.31 * TO[way][1])], to: mid }));
   };
+  // Where the scrap lies that stands for taking the last kana away: there the sheet is torn.
+  const scrap = () => {
+    const all = pad.current?.parentElement?.getBoundingClientRect(), p = pad.current?.getBoundingClientRect();
+    return all && p ? p.left - all.left + p.width * (0.5 + 0.31 * TO.cut[0]) : undefined;
+  };
   function slip(way: Flick | null) {
     const put = way && folds[way];
-    if (put) (hops(way, put.kana), flight.flip(way, "no"), setBad({ way, put }));
+    if (put) (hops(way, put.kana), flight.flip(way, "no", true, scrap()), setBad({ way, put }));
     if (now.current.phase === "ask") {
       word.current.here = true;
       word.current.slips++;
@@ -133,7 +138,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
     if (put.ja !== l.ja) return slip(way);
     const w = word.current, ms = Math.max(200, performance.now() - from.current), last = at[1] + 1 === end;
     hops(way, put.kana);
-    const secs = flight.flip(way, "over", !w.here);
+    const secs = flight.flip(way, "over", !w.here, scrap());
     if (!w.here) {
       w.took += ms;
       keep(ms);
@@ -196,7 +201,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
       h.got ||= flight.grab();
       const way = wayOf(h.dx, h.dy, h.on);
       if (way === "tap" && h.on === "tap" && performance.now() - since > 160) setAim("tap");
-      if (h.got) (flight.pinch(way === "cut"), way !== "cut" && flight.tug(h.dx, h.dy));
+      if (h.got) (flight.pinch(way === "cut", scrap()), way !== "cut" && flight.tug(h.dx, h.dy));
       h.raf = requestAnimationFrame(look);
     };
     look();

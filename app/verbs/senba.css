@@ -233,7 +233,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-cranes { display: flex; align-items: center; justify-content: center; gap: 5px; color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px var(--shade); padding-bottom: 9px; }
 .fw-cranes b { font-family: var(--min); font-size: 23px; }
 .fw-cranes svg { margin-right: 3px; filter: drop-shadow(0 1px 4px var(--shade)); }
-.fw-foot .fw-cranes { padding: 0; }
+.fw .fw-cranes.high { position: absolute; z-index: 3; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 14px); padding: 0; animation: fw-up 0.7s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .fw-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 11px; }
 .fw .fw-two button { min-height: 58px; border-radius: 6px; background: linear-gradient(var(--washi), var(--washi2)); box-shadow: 0 10px 22px -10px rgba(14, 18, 48, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.75); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
 .fw .fw-two button:disabled { color: #a89c88; }
@@ -404,7 +404,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 /* A new verb, a rule */
 .fw-washi { display: block; margin: 0 auto; box-shadow: 0 3px 7px rgba(90, 60, 10, 0.3); }
 .fw-washi.blank { background: #efe4c8; box-shadow: inset 0 0 0 1px #dccda6; }
-.fw-new .fw-washi { margin: 0; }
 .fw .fw-card.meet { padding: 20px 18px 22px; }
 .fw .meet .kg-ja { display: block; font-size: 46px; line-height: 1.55; }
 .fw .meet .fw-zh { font-size: 18px; }
@@ -421,19 +420,24 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw small.fast, .fw .fast b { color: var(--gold); font-weight: 700; }
 
 /* The end */
-.fw-card.done { padding: 16px 18px 16px; }
+.fw-card.done { padding: 14px 18px 4px; }
 .fw-star3 { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
 .fw-star3 svg { width: 52px; height: 52px; fill: #e2d5b7; }
 .fw-star3 svg:nth-child(2) { width: 64px; height: 64px; margin-top: -8px; }
 .fw-star3 svg.on { fill: #eeaa1e; filter: drop-shadow(0 2px 5px rgba(190, 120, 10, 0.5)); animation: fw-star 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) calc(var(--i) * 0.26s) both; }
 @keyframes fw-star { from { transform: scale(0) rotate(-70deg); } }
-.fw-card.done dl { display: flex; justify-content: center; gap: clamp(12px, 5vw, 26px); white-space: nowrap; }
-.fw-card.done dl div { display: flex; flex-direction: column; align-items: center; }
-.fw-card.done dt { font-size: 13px; color: var(--sub); }
-.fw-card.done dd { font-size: 14px; color: var(--sub); }
-.fw-card.done dd b { font-size: 27px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.fw .fw-new { margin: 10px auto 0; padding-top: 10px; width: 100%; border-top: 1px solid var(--hair); display: flex; align-items: center; justify-content: center; gap: 12px; }
-.fw .fw-new .kg-ja { font-size: 26px; }
+/* One word in each line: what it was, the word, how long it took. */
+.fw .fw-took { width: 100%; min-height: 58px; display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 12px; text-align: left; border-top: 1px solid var(--hair); }
+.fw-took i { font-style: normal; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; border-radius: 6px; color: var(--good); background: #dff0dc; }
+.fw-took.slow i { color: #8a5a00; background: #fbe7b8; }
+.fw-took.bad i { color: var(--bad); background: #f8dcd6; }
+.fw-took.new i { color: #274690; background: #dde6f7; }
+.fw .fw-took .kg-ja { font-size: 28px; white-space: nowrap; }
+.fw-took .fw-form { animation: none; }
+.fw-took small { font-size: 14px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fw-took small b { font-size: 21px; color: var(--ink); }
+.fw-took small u { text-decoration: none; color: #b9a67c; }
+.fw-took.good small b { color: var(--good); }
 .fw-score b { font-family: var(--min); font-size: 68px; line-height: 1.1; }
 .fw-score span { font-size: 15px; color: var(--sub); margin-left: 10px; }
 

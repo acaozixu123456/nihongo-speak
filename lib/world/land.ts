@@ -308,8 +308,13 @@ export function aki(seed: number, kind: number): Mesher {
     for (let i = 0; i < 28; i++) {
       const c = pick(R, [red, red, gold, wine]), at = P.find(1.3, () => [s * (12.4 + R() ** 1.4 * 52), -(i / 28) * LONG - R() * 3]);
       if (!at) continue;
-      const near = Math.abs(at[0]) < 26;
-      m.obj(at[0], low(g, ...at, 1.4), at[1], R() * 6, GROW);
+      const near = Math.abs(at[0]) < 26, foot = low(g, ...at, 1.4), drop = g(at[0] + s * 1.4, at[1]) - g(at[0] - s * 1.4, at[1]);
+      // On a steep place it holds on to a rock that juts out.
+      if (near && drop > 1.6) {
+        m.obj(at[0] - s * 0.7, foot - 0.75, at[1], R() * 6, GROW);
+        T.rock(m, 1.7 + R() * 0.5, pick(R, stone), { tall: 0.62 });
+      }
+      m.obj(at[0], foot, at[1], R() * 6, GROW);
       T.crownTree(m, (near ? 6.5 : 8) + R() * 4, rgb(0x3e2a2c), c, mix(c[2], [0, 0, 0], 0.15), near ? 6 : 5, near ? 84 : 40, near ? 0.42 : 0.72);
     }
     for (let i = 0; i < 12; i++) {
@@ -426,6 +431,7 @@ export function fuyu(seed: number, kind: number): Mesher {
 }
 
 // ---- Above the clouds: the tops of mountains, like islands ----
+export const LONE = [[-20, 62], [19, 58], [-24, 76]] as const; // where the nearest tower of each of the three pieces stands: across, and how far in
 export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
   const m = new Mesher(rng(seed)), R = m.rnd;
   const stone = dawn ? [rgb(0x7a6aa8), rgb(0x8c78b0), rgb(0x6c609e)] : [rgb(0x434c96), rgb(0x505aa8), rgb(0x373f88)], white = [rgb(0xf4f7ff), rgb(0xe4ebff)];
@@ -490,7 +496,7 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
     for (const k of [-0.24, 0.24]) T.chochin(m, [w * k, h * 0.68, 0], w * 0.035, rgb(0xffb45c), { light: 1.2, reach: 9, halo: 2 });
   };
   if (kind === 0) {
-    tower(-21, -62, 9, 5, 4);
+    tower(LONE[0][0], -LONE[0][1], 7.6, 5, 0.6);
     needle(17, -20, 2.4, 9);
     needle(23, -28, 1.8, 6);
     gate(20, -78, 15, 17, 5, -0.4);
@@ -498,12 +504,12 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
     needle(-16, -14, 2.1, 8.2);
     needle(-21.5, -22, 3.1, 13.5);
     needle(-28, -13, 1.9, 7);
-    tower(19, -58, 7.4, 3, 1);
+    tower(LONE[1][0], -LONE[1][1], 7, 3, 0.6);
     tower(30, -70, 10.5, 5, 4.5);
   } else {
     gate(-20, -34, 17, 19, 5.5, 0.4);
     needle(17.5, -44, 2.6, 11);
-    tower(-27, -76, 10, 5, 4);
+    tower(LONE[2][0], -LONE[2][1], 8.4, 5, 0.6);
     needle(24, -70, 2.2, 8.4);
     needle(18.5, -80, 1.7, 6.2);
   }

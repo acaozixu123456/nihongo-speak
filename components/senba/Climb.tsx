@@ -10,7 +10,7 @@ import type { Flight } from "@/lib/world/flight";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import Finger, { CutHand } from "./Finger";
-import { Maybe, Tiles, Why } from "./bits";
+import { Tiles, Why } from "./bits";
 import { kanaOf, useTell } from "./tell";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -375,7 +375,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
           <ol className="fw-steps" aria-label={`${good.length} / ${of}`}>
             {links.map((x, i) => (
               <li key={i} className={i < good.length ? (good[i] ? "done" : "done fixed") : i === k && phase !== "title" ? "now" : ""}>
-                <span lang="ja" style={{ fontSize: `min(18px, ${(76 / of / ((x.join?.length ?? 0) + x.add.length + 2.1)).toFixed(2)}vw)` }}>{x.join}<i>＋</i>{x.add}</span>{i < good.length && <Tick />}
+                <span lang="ja" style={{ fontSize: `min(18px, ${(76 / of / (plain(x.join ?? "").length + x.add.length + 2.1)).toFixed(2)}vw)` }}>{plain(x.join ?? "")}<i>＋</i>{x.add}</span>{i < good.length && <Tick />}
               </li>
             ))}
           </ol>
@@ -404,16 +404,18 @@ const Scissors = () => (
 export function Grow({ l, s, look, late, box, was = 0 }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement>; was?: number }) {
   // The word that has just come in lands behind what stood there.
   const cut = l.join && !s ? 1 - [...l.join].length : l.base.length;
+  // Where the ending goes on in one way or in another, it is on the strip below only, until the kana is found.
+  const open = l.cls !== "i" && !!(maybeOf(l.last, l.add) || (l.cls === "5" && askedAs(l) !== l.add));
   return (
     <span className={`fw-verb ${look}${l.join && !s ? " joins" : ""}`}>
       <Tiles src={l.base.slice(0, was || cut)} />
       {!!was && <span className="fw-done" key={`d${l.ja}`}><Tiles src={l.base.slice(was, cut)} /></span>}
-      {cut < 0 && <span className="fw-in">{l.base.slice(cut)}</span>}
+      {cut < 0 && <span className="fw-in"><Tiles src={l.base.slice(cut)} /></span>}
       <span className={`fw-box${late ? " late" : ""}${s && !s.hit ? " cut" : ""}`} ref={box}>
         {!s ? l.last : s.hit || <s>{l.last}</s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      <span className="fw-tail" key={l.ja}>{s ? s.tail : <><Maybe text={l.cls === "i" ? "" : maybeOf(l.last, l.add) || (l.cls === "5" && askedAs(l) !== l.add ? "え" : "")} />{askedAs(l)}</>}</span>
+      <span className="fw-tail" key={l.ja}>{s ? s.tail : open ? "" : askedAs(l)}</span>
     </span>
   );
 }
