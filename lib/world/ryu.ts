@@ -233,17 +233,22 @@ void main(){
   float at=(${TAIL.toFixed(1)}-vL.z)/${(TAIL + NOSE).toFixed(1)}; float wob=(vn(vec2(vL.x*1.7+vL.y*1.3,vL.z*1.1))-.5)*.035; float d=uDone*1.03-at+wob*step(uDone,.999)*step(.001,uDone);
   float ink=smoothstep(0.,.006,d), wet=exp(-abs(d)*70.)*step(.002,uDone)*step(uDone,.995);
   vec3 col; float em=0.; float ang=atan(vL.x,vL.y); float px=1.;
+  // Until then it is drawn, and drawn only in ink: the scales, the bands of its belly, the hairs of its mane, and its outline.
+  float sumi=0., wash=0.;
   if(id<.5){
     float rad=max(length(vL.xy),.5); vec2 q=vL.z>0.?vec2(ang*3.1831+20.,vL.z*1.15):vec2(vL.x*1.6+vL.z*.05+20.,vL.z*1.25-vL.y*.9); vec3 s=scales(q); float soft=1.-smoothstep(.25,.8,max(fwidth(q.x),fwidth(q.y)));
     vec3 deep=uInk[0]*uInk[0], tip=mix(deep,uInk[1]*uInk[1],.16);
     col=mix(deep*.95,mix(deep*.42,tip*1.15,smoothstep(-.5,.95,s.y))*(.86+.28*s.z),soft);
+    sumi=smoothstep(.80,.93,s.x)*step(-.35,s.y)*soft*.9+(1.-soft)*.30; wash=(.10+.42*smoothstep(.35,-.9,s.y))*mix(.7,1.,s.z);
     float rim=smoothstep(.78,.9,s.x)*(1.-smoothstep(.95,1.,s.x))*step(0.,s.y); col=mix(col,uInk[1]*uInk[1]*.95,rim*soft*.8); em=.10+rim*soft*.16; }
-  else if(id<1.5){ float b=abs(fract(vL.z*.5)-.5)*2.; col=uInk[1]*uInk[1]*(.62+.5*b); col=mix(col,uInk[0]*uInk[0],smoothstep(.12,.0,b)*.6); em=.06; }
-  else if(id<2.5){ float k=clamp((length(vL.xy)-1.2)*.28,0.,1.); if(vL.z>71.) k=clamp((vL.z-72.)*.12,0.,1.); col=mix(uInk[2]*uInk[2],uInk[3]*uInk[3],k); em=.08+k*.16; }
+  else if(id<1.5){ float b=abs(fract(vL.z*.5)-.5)*2.; col=uInk[1]*uInk[1]*(.62+.5*b); col=mix(col,uInk[0]*uInk[0],smoothstep(.12,.0,b)*.6); em=.06; sumi=smoothstep(.26,.08,b)*.75; }
+  else if(id<2.5){ float k=clamp((length(vL.xy)-1.2)*.28,0.,1.); if(vL.z>71.) k=clamp((vL.z-72.)*.12,0.,1.); col=mix(uInk[2]*uInk[2],uInk[3]*uInk[3],k); em=.08+k*.16; wash=.30+.45*k; }
   else if(id<3.5){ col=vec3(.90,.52,.12)*(.6+.6*fib); em=.10; }
   else if(id<5.5&&id>4.5){ col=vec3(.42,.02,.03); em=.08; }
   else if(id<6.5&&id>5.5){ col=vec3(.95,.92,.84); em=.12; }
   else { col=uInk[3]*uInk[3]; em=.22; }
+  sumi=max(sumi,smoothstep(.62,.86,1.-abs(dot(n,v)))*(id>3.5&&id<4.5?0.:.85));
+  bare=mix(bare,vec3(.030,.034,.085),clamp(max(sumi,wash),0.,.94));
   vec3 base=mix(bare,col*(.8+.4*fib),ink);
   float up=n.y*.5+.5; vec3 L=SUN(i).xyz; float nl=dot(n,L); vec3 amb=mix(AGND(i).rgb,ASKY(i).rgb,up);
   vec3 c=base*(amb*1.35+KEY(i).rgb*(smoothstep(-.25,1.,nl)+.4*smoothstep(0.,1.,-nl)));

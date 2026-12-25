@@ -214,7 +214,7 @@ void main(){
 }`;
 export const PAPER_FRAG = /* glsl */ `
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vA; in vec3 vL; in float vK; in float vS; out vec4 o;
-uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide, uVeil, uHush, uRip; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
+uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide, uVeil, uHush, uRip, uMoonlit; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
 void main(){
   if(uClip>.5&&vW.y<-.02) discard;
   int i=-vW.z>uDoor?${PAL_N}:0;
@@ -246,6 +246,9 @@ void main(){
   c+=base*LAMP(i).rgb*lamp*3.4;
   float em=vC.a; float fl=uStill>.5?1.:.93+.07*sin(uT*7.+vL.x*3.)*sin(uT*4.3+vL.z);
   c+=vC.rgb*vC.rgb*em*em*AIR(i).y*fl*smoothstep(.6,1.,vK);
+  // Fuji by night: the moon hangs behind it, but it is painted as if it came round the side, one flank silver, the other gone into the blue.
+  if(uMoonlit>0.){ vec3 M=normalize(vec3(L.x>0.?.86:-.86,.5,.42)); float q=dot(n,M), s=smoothstep(-.12,.8,q), sn=smoothstep(.28,.3,em); vec3 cool=ASKY(i).rgb*.55+DEEP(i).rgb*.8, moon=KEY(i).rgb*1.05+ASKY(i).rgb*.35;
+    c=mix(c,mix(vec3(.16,.19,.34),vec3(.92,.95,1.),sn)*(.92+.16*fib)*mix(cool,moon*mix(1.,1.25,sn),s*s*(3.-2.*s)*mix(.55,1.,sn)+.06),uMoonlit); }
   // On what hangs over the water plays the light that it throws back.
   if(uRip>0.&&n.y<-.2){ float q=sin(vW.x*1.5+uT*.9+2.2*sin(vW.z*1.3-uT*.7))*sin(vW.z*1.9-uT*.8+2.2*sin(vW.x*1.1+uT*.5)); float ca=1.-abs(q); ca*=ca; c+=(base*.55+.02)*LAMP(i).rgb*ca*uRip*smoothstep(-.2,-.75,n.y); }
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); float sd=sqrt(d2);
@@ -332,9 +335,14 @@ void main(){
     vec2 q=vec2(p.x*.42,p.y*.95); float close_=smoothstep(22.,7.,dist); // close by one sees the small ripples and not the broad ones, or it would look like floes of ice
     float g=vn(q*1.1+vec2(uT*.12,uT*.5))*mix(.5,.2,close_)+vn(q*2.7+vec2(-uT*.2,uT*.9))*mix(.32,.26,close_)+vn(q*6.1+vec2(uT*.3,uT*1.5))*mix(.18*smoothstep(40.,8.,dist),.3,close_)+.09*smoothstep(8.,40.,dist)+(close_>0.?vn(q*vec2(9.,16.)+vec2(-uT*.6,uT*2.6))*.24*close_:0.);
     float cut=.40+.16*smoothstep(.2,1.,ca)+.10*smoothstep(30.,6.,dist), w=mix(.05,.12,smoothstep(10.,60.,dist));
-    m*=mix(1.,mix(mix(.20,.30,close_),mix(1.22,.95,close_),smoothstep(cut-w,cut+w,g)),big*smoothstep(1.25,.95,ca)); }
+    vec3 eve=hazeOf(i,vec3(-v.x,v.y*.7+.1,-v.z)); m=mix(m,mix(eve*mix(.72,.6,close_),max(m,DISC(i).rgb*.55)*mix(1.22,1.,close_),smoothstep(cut-w,cut+w,g)),big*smoothstep(1.3,.92,ca)); }
+  // A small moon is drawn out into a path of slivers, close together under it and ever fewer towards both its ends.
+  float path=0.; if(SUN(i).a>0.&&big<1.){ vec3 R=vec3(-v.x,v.y,-v.z); float a=SUN(i).a, ah=atan(R.x,-R.z)-atan(L.x,-L.z), av=asin(clamp(R.y,-1.,1.))-asin(L.y), ca=length(vec2(ah,av))/a, e1=length(vec2(ah/(a*1.25),av/(a*4.2)));
+    m=mix(m,hazeOf(i,vec3(-v.x,v.y*.7+.1,-v.z))*.72,smoothstep(1.35,.9,ca)*(1.-big)); // between them it is the sky that is seen there
+    if(e1<1.){ float fs=1./(1.+dist*.09), g=vn(vec2(p.x*1.1*fs+n.x*2.,p.y*3.4*fs+uT*1.1))*.5+vn(vec2(p.x*2.6*fs-uT*.3,p.y*8.*fs+uT*2.3))*.34+vn(vec2(p.x*6.*fs,p.y*17.*fs-uT*3.))*.16; float cut=mix(.40,.80,e1*e1); path=smoothstep(cut,cut+.07,g)*(1.-big)*(1.-e1*e1*.5); } }
   if(sky>0.) deep=mix(DEEP(0).rgb,starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky),in1);
   vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
+  c+=DISC(i).rgb*path*.62*step(.001,SUN(i).a);
   // Glitter where the light comes from.
   vec2 n3=n+(texture(uWaves,p*.71+vec2(-uT*.05,uT*.07)).xy-.5)*AIR(i).w*.8; vec3 H=normalize(L+v); vec3 N2=normalize(vec3(n3.x*1.5,1.,n3.y*1.5)); float sp=pow(max(dot(N2,H),0.),420.); c+=DISC(i).rgb*sp*.17*step(.001,SUN(i).a)*exp(-dist*.004)*smoothstep(4.,16.,dist);
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); c+=uStarC.rgb*uStar.w*.055/(1.+d2*.16)*(1.+n.x*2.);
@@ -460,7 +468,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 export const CLOUD_ROW = 5.4;
 export const CLOUD_VERT = /* glsl */ `
 // Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 knee 2 edge, row.
-uniform vec3 uCam; uniform vec4 uHole, uClear[4]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
+uniform vec3 uCam; uniform vec4 uHole, uClear[4], uEye[4], uSill[4]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
 void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k, m=1.;
   // Far off they stand in ever wider rows, out to where they meet the sky.
@@ -479,6 +487,9 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   for(int n=0;n<4;n++){ vec4 c=uClear[n]; c.w*=shore; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
     // But never up to the lowest windows. What stands nearer than the tower is seen beside it.
     float lid=.35+a*.10+b*.08; top=mix(top,min(top,lid),c.w*smoothstep(-11.,-7.,ds)*smoothstep(3.,.5,ds)*smoothstep(18.,14.,side)); }
+  // And no cloud crosses the line from the eye to the lowest of the windows, neither where they are read from nor a little before.
+  for(int n=0;n<4;n++){ vec4 c=uSill[n]; if(c.w<=0.) continue; for(int j=0;j<2;j++){ vec3 E=uEye[n].xyz; float l=uEye[n].w, g=float(j)*.42*l; E.x+=(wayX(E.z+g)-wayX(E.z)); E.z+=g; float f=(E.z-z)/(l+g); if(f<.04) continue;
+    float in1=smoothstep(-3.*f,-.4*f,x-mix(E.x,c.x,f))*smoothstep(3.*f,.4*f,x-mix(E.x,c.y,f))*smoothstep(c.w+.1,c.w,f); top=mix(top,min(top,mix(E.y,c.z,f)-.95*f+b*.24*f),in1*uClear[n].w); } }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
   // Seen from high above each lies down towards the next, so that no gap shows between them, and its rounds are laid out
   // flat: bank behind bank, as clouds are drawn on a folding screen.

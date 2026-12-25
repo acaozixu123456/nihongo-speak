@@ -40,12 +40,12 @@ type View =
 const played = (cards: Card[]) => cards.filter((c) => c.k === "play").length;
 
 // Which country each card is flown in. A whole sitting goes once round the year and up above the clouds, one part of it
-// in each season; a short one sees a season or two, not the same every day.
+// in each season; a short one sees two seasons, and the next one the other two.
 const PART: Record<Play["part"], Country> = { warm: "haru", story: "natsu", scale: "aki", mix: "fuyu", retell: "ten" };
-function route(cards: Card[]): Country[] {
+function route(cards: Card[], tour: number): Country[] {
   const parts = new Set(cards.map((c) => (c.k === "play" ? c.part : c.k)));
   if (parts.has("meet") && parts.size > 3) return cards.map((c) => (c.k === "meet" ? "natsu" : c.k === "rule" ? "aki" : PART[c.part]));
-  const from = Number(jstToday().slice(8)) % 4, four: Country[] = ["haru", "natsu", "aki", "fuyu"], n = cards.length;
+  const from = [0, 2, 1, 3][tour % 4], four: Country[] = ["haru", "natsu", "aki", "fuyu"], n = cards.length;
   return cards.map((_, i) => (i < n * 0.36 ? four[from] : i < n * 0.72 ? four[(from + 1) % 4] : "ten"));
 }
 
@@ -224,7 +224,8 @@ const SHEETS: Country[] = ["haru", "ten", "aki", "asa", "fuyu", "natsu"]; // the
 const partsOf = (dragons: number) => (dragons < 2 ? 5 : dragons < 6 ? 6 : 8);
 
 function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View, { v: "sit" }>; shop: Shop; flight: Flight; hand: Hand; onClose: () => void; onDone: (t: Tally) => void }) {
-  const way = useMemo(() => new Map(route(view.cards).map((c, i) => [view.cards[i], c])), [view.cards]);
+  const [tour] = useState(() => readFolded().tour);
+  const way = useMemo(() => new Map(route(view.cards, tour).map((c, i) => [view.cards[i], c])), [view.cards, tour]);
   const [cards, showCards] = useState(view.cards);
   const deck = useRef(view.cards); // the same, for what runs after a wait
   const setCards = (cs: Card[]) => {
@@ -267,6 +268,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     flight.start(here);
     flight.prepare(here);
     void flight.play(view.song, slots + 1);
+    writeFolded({ tour: tour + 1 });
     const a = setTimeout(() => setReady(true), 700), t = setTimeout(() => {
       setName(false);
       if (stages.includes("fold")) flight.foresee(...SHEETS);

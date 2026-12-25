@@ -427,7 +427,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           {done && !soon && (
             <div className="fw-time">
               {phase === "right" && !slip && <em><Tick /></em>}
-              {ms !== null && !slip && <><b>{secs(whole ?? ms)}</b> 秒</>}
+              {ms !== null && (whole ?? ms) >= 100 && !slip && <><b>{secs(whole ?? ms)}</b> 秒</>}
               {!word && <span className="fw-was" lang="ja"><Tiles src={v.src} /></span>}
               {phase === "right" && !card.word && <small lang="zh-Hans">{v.zh}</small>}
             </div>
