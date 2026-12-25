@@ -61,35 +61,36 @@ export function bridge(m: Mesher, span: number, h: number, wide: number, has: (i
     }
   }
 }
-// A photograph as tall as a house, in a white frame. blank: nothing was ever there to be taken.
-export function photo(m: Mesher, blank: boolean) {
+// A photograph as tall as a house, in a white frame. blank: nothing was ever there to be taken; new: it hasn't come out yet.
+export function photo(m: Mesher, blank: boolean | "new") {
   const W = 7.4, H = 5.8, w = W / 2, q = (x0: number, y0: number, x1: number, y1: number, z: number) => m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]);
   m.foot = 0;
   m.color(rgb(0xd9d0c0)).box(W, H, 0.16, 0, 0, -0.1);
   m.color(WHITE, 0.4);
   q(-w, 0, w, H, 0);
   const x = w - 0.45, y0 = 1.15, y1 = H - 0.45;
-  if (blank) {
+  if (blank === "new") {
+    m.color(rgb(0x9a968c), 0.1);
+    q(-x, y0, x, y1, 0.02);
+  } else if (blank) {
     m.color(rgb(0xfff8ea), 0.62);
     q(-x, y0, x, y1, 0.02);
     m.color(rgb(0xb8a890), 0.2);
     for (const s of [-1, 1]) for (const t of [0, 1]) (q(Math.min(s * x, s * (x - 0.8)), t ? y1 - 0.07 : y0, Math.max(s * x, s * (x - 0.8)), t ? y1 : y0 + 0.07, 0.04), q(s > 0 ? x - 0.07 : -x, t ? y1 - 0.8 : y0, s > 0 ? x : -x + 0.07, t ? y1 : y0 + 0.8, 0.04));
   } else {
-    // A tower over the water, long ago.
+    // Somebody, somewhere, some time: who it is can't be told from this far.
+    const fan = (x: number, y: number, r: number, z: number) => { for (let i = 0; i < 10; i++) m.tri([x, y, z], [x + r * Math.cos(i * 0.6284), y + r * Math.sin(i * 0.6284), z], [x + r * Math.cos((i + 1) * 0.6284), y + r * Math.sin((i + 1) * 0.6284), z]); };
     for (let i = 0; i < 4; i++) (m.color(mix(SEPIA[1], SEPIA[0], i / 3), 0.5), q(-x, y0 + 1 + ((y1 - y0 - 1) * i) / 4, x, y0 + 1 + ((y1 - y0 - 1) * (i + 1)) / 4, 0.02));
     m.color(SEPIA[2], 0.4);
     q(-x, y0, x, y0 + 1, 0.02);
     m.color(WHITE, 0.8);
-    for (let i = 0; i < 10; i++) m.tri([-1.7, 3.95, 0.03], [-1.7 + 0.62 * Math.cos(i * 0.628), 3.95 + 0.62 * Math.sin(i * 0.628), 0.03], [-1.7 + 0.62 * Math.cos((i + 1) * 0.628), 3.95 + 0.62 * Math.sin((i + 1) * 0.628), 0.03]);
-    m.color(SEPIA[2], 0.3).tri([-x, y0 + 1, 0.04], [-0.4, y0 + 1, 0.04], [-1.9, y0 + 2, 0.04]).tri([-1.4, y0 + 1, 0.04], [x, y0 + 1, 0.04], [1.9, y0 + 2.2, 0.04]);
-    for (let f = 0; f < 4; f++) {
-      const s = 0.95 - f * 0.17, y = y0 + 0.85 + f * 0.78;
-      m.color(SEPIA[3], 0.2);
-      q(1.2 - s * 0.6, y, 1.2 + s * 0.6, y + 0.52, 0.06);
-      m.color(SEPIA[4]).quad([1.2 - s * 1.12, y + 0.46, 0.08], [1.2 + s * 1.12, y + 0.46, 0.08], [1.2 + s * 0.5, y + 0.8, 0.08], [1.2 - s * 0.5, y + 0.8, 0.08]);
-      m.color(SEPIA[0], 0.8);
-      q(1.2 - s * 0.2, y + 0.1, 1.2 + s * 0.2, y + 0.4, 0.1);
-    }
+    fan(2.0, 4.4, 0.42, 0.03);
+    m.color(SEPIA[2], 0.3).tri([-x, y0 + 1, 0.04], [-0.2, y0 + 1, 0.04], [-1.9, y0 + 2, 0.04]).tri([-1.4, y0 + 1, 0.04], [x, y0 + 1, 0.04], [1.9, y0 + 1.8, 0.04]);
+    m.color(SEPIA[3], 0.2).quad([-0.75, y0 + 0.35, 0.06], [0.75, y0 + 0.35, 0.06], [0.34, y0 + 1.75, 0.06], [-0.34, y0 + 1.75, 0.06]);
+    m.color(SEPIA[1], 0.4);
+    fan(0, y0 + 2.2, 0.62, 0.07);
+    m.color(SEPIA[4]);
+    fan(0, y0 + 2.5, 0.56, 0.08);
   }
 }
 export function pine(m: Mesher, h: number, cols: RGB[]) {
@@ -103,30 +104,63 @@ export function pine(m: Mesher, h: number, cols: RGB[]) {
 }
 // A carp as it leaps: along a bow from tail to mouth.
 export function carp(m: Mesher, s: number) {
-  const N = 12, M = 9, at = (t: number): [P3, number] => [[(t - 0.45) * 3.4 * s, (Math.sin(0.35 + t * 2.1) * 2.3 - 0.4) * s, 0], (0.14 + 0.46 * Math.sin(Math.min(1, t * 1.05 + 0.04) * Math.PI) ** 0.8) * s];
-  m.foot = 0;
-  const p = (j: number, i: number): P3 => {
-    const [c, r] = at(j / N), [d] = at(Math.min(1, j / N + 0.02)), [e] = at(Math.max(0, j / N - 0.02)), l = Math.hypot(d[0] - e[0], d[1] - e[1]), n = [-(d[1] - e[1]) / l, (d[0] - e[0]) / l], a = (i / M) * 6.2832;
-    return [c[0] + n[0] * Math.cos(a) * r, c[1] + n[1] * Math.cos(a) * r, Math.sin(a) * r * 0.72];
-  };
-  for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) {
-    const back = Math.cos(((i + 0.5) / M) * 6.2832) > -0.1;
-    m.color(back && [2, 3, 6, 7, 8].includes(j) ? rgb(0xf0562a) : back && j === 10 ? rgb(0xf0562a) : WHITE, 0.08).quad(p(j, i), p(j, i + 1), p(j + 1, i + 1), p(j + 1, i));
+  // Its back: up out of the water, over, and the head already on its way down again.
+  const N = 18, M = 12, spine: [number, number, number][] = [];
+  for (let j = 0, x = -1.35, y = -0.1; j <= N; j++) {
+    const t = j / N, a = 1.25 - 1.75 * t ** 1.25;
+    spine.push([x, y, a]);
+    (x += (3.7 / N) * Math.cos(a)), (y += (3.7 / N) * Math.sin(a));
   }
-  const [t] = at(0), [f, r] = at(0.55), fin = rgb(0xffc9a0);
-  m.color(fin, 0.08).tri([t[0], t[1], 0], [t[0] - 0.9 * s, t[1] - 0.1 * s, 0.35 * s], [t[0] - 0.3 * s, t[1] - 0.95 * s, 0.2 * s]).tri([t[0], t[1], 0], [t[0] - 0.3 * s, t[1] - 0.95 * s, -0.2 * s], [t[0] - 0.75 * s, t[1] - 0.6 * s, -0.35 * s]);
-  m.tri([f[0] - 0.6 * s, f[1] + r * 0.8, 0], [f[0] + 0.5 * s, f[1] + r * 0.9, 0], [f[0] - 0.25 * s, f[1] + r + 0.6 * s, 0]);
-  for (const q of [-1, 1]) m.tri([f[0] + 0.7 * s, f[1] - r * 0.3, q * r * 0.7], [f[0] + 0.3 * s, f[1] - r * 0.4, q * r * 0.7], [f[0] + 0.1 * s, f[1] - r - 0.35 * s, q * (r + 0.5 * s)]);
-  const [e] = at(0.93);
-  for (const q of [-1, 1]) m.color(LACQUER).lump(e[0], e[1] + 0.1 * s, q * 0.2 * s, 0.07 * s, 0.07 * s, 0, 1);
+  // Thin before the tail, thickest behind the gills, and a blunt snout.
+  const girth = (t: number) => (t > 0.985 ? 0.1 : t > 0.8 ? 0.47 - 0.32 * ((t - 0.8) / 0.2) ** 1.7 : 0.15 + 0.35 * Math.sin((Math.min(t, 0.7) / 0.7) * 1.5708) ** 1.5 - (t > 0.7 ? 0.03 * ((t - 0.7) / 0.1) : 0));
+  // On its skin: how far along, and how far round from the back; out: how far off it.
+  const on = (t: number, a: number, out = 1): P3 => {
+    const q = clamp(t, 0, 1) * N, k = Math.min(N - 1, Math.floor(q)), f = q - k, [x0, y0, a0] = spine[k], [x1, y1, a1] = spine[k + 1], r = girth(clamp(t, 0, 1)) * out, w = a0 + (a1 - a0) * f;
+    return [(x0 + (x1 - x0) * f - Math.sin(w) * Math.cos(a) * r) * s, (y0 + (y1 - y0) * f + Math.cos(w) * Math.cos(a) * r) * s, Math.sin(a) * r * 0.74 * s];
+  };
+  const red = rgb(0xe8402a), pale = rgb(0xffe3d2), PATCH = [[0.1, 0.27, 1.5], [0.38, 0.6, 1.25], [0.68, 0.78, 1.0], [0.86, 0.96, 0.85]];
+  m.foot = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) {
+    const t = (j + 0.5) / N, a = ((i + 0.5) / M) * 6.2832, b = Math.abs(a > Math.PI ? a - 6.2832 : a), c = ((i + 1) / M) * 6.2832, d = (i / M) * 6.2832;
+    const spot = PATCH.some(([u, v, w]) => t > u && t < v && b < w + 0.35 * Math.sin(i * 2.3 + j * 1.7));
+    m.color(spot ? red : b > 2.3 ? pale : WHITE, 0.1).quad(on(j / N, d), on(j / N, c), on((j + 1) / N, c), on((j + 1) / N, d));
+  }
+  // The gills, a mouth, eyes that lie flat, and two feelers.
+  for (const q of [-1, 1]) {
+    m.color(rgb(0xe9b9a4)).stick(on(0.8, q * 0.75, 1.02), on(0.775, q * 1.5, 1.03), 0.018 * s, 0.02 * s, 4).stick(on(0.775, q * 1.5, 1.03), on(0.8, q * 2.2, 1.02), 0.02 * s, 0.014 * s, 4);
+    m.color(LACQUER).lump(...on(0.9, q * 1.05, 0.93), 0.062 * s, 0.062 * s, 0, 1);
+    m.color(WHITE, 0.6).lump(...on(0.912, q * 0.98, 1.06), 0.018 * s, 0.018 * s, 0, 1);
+    const w = on(0.97, q * 2.0, 1), v: P3 = [w[0] + 0.1 * s, w[1] - 0.2 * s, w[2] + q * 0.1 * s];
+    m.color(rgb(0xf6c9a8)).stick(w, v, 0.022 * s, 0.016 * s, 4).stick(v, [v[0] - 0.06 * s, v[1] - 0.17 * s, v[2] + q * 0.05 * s], 0.016 * s, 0.006 * s, 4);
+  }
+  // Fins, folded in pleats: along the back, one on either side, and the tail in two halves.
+  const fan = (root: P3, root2: P3, tips: P3[], c: RGB, d: RGB) => tips.slice(1).forEach((q, k) => {
+    const u = (k: number): P3 => [0, 1, 2].map((x) => root[x] + ((root2[x] - root[x]) * k) / (tips.length - 1)) as P3;
+    m.color(k % 2 ? c : d, 0.16).tri(u(k), q, tips[k]).tri(u(k), u(k + 1), q);
+  });
+  const up = (t: number, h: number, back: number): P3 => { const a = on(t, 0, 1), b = on(t, 0, 2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = spine[Math.round(t * N)][2]; return [a[0] + ((b[0] - a[0]) / l) * h * s - Math.cos(w) * back * s, a[1] + ((b[1] - a[1]) / l) * h * s - Math.sin(w) * back * s, 0]; };
+  fan(on(0.36, 0, 0.96), on(0.64, 0, 0.96), [up(0.34, 0.12, 0.18), up(0.42, 0.24, 0.2), up(0.5, 0.36, 0.16), up(0.58, 0.44, 0.1), up(0.64, 0.4, 0)], red, mix(red, WHITE, 0.45));
+  for (const q of [-1, 1]) {
+    const r = on(0.74, q * 2.1, 0.95), r2 = on(0.68, q * 2.2, 0.95), p = (x: number, y: number, z: number): P3 => [r[0] + x * s, r[1] + y * s, r[2] + q * z * s];
+    fan(r, r2, [p(0.02, -0.36, 0.42), p(-0.2, -0.44, 0.46), p(-0.4, -0.4, 0.4), p(-0.52, -0.24, 0.26)], WHITE, mix(red, WHITE, 0.55));
+    const b = on(0.36, q * 2.3, 0.95);
+    fan(b, on(0.3, q * 2.3, 0.95), [[b[0] - 0.08 * s, b[1] - 0.26 * s, b[2] + q * 0.18 * s], [b[0] - 0.24 * s, b[1] - 0.2 * s, b[2] + q * 0.2 * s], [b[0] - 0.32 * s, b[1] - 0.06 * s, b[2] + q * 0.1 * s]], WHITE, mix(red, WHITE, 0.55));
+  }
+  const [x, y] = [spine[0][0] * s, spine[0][1] * s], tl = (u: number, v: number, z: number): P3 => [x + u * s, y + v * s, z * s];
+  fan(tl(0, 0, 0.09), tl(0.02, 0.06, 0.02), [tl(-0.86, 0.1, 0.3), tl(-0.9, -0.16, 0.26), tl(-0.62, -0.26, 0.14), tl(-0.36, -0.34, 0.06)], red, mix(red, WHITE, 0.4));
+  fan(tl(0, 0, -0.09), tl(-0.02, 0.06, -0.02), [tl(-0.36, -0.34, -0.04), tl(-0.38, -0.6, -0.12), tl(-0.22, -0.9, -0.24), tl(0.04, -0.94, -0.3)], WHITE, mix(red, WHITE, 0.4));
 }
-// Water thrown up, in paper: a crown of drops.
+// Water thrown up, in paper: a ring with a torn edge, and round drops over it.
 export function splash(m: Mesher, r: number, n: number) {
   m.foot = 0;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283 + m.rnd() * 0.3, h = r * (0.5 + m.rnd() * 0.7), c = Math.cos(a), s = Math.sin(a), w = r * 0.16;
-    m.color(i % 2 ? WHITE : rgb(0xd6ecff), 0.12).tri([c * r - s * w, 0, s * r + c * w], [c * r + s * w, 0, s * r - c * w], [c * r * 1.35, h, s * r * 1.35]);
-    m.lump(c * r * 1.45, h * 1.18, s * r * 1.45, r * 0.06, r * 0.06, 0, 1);
+  const K = Math.max(12, n), blue = rgb(0xbfe0f6), rim = Array.from({ length: K }, (_, i) => ({ a: (i / K) * 6.2832, h: r * (0.2 + 0.28 * m.rnd() + (i % 2 ? 0.14 : 0)), o: 1.16 + 0.16 * m.rnd() })), at = (a: number, d: number, y: number): P3 => [Math.cos(a) * d * r, y, Math.sin(a) * d * r];
+  rim.forEach((p, i) => {
+    const q = rim[(i + 1) % K];
+    m.color(i % 3 ? WHITE : blue, 0.16).quad(at(p.a, 0.92, 0), at(q.a, 0.92, 0), at(q.a, q.o, q.h), at(p.a, p.o, p.h));
+  });
+  for (let i = 0; i < n * 2; i++) {
+    const a = m.rnd() * 6.2832, d = 0.5 + 0.95 * m.rnd(), w = r * (0.045 + 0.075 * m.rnd());
+    m.color(m.rnd() < 0.6 ? WHITE : blue, 0.2).lump(...at(a, d, r * (0.45 + 1.3 * m.rnd() * (1.5 - d))), w, w, 0, 1);
   }
 }
 export const moon = (m: Mesher, x: number, y: number, z: number, r: number, c: RGB, glow: number) => ((m.foot = 0), m.color(c, glow).lump(x, y, z, r, r, 0.012, 2));

@@ -37,7 +37,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=side(vW); float x=abs(vQ.x), y
   float nl=dot(nn,SUN(i).xyz); vec3 amb=mix(AGND(i).rgb,ASKY(i).rgb,nn.y*.5+.5);
   c*=.86+.28*texture(uPaper,vec2(vQ.x*.12,y*1.4)).r;
   vec3 r=c*(amb*1.15+KEY(i).rgb*(smoothstep(-.2,1.,nl)+.55*smoothstep(0.,1.,-nl))+vec3(1.,.62,.30)*.30*(1.-.35*sign(vQ.x)));
-  r=mix(r,hazeOf(i,-v),airOf(i,vW,d)); if(d<1.6) discard; o=vec4(r,1.); }`;
+  r=mix(r,hazeOf(i,-v),airOf(i,vW,d)); if(d<1.6) discard; o=vec4(r,blurry(d)); }`;
 
 export class Plumes {
   readonly mesh: THREE.Mesh;

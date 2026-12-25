@@ -555,21 +555,11 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
   .fw-dock .fw-cranes { padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fw-orb i { animation: none !important; }
+  .fw-orb i, .fw-say i { animation: none !important; }
 }
 
 /* ---- 群岛 ---- */
 .fw-sea { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: grab; }
-.fw-rule { display: flex; align-items: baseline; gap: 8px; padding: 6px 18px 7px; border-radius: 20px; background: rgba(253, 248, 234, 0.94); box-shadow: 0 6px 18px -8px rgba(40, 20, 70, 0.6); font-family: var(--min); font-size: 16px; font-weight: 700; color: var(--ink); animation: fw-rule 0.4s ease-out; }
-.fw-rule i { font-style: normal; color: var(--sub); font-family: var(--ja); font-size: 14px; }
-.fw-rule b { font-size: 20px; color: var(--sea, #c8402c); }
-.fw-rule.haru { --sea: #d23a68; }
-.fw-rule.natsu { --sea: #1f7a4a; }
-.fw-rule.aki { --sea: #cf4a18; }
-.fw-rule.fuyu { --sea: #2f62b8; }
-.fw-rule.kin { --sea: #a87a08; }
-.fw-rule.fuji { --sea: #7444b8; }
-@keyframes fw-rule { from { opacity: 0; transform: translateY(-8px); } }
 .fw .fw-list { width: 44px; height: 44px; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 4px var(--shade)); }
 .fw-tags { position: absolute; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
 .fw-tags > div { position: absolute; left: 0; top: 0; padding: 0 12px 1px; border-radius: 9px; background: linear-gradient(#fffdf6, var(--washi2)); box-shadow: 0 8px 20px -8px rgba(40, 20, 70, 0.75), 0 0 0 1.5px #e0ae48; white-space: nowrap; }
@@ -579,14 +569,108 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @keyframes fw-tag { from { transform: scale(0.6); opacity: 0; } }
 .fw-page.half.isle > .fw-sky { height: 47dvh; touch-action: pan-y; cursor: grab; }
 .isle .fw-sheet { min-height: 53dvh; }
-.isle .fw-stick { margin: 0 -18px; padding: 18px 18px 6px; background: linear-gradient(rgba(247, 238, 217, 0), #f7eed9 45%); }
-.isle .fw-grid { border-top: 0; padding-top: 2px; }
-.fw .isle .fw-grid .none { justify-content: center; background: none; box-shadow: none; outline: 1.5px dashed #cdbf9f; outline-offset: -1.5px; }
-.fw .isle .fw-grid .none .kg-ja { color: #a79a80; }
-.fw .isle .fw-grid .on { background: #fff3cf; box-shadow: inset 0 0 0 2px #e0a020; }
+.fw-page.isle > .fw-back { width: 42px; height: 42px; border-radius: 50%; background: rgba(253, 248, 234, 0.94); color: #5a4636; filter: none; box-shadow: 0 6px 16px -6px rgba(40, 20, 70, 0.6); }
+.fw .fw-drill { position: fixed; right: 12px; top: calc(env(safe-area-inset-top) + 8px); z-index: 2; display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 16px; border-radius: 21px; background: rgba(253, 248, 234, 0.94); color: #5a4636; font-size: 15px; font-weight: 700; box-shadow: 0 6px 16px -6px rgba(40, 20, 70, 0.6); transition: opacity 0.3s, transform 0.3s; }
+.fw .fw-drill.dry { background: #2f74c8; color: #fff; }
+.fw-drill.dry .fw-drop path:first-child { fill: #fff; }
+.fw-drill.dry .fw-drop path + path { stroke: #2f74c8; }
+/* The word as it is said now, a sentence with it, and under them every form in its own place. */
+.fw .isle .fw-word { display: flex; align-items: baseline; justify-content: center; gap: 12px; padding: 0 0 2px; }
+.fw .isle .fw-word .kg-ja { margin: 0; line-height: 1.42; font-size: min(38px, calc((100vw - 116px) / var(--n))); white-space: nowrap; animation: fw-word 0.34s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes fw-word { from { transform: scale(0.86); opacity: 0.3; } }
+.isle .fw-word .fw-form b { color: #1f7a44; background: linear-gradient(transparent 84%, #ffd56a 84%); }
+.isle .fw-word .fw-form { animation: none; }
+.fw .isle .fw-word .kg-ja.ok { color: #1f7a44; }
+.fw .isle .fw-one { width: 100%; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.fw .isle .fw-one .kg-ja { font-size: 17px; line-height: 1.55; }
+.fw .isle .fw-one .fw-zh { font-size: 14px; line-height: 1.35; color: #6f6557; }
+.fw-one mark { background: none; color: #1f7a44; }
+.isle .fw-grid { border-top: 0; padding: 8px 0 0; gap: 7px; grid-auto-rows: 44px; grid-template-columns: repeat(12, 1fr); }
+.isle .fw-grid > * { grid-column: span 4; }
+.isle .fw-grid.full > :nth-last-child(-n + 4) { grid-column: span 3; }
+.isle .fw-grid.full > :nth-last-child(-n + 4) small small { display: none; }
+.fw .isle .fw-grid button { padding: 0 4px; justify-content: center; }
+.fw .isle .fw-grid .kg-ja { line-height: 1.38; font-size: min(17px, calc((100vw - 80px) / 3 / var(--n))); }
+.fw .isle .fw-grid small { font-size: 11.5px; line-height: 1.05; margin-top: -2px; color: #6f6557; }
+.fw .isle .fw-grid b small { font-size: 12px; margin: 0; }
+.fw .isle .fw-grid .none { outline: none; background: linear-gradient(#fffefa, #fbf3df); box-shadow: 0 2px 0 #e2d2a9, 0 0 0 1px #e2d4b2; }
+.fw .isle .fw-grid button:active { transform: translateY(2px); }
+.fw .isle .fw-grid .got { background: linear-gradient(#e7f6ea, #d6eedc); box-shadow: 0 2px 0 #a9d3b5, 0 0 0 1px #a9d3b5; }
+.fw-grid .got small .kg-sign { width: 1.1em; height: 1.1em; margin-left: 3px; color: #1f7a44; stroke-width: 3.4; }
+/* What one can say, while it listens; and before anything was said, where one could begin. */
+.fw .isle .fw-grid.live .none { animation: fw-any 1.5s calc(var(--i) * 0.09s) ease-in-out infinite; }
+@keyframes fw-any { 0%, 60%, 100% { box-shadow: 0 2px 0 #e2d2a9, 0 0 0 1px #e2d4b2; } 25% { box-shadow: 0 2px 0 #e8a83c, 0 0 0 2.5px #f0b040; transform: translateY(-2px); } }
+.fw .isle .fw-grid.first button:nth-child(4) { animation: fw-hop 2.4s 2.6s ease-in-out 3; }
+@keyframes fw-hop { 0%, 40%, 100% { transform: none; } 10% { transform: translateY(-7px); box-shadow: 0 9px 10px -6px rgba(90, 60, 20, 0.4), 0 0 0 2px #f0b040; } 22% { transform: translateY(1px); } 29% { transform: translateY(-2px); } }
+/* What it would put on the island: a shadow in the corner of what is still to be won; a stamp on what one has said, which
+   comes flying from there. */
+.isle .fw-grid button { position: relative; }
+.fw-token { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; filter: grayscale(1) brightness(0.72); opacity: 0.55; pointer-events: none; }
+.isle .fw-grid .got:not(.due) .fw-token, .fw-fly .fw-token { width: 26px; height: 26px; right: -5px; top: -7px; opacity: 1; filter: drop-shadow(0 0 0.7px #fff) drop-shadow(0 0 0.7px #fff) drop-shadow(0 1px 1.5px rgba(80, 50, 20, 0.45)); }
+.isle .fw-grid .got:not(.due) .fw-token { rotate: 7deg; }
+.fw .isle .fw-grid button:has(.kg-ja):not(.got), .fw .isle .fw-grid .due { padding-right: 12px; }
+.isle .fw-grid button:has(.kg-ja):not(.got) .fw-token, .isle .fw-grid .due .fw-token { right: 2px; top: 3px; width: 15px; height: 15px; }
+.fw-fly { position: fixed; left: 0; top: 0; width: 26px; height: 26px; z-index: 30; pointer-events: none; opacity: 0; }
+.fw-fly .fw-token { right: 0; top: 0; }
+.fw .isle .fw-grid .none { padding-right: 18px; }
+.fw .isle .fw-grid .none.long b { font-size: 14px; }
+.fw .isle .fw-grid .none.long b small { font-size: 11px; }
+.fw .isle .fw-grid .none .kg-ja { color: #6f6557; }
+.fw .isle .fw-grid .none b { font-size: 15.5px; font-weight: 600; color: #6f6557; }
+.fw .isle .fw-grid .on { outline: none; background: #ffefc0; box-shadow: inset 0 0 0 2.5px #dc9a18, 0 2px 0 #dc9a18; }
+.fw .isle .fw-grid .on .kg-ja, .fw .isle .fw-grid .on b { color: var(--ink); }
+.fw-mend u { align-self: center; width: 3px; height: 1.05em; margin: 0 1px; border-radius: 2px; background: #2f9c5a; text-decoration: none; animation: fw-seam 0.5s 0.2s cubic-bezier(0.2, 1.7, 0.4, 1) both, fw-heal 0.5s 2.4s ease-in forwards; }
+@keyframes fw-heal { to { opacity: 0; width: 0; margin: 0; } }
+@keyframes fw-seam { from { transform: scaleY(0); width: 1em; } }
+.fw .fw-turn .stem { margin-right: -4px; }
+.fw-turn .stem rt { font-size: 0.42em; }
+/* It was wrong there; and that folds over into what is right. */
+.fw-mend { display: inline-flex; align-items: baseline; }
+.fw-mend s { position: relative; text-decoration: none; color: #c8351f; padding: 0 0.06em; border-radius: 0.14em; background: #fde0d6; box-shadow: 0 0 0 2px #e0553a; margin: 0 0.05em; animation: fw-no 0.42s 0.1s ease-out; }
+.fw-mend s.none { width: 0.7em; }
+.fw-mend s i { position: absolute; right: -0.42em; top: -0.32em; width: 0.62em; height: 0.62em; border-radius: 50%; display: grid; place-items: center; background: #d5432a; color: #fff; font-size: 0.8em; }
+.fw-mend s .kg-sign { width: 0.46em; height: 0.46em; }
+@keyframes fw-no { 0%, 100% { transform: none; } 25% { transform: translateX(-0.12em) rotate(-4deg); } 60% { transform: translateX(0.1em) rotate(3deg); } }
+.fw-mend.done s { position: absolute; margin: 0; animation: fw-over 0.26s ease-in forwards; transform-origin: 50% 100%; }
+.fw-mend b { color: #1f7a44; padding: 0 0.06em; margin: 0 0.05em; border-radius: 0.14em; background: #dff3e4; box-shadow: 0 0 0 2px #2f9c5a; transform-origin: 50% 0; animation: fw-into 0.42s 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+@keyframes fw-over { 90% { transform: perspective(4em) rotateX(84deg); opacity: 0.5; } to { transform: perspective(4em) rotateX(90deg); opacity: 0; } }
+@keyframes fw-into { from { transform: perspective(4em) rotateX(-92deg); opacity: 0.2; } }
 .fw .fw-water { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .fw-water small { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 11px 0 9px; border-radius: 14px; background: #fff7e6; color: #2a5f9e; font-size: 14px; font-weight: 700; letter-spacing: 0; }
-.isle .fw-water small { padding: 0 8px; }
 .fw-two em { display: inline-flex; align-items: center; gap: 3px; margin-left: 9px; font-style: normal; font-weight: 700; color: #2a6fbe; vertical-align: -2px; }
-.fw .isle .fw-grid .none b { font-size: 15px; font-weight: 600; color: #a0927a; }
+/* What one says into: over the edge between the stage and the page. */
+.fw .fw-say { position: absolute; left: 50%; top: -27px; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; height: 54px; padding: 0 22px 0 7px; border-radius: 27px; background: linear-gradient(#fffdf6, #fdf3dd); color: #4a2a20; box-shadow: 0 10px 24px -8px rgba(40, 20, 70, 0.6), 0 0 0 1.5px #e9c98a; white-space: nowrap; transition: opacity 0.3s, transform 0.3s; }
+.fw .fw-say.away { transform: translateX(-50%) translateY(16px) scale(0.6); opacity: 0; pointer-events: none; }
+.fw .fw-drill.away { opacity: 0; pointer-events: none; }
+.fw-say.again > span { animation: fw-ask 1.3s ease-in-out infinite; }
+@keyframes fw-ask { 50% { transform: scale(1.1); box-shadow: 0 0 0 6px rgba(213, 67, 42, 0.2); } }
+.fw-say b { font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; min-width: 88px; }
+.fw .fw-say.ok b, .fw .fw-say.no b { min-width: 30px; font-size: 27px; }
+.fw-say > span { position: relative; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: radial-gradient(circle at 35% 30%, #ff9c70, #d5432a 62%, #a92d1c); }
+.fw-say i { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #ff8f6b; opacity: 0; pointer-events: none; }
+.fw .fw-say.live, .fw .fw-say.voice { background: linear-gradient(#ff7a50, #d5432a); color: #fff; box-shadow: 0 0 26px 6px rgba(255, 120, 70, 0.5), 0 0 0 1.5px #ffd9b8; }
+.fw-say.live > span, .fw-say.voice > span { background: rgba(255, 255, 255, 0.22); }
+.fw-say.live i { border-color: #fff; animation: fw-ring 1.5s ease-out infinite; }
+.fw-say.live i + i { animation-delay: 0.75s; }
+.fw-say.voice i { border-color: #fff; opacity: 0.85; transform: scale(calc(1.05 + var(--lv, 0) * 0.8)); }
+.fw-say.opening > span, .fw-say.think > span { opacity: 0.5; }
+.fw .fw-say.ok { box-shadow: 0 10px 24px -8px rgba(40, 20, 70, 0.6), 0 0 0 2.5px #2f9c5a; }
+.fw-say.ok b { color: #1f7a44; }
+.fw .fw-say.no { box-shadow: 0 10px 24px -8px rgba(40, 20, 70, 0.6), 0 0 0 2.5px #d5432a; }
+.fw-say.no b { color: #c03520; }
+.isle .fw-sheet { padding-top: 34px; }
 .fw-tags rt { font-size: 0.4em; letter-spacing: -0.05em; }
+/* On its side: the page to the left, the stage to the right of it. */
+@media (orientation: landscape) {
+  .fw-page.half.isle > .fw-sky { position: fixed; inset: 0; height: auto; }
+  .fw .isle .fw-word .kg-ja { font-size: min(38px, calc((min(41vw, 480px) - 116px) / var(--n))); }
+  .fw .isle .fw-grid .kg-ja { font-size: min(17px, calc((min(41vw, 480px) - 80px) / 3 / var(--n))); }
+  .isle .fw-sheet { width: min(41vw, 480px); min-height: calc(100dvh - 56px); margin: 56px 0 0 18px; padding-top: 18px; }
+  .fw .isle .fw-say { position: fixed; left: calc(50% + min(20.5vw, 240px) + 9px); top: auto; bottom: calc(env(safe-area-inset-bottom) + 24px); }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .isle .fw-sheet { margin-top: 48px; min-height: calc(100dvh - 48px); padding: 8px 16px 8px; }
+  .fw .isle .fw-word .kg-ja { font-size: min(30px, calc((min(41vw, 480px) - 116px) / var(--n))); }
+  .fw .isle .fw-one { height: 48px; }
+  .isle .fw-grid { grid-auto-rows: 41px; gap: 6px; padding-top: 4px; }
+}

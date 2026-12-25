@@ -25,7 +25,7 @@ import Gates from "./Gates";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
-import { plotsOf } from "@/lib/verbs-isles";
+import { plant, plotsOf } from "@/lib/verbs-isles";
 import type { Plot } from "@/lib/world/gunto";
 import { Drop, Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
@@ -188,7 +188,7 @@ export default function Senba() {
       {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune()} onClose={back} onAgain={() => rush(true)} />}
       {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} />}
       {view.v === "album" && <Album p={p} tab={tab} onTab={setTab} onBack={back} onVerb={(verb) => go({ v: "verb", verb })} onForm={(form) => go({ v: "form", form })} />}
-      {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} />}
+      {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} onGrow={(f) => void shop.update((q) => plant(q, view.verb.id, f))} />}
       {view.v === "form" && <FormPage form={view.form} p={p} onBack={back} onStart={() => begin(formSitting(p, view.form))} />}
     </main>
   );

@@ -8,8 +8,6 @@ export function climateOf(v: Verb): Climate {
   const last = v.id.at(-1)!;
   return "うつる".includes(last) ? "haru" : "むぶぬ".includes(last) ? "natsu" : last === "す" ? "fuyu" : "aki";
 }
-// How those of one sea change, in as few letters as say it.
-export const RULE: Record<Climate, [string, string]> = { haru: ["う・つ・る", "って"], natsu: ["む・ぶ", "んで"], aki: ["く・ぐ", "いて・いで"], fuyu: ["す", "して"], kin: ["る", "て"], fuji: ["する・来る", "して・来て"] };
 
 export const formsOf = (v: Verb): FormId[] => {
   const has = new Set([...v.frames.map((f) => frameAsk(v, f.id).form), ...v.story.map((_, i) => lineAsk(v, i).form)]);
@@ -38,6 +36,6 @@ export function plotsOf(p: VerbsProgress, day: string): Plot[] {
   const g = grown(p);
   return VERB_LIST.map((v) => {
     const s = p.v[v.id];
-    return { id: v.id, climate: climateOf(v), has: inBits(g[v.id] ?? 0), days: s?.days ?? 0, fog: !!s?.due && s.due <= day && s.n > 0, known: !!v.known || !!s };
+    return { id: v.id, climate: climateOf(v), has: inBits(g[v.id] ?? 0), days: s?.days ?? 0, fog: !!s?.due && s.due <= day && s.n > 0, known: !!v.known || !!s || !!g[v.id] };
   });
 }

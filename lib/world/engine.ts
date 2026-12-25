@@ -1,6 +1,6 @@
 // The camera, the sky, the water with its mirror, and the lens. What stands in the world is put in from outside.
 import * as THREE from "three";
-import { COMMON, DOWN, DRIFT_FRAG, DRIFT_VERT, FALL_FRAG, FALL_VERT, FULL, HALO_FRAG, HALO_VERT, HAZE, LENS, MIST_FRAG, MIST_VERT, PAL_N, PAPER_FRAG, PAPER_VERT, RAYS, SKY_BAKE, SKY_FRAG, SKY_VERT, UP, WATER_FRAG, WATER_VERT, way, wayD, wayX } from "./glsl";
+import { COMMON, DOWN, DRIFT_FRAG, DRIFT_VERT, FALL_FRAG, FALL_VERT, FULL, HALO_FRAG, HALO_VERT, HAZE, LENS, SOFT, MIST_FRAG, MIST_VERT, PAL_N, PAPER_FRAG, PAPER_VERT, RAYS, SKY_BAKE, SKY_FRAG, SKY_VERT, UP, WATER_FRAG, WATER_VERT, way, wayD, wayX } from "./glsl";
 import { rng, type Fall, type Lamp } from "./kit";
 import { LIGHTS, pack, type Light } from "./light";
 
@@ -35,18 +35,20 @@ export class Engine {
     uWay: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uVoid: { value: new THREE.Vector2(-1e9, -1e9) }, uBow: { value: new THREE.Vector4() }, // the line that is flown to a window and out behind it, and how far what stands on it has folded away
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uHush: { value: 0 }, // how far the sky steps back behind the towers
     uIf: { value: new THREE.Vector4(0, 0, 0, 0) }, uIfC: { value: new THREE.Vector3() }, uIfL: { value: new THREE.Vector4(0, 0, 0, 0) }, // 〜ば: where on the water the other country begins (x, z), how far it reaches, how bright its rim is; the glass below the water while the mirror is drawn; and the colour of its leaves
+    uFocus: { value: new THREE.Vector4(10, 3, 6, 0) }, // see blurry
     uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
-  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0 }; // moon: how near sun or moon has been drawn, 0 to 1, or how far it has turned away, down to -1
+  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0, soft: 0, night: 0 }; // moon: how near sun or moon has been drawn, 0 to 1, or how far it has turned away, down to -1
   scale = 1; // of the full resolution
   private main!: THREE.WebGLRenderTarget;
   private mirror!: THREE.WebGLRenderTarget;
   private skies: THREE.WebGLRenderTarget[] = [];
   private chain: THREE.WebGLRenderTarget[] = [];
   private rays!: THREE.WebGLRenderTarget;
+  private hazy: THREE.WebGLRenderTarget | null = null;
   private quad = new THREE.Mesh(tri());
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private fx: Record<"bake" | "down" | "up" | "rays" | "lens", THREE.ShaderMaterial>;
+  private fx: Record<"bake" | "down" | "up" | "rays" | "lens" | "soft", THREE.ShaderMaterial>;
   readonly sky: THREE.Mesh;
   readonly water: THREE.Mesh;
   readonly drift: THREE.Mesh;
@@ -73,8 +75,9 @@ export class Engine {
       down: f(DOWN, { uTex: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
       up: f(UP, { uTex: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }),
       rays: f(RAYS, { uTex: { value: null }, uAt: { value: new THREE.Vector3() }, uAsp: { value: 1 } }),
+      soft: f(SOFT, { uTex: { value: null }, uPx: { value: new THREE.Vector2() } }),
       lens: f(LENS, {
-        uTex: { value: null }, uBloom: { value: null }, uRays: { value: null }, uGrade: this.grade, uTime: this.u.uT, uBoost: { value: 0 },
+        uTex: { value: null }, uSoftT: { value: null }, uSoft: { value: 0 }, uNight: { value: 0 }, uBloom: { value: null }, uRays: { value: null }, uGrade: this.grade, uTime: this.u.uT, uBoost: { value: 0 },
         uFade: { value: 0 }, uDull: { value: 0 }, uFadeC: { value: new THREE.Vector3() }, uCentre: { value: new THREE.Vector2(0.5, 0.5) }, uAsp: { value: 1 },
       }),
     };
@@ -226,6 +229,8 @@ export class Engine {
     this.main?.dispose();
     this.mirror?.dispose();
     this.rays?.dispose();
+    this.hazy?.dispose();
+    this.hazy = null;
     this.chain.forEach((c) => c.dispose());
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
     this.main = new THREE.WebGLRenderTarget(W, H, { ...o, samples: this.samples });
@@ -375,6 +380,16 @@ export class Engine {
       up.transparent = true;
       this.pass(up, to);
     }
+    // What is behind the stage, or before it, is out of focus.
+    if (lens.uniforms.uSoft.value > 0 || this.lens.soft > 0) lens.uniforms.uSoft.value = this.lens.soft;
+    if (this.lens.soft > 0) {
+      const { width: W, height: H } = this.main, { soft } = this.fx, r = 0.0078 * Math.max(W, H) * Math.min(1.25, this.lens.soft);
+      this.hazy ??= new THREE.WebGLRenderTarget(Math.round(W / 2), Math.round(H / 2), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+      soft.uniforms.uTex.value = this.main.texture;
+      soft.uniforms.uPx.value.set(r / W, r / H);
+      this.pass(soft, this.hazy);
+      lens.uniforms.uSoftT.value = this.hazy.texture;
+    }
     const g = this.u.P.value;
     lens.uniforms.uTex.value = this.main.texture;
     lens.uniforms.uBloom.value = this.chain[1].texture;
@@ -384,6 +399,7 @@ export class Engine {
     lens.uniforms.uFade.value = this.lens.fade;
     lens.uniforms.uFadeC.value.set(this.lens.fadeC.r, this.lens.fadeC.g, this.lens.fadeC.b);
     lens.uniforms.uDull.value = this.lens.dull;
+    lens.uniforms.uNight.value = this.lens.night * Math.min(1, this.lens.soft);
     lens.uniforms.uAsp.value = cam.aspect;
     this.pass(lens, this.out?.() ?? null);
     this.after?.();
