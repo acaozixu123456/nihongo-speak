@@ -275,7 +275,7 @@ void main(){
   n+=(texture(uWaves,p*.24+vec2(uT*.02,uT*.045)).xy-.5)*.55*exp(-dist*.02);
   n*=AIR(i).w;
   // Above the clouds it is not water that flows there but light, and quicker.
-  float sky=AGND(i).a; if(sky>0.) n+=(texture(uWaves,vec2((vW.x-w)*.11,vW.z*.027-uT*.05)).xy-.5)*.35*sky*exp(-dist*.012);
+  float sky=AGND(i).a, in1=i>0&&AGND(0).a<=0.?smoothstep(0.,16.,-vW.z-uDoor):1.; if(sky>0.) n+=(texture(uWaves,vec2((vW.x-w)*.11,vW.z*.027-uT*.05)).xy-.5)*.35*sky*exp(-dist*.012);
   float foam=0.;
   for(int k=0;k<10;k++){ vec4 r=uRip[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3; float R=r.z*3.4; float q=(l-R)*2.2; float a=r.w*exp(-q*q*.35)*exp(-r.z*1.15); n+=d/l*sin(q*2.6)*a*.55; foam+=a*max(sin(q*2.6),0.)*.12; }
   // Under something held up in the air: rings run out from its foot, and the light that holds it lies on them.
@@ -294,7 +294,7 @@ void main(){
   m/=tw;
   vec3 deep=DEEP(i).rgb;
   vec3 L=SUN(i).xyz;
-  if(sky>0.) deep=starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky);
+  if(sky>0.) deep=mix(DEEP(0).rgb,starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky),in1);
   vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
   // Glitter where the light comes from.
   vec2 n3=n+(texture(uWaves,p*.71+vec2(-uT*.05,uT*.07)).xy-.5)*AIR(i).w*.8; vec3 H=normalize(L+v); vec3 N2=normalize(vec3(n3.x*1.5,1.,n3.y*1.5)); float sp=pow(max(dot(N2,H),0.),420.); c+=DISC(i).rgb*sp*.17*step(.001,SUN(i).a)*exp(-dist*.004)*smoothstep(4.,16.,dist);
@@ -302,7 +302,7 @@ void main(){
   e=uBurst.xyz-vW; d2=dot(e,e); c+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.012)*max(0.,1.+(n.x+n.y)*3.);
   c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held;
   // Its banks are cloud: mist lies over the shore.
-  if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; c=mix(c,ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15,smoothstep(8.2,12.4,sd+f-2.1)*.96); }
+  if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; c=mix(c,ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15,smoothstep(8.2,12.4,sd+f-2.1)*.96*in1); }
   float a=airOf(i,vec3(vW.x,.0,vW.z),dist);
   c=mix(c,hazeOf(i,-v),a*.96);
   o=vec4(c,1.);

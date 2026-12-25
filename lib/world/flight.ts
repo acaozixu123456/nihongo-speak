@@ -613,11 +613,12 @@ export class Flight {
     return this.rack.live && this.mode === "hang";
   }
   // The towers are up and near enough to be read.
-  // Boughs come out to either side when the glass has arrived: on the way there they would pass before the windows.
+  // Boughs come out to either side when the glass has arrived: on the way there they would pass before the windows. In
+  // the quick rounds one has answered before they have opened.
   protected bare = false;
   protected leafing() {
     const at = this.rack.s, s = at - this.hold;
-    if (!this.bare || !(this.mode === "seek" || this.mode === "hang") || s - (this.s - this.behind) > 2.2) return;
+    if (!this.bare || this.quickly || !(this.mode === "seek" || this.mode === "hang") || s - (this.s - this.behind) > 2.2) return;
     this.bare = false;
     // They frame what is looked at, so they stand by the line of sight, wherever the river turns in between.
     const turn = (wayX(-s) - wayX(-at)) / this.hold;
