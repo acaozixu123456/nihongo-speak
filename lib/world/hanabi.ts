@@ -41,8 +41,10 @@ function dots(sign: string): [number, number][] {
   const d = g.getImageData(0, 0, S, S).data, on: [number, number][] = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 130) on.push([x, y]);
   const out: [number, number][] = [];
-  let gap = Math.sqrt(on.length / 150);
-  for (let k = 0; k < 2600 && out.length < 170 && on.length; k++) {
+  // The more strokes it has, the finer it is drawn.
+  const fine = /[一-龯]/.test(sign) ? 1.75 : 1;
+  let gap = Math.sqrt(on.length / (150 * fine));
+  for (let k = 0; k < 2600 * fine && out.length < 170 * fine && on.length; k++) {
     if (k % 500 === 499) gap *= 0.8;
     const p = on[Math.floor(Math.random() * on.length)];
     if (out.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > gap)) out.push(p);
@@ -93,7 +95,7 @@ export class Hanabi {
     const at = T + rise;
     if (o.sign) {
       const ca = Math.cos(o.yaw ?? 0), sa = Math.sin(o.yaw ?? 0);
-      for (const [x, y] of dots(o.sign)) this.one(p, [x * r * 0.86 * 2.7 * ca, y * r * 0.86 * 2.7, x * r * 0.86 * 2.7 * -sa], at + Math.random() * 0.03, 2.5 + Math.random() * 0.5, c, c2, 0.62 * s, 2);
+      for (const [x, y] of dots(o.sign)) this.one(p, [x * r * 0.86 * 2.7 * ca, y * r * 0.86 * 2.7, x * r * 0.86 * 2.7 * -sa], at + Math.random() * 0.03, 2.5 + Math.random() * 0.5, c, c2, (dots(o.sign).length > 180 ? 0.46 : 0.62) * s, 2);
       // And a thin ring about it.
       for (let i = 0; i < 46; i++) {
         const a = (i / 46) * 6.283, k = r * 1.42 * 2;

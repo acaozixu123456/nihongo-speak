@@ -38,7 +38,7 @@ export class Engine {
     uFocus: { value: new THREE.Vector4(10, 3, 6, 0) }, // see blurry
     uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
-  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0, soft: 0, night: 0 }; // moon: how near sun or moon has been drawn, 0 to 1, or how far it has turned away, down to -1
+  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0, soft: 0, night: 0, lit: 0.72 }; // moon: how near sun or moon has been drawn, 0 to 1, or how far it has turned away, down to -1
   scale = 1; // of the full resolution
   private main!: THREE.WebGLRenderTarget;
   private mirror!: THREE.WebGLRenderTarget;
@@ -77,7 +77,7 @@ export class Engine {
       rays: f(RAYS, { uTex: { value: null }, uAt: { value: new THREE.Vector3() }, uAsp: { value: 1 } }),
       soft: f(SOFT, { uTex: { value: null }, uPx: { value: new THREE.Vector2() } }),
       lens: f(LENS, {
-        uTex: { value: null }, uSoftT: { value: null }, uSoft: { value: 0 }, uNight: { value: 0 }, uBloom: { value: null }, uRays: { value: null }, uGrade: this.grade, uTime: this.u.uT, uBoost: { value: 0 },
+        uTex: { value: null }, uSoftT: { value: null }, uSoft: { value: 0 }, uNight: { value: 0 }, uLit: { value: 0.72 }, uBloom: { value: null }, uRays: { value: null }, uGrade: this.grade, uTime: this.u.uT, uBoost: { value: 0 },
         uFade: { value: 0 }, uDull: { value: 0 }, uFadeC: { value: new THREE.Vector3() }, uCentre: { value: new THREE.Vector2(0.5, 0.5) }, uAsp: { value: 1 },
       }),
     };
@@ -400,6 +400,7 @@ export class Engine {
     lens.uniforms.uFadeC.value.set(this.lens.fadeC.r, this.lens.fadeC.g, this.lens.fadeC.b);
     lens.uniforms.uDull.value = this.lens.dull;
     lens.uniforms.uNight.value = this.lens.night * Math.min(1, this.lens.soft);
+    lens.uniforms.uLit.value = this.lens.lit;
     lens.uniforms.uAsp.value = cam.aspect;
     this.pass(lens, this.out?.() ?? null);
     this.after?.();

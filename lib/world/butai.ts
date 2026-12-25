@@ -6,12 +6,15 @@ import { DOGU } from "./dogu";
 import type { Engine } from "./engine";
 import { toGeo } from "./geo";
 import { COMMON, HAZE, PAPER_FRAG } from "./glsl";
-import { clamp, lasts, perform, pop, Show } from "./geki";
+import { Chochin, HALF_LINE, LINES, lineAt } from "./chochin";
+import { clamp, lasts, moment, perform, pop, Show } from "./geki";
 import { Company } from "./kami";
 import { Mesher, rgb, rng, type P3 } from "./kit";
 
-const DECK = 0.86, HALF = [4.9, 2.35] as const, SIZE = 1.25; // how high it lies, how far it reaches, how large they are on it
-const PLANK = [rgb(0xe2b483), rgb(0xd8a674), rgb(0xecc292), rgb(0xdcad7c)], RED = rgb(0xd8472c), DARK = rgb(0x8e2c24), GOLD = rgb(0xf0b850), PAPER = [rgb(0xff5c3a), rgb(0xfff0cc), rgb(0xffc04a)];
+export const DECK = 0.86;
+const HALF = [4.9, 2.35] as const, SIZE = 1.25; // how high it lies, how far it reaches, how large they are on it
+const PLANK = [rgb(0xe2b483), rgb(0xd8a674), rgb(0xecc292), rgb(0xdcad7c)], RED = rgb(0xd8472c), DARK = rgb(0x8e2c24), GOLD = rgb(0xf0b850);
+export const BACK = -HALF[1] - 0.15; // where the lanterns hang
 const DROP = 0.14, WAIT = 0.9, LEAVE = 0.2, STANDS = 0.93; // seconds until it has folded away, and before it is played once more
 
 // Its boards take the shadows of all that is on them.
@@ -36,8 +39,10 @@ export class Butai {
   private body: THREE.Mesh;
   private at = new THREE.Vector3();
   private base = new THREE.Matrix4();
-  private now: { verb: string; form: FormId | null; t: number } | null = null;
-  private next: { verb: string; form: FormId | null } | null = null;
+  private now: { verb: string; form: FormId | null; t: number; age: number } | null = null;
+  private next: { verb: string; form: FormId | null; from: number } | null = null;
+  readonly lamps: Chochin | null = null;
+  hung = false; // the lanterns are out, and all of them are to be seen, whatever is played
   private fall = 0;
   private gone = 0;
   up = 0; // 0: under the water, 1: there
@@ -64,16 +69,13 @@ export class Butai {
       }
       for (const y of [0.34, 0.72]) m.color(RED).box(0.09, 0.09, Z * 2 + 0.3, s * X, y, 0);
     }
-    // Lanterns on a line behind, for a feast; behind a photograph there are others.
-    const top = 5.7, zb = -Z - 0.15, line = (u: number): P3 => [-X - 0.1 + u * (X * 2 + 0.2), top - 0.95 * 4 * u * (1 - u), zb];
+    // Two lines from post to post behind, for the lanterns; behind a photograph there are others.
+    const zb = BACK;
     if (home === e.scene) {
-      for (const s of [-1, 1]) m.color(DARK).stick([s * (X + 0.1), -2, zb], [s * (X + 0.1), top + 0.25, zb], 0.1, 0.07, 7).lump(s * (X + 0.1), top + 0.3, zb, 0.12, 0.12, 0, 1);
-      for (let i = 0; i < 16; i++) m.color(DARK).stick(line(i / 16), line((i + 1) / 16), 0.018, 0.018, 4);
-      for (let i = 1; i < 10; i++) {
-        const [x, y, z] = line(i / 10), c = PAPER[i % 3];
-        m.color(rgb(0x3a2c34)).stick([x, y, z], [x, y - 0.12, z], 0.075, 0.075, 8);
-        m.color(c, 0.62).lathe([[0.08, -0.62], [0.2, -0.54], [0.25, -0.4], [0.25, -0.3], [0.2, -0.18], [0.08, -0.1]], 10, { x, y, z });
-        m.color(rgb(0x3a2c34)).stick([x, y - 0.62, z], [x, y - 0.68, z], 0.075, 0.075, 8);
+      for (const s of [-1, 1]) m.color(DARK).stick([s * HALF_LINE, -2, zb], [s * HALF_LINE, LINES[0][0] + 0.3, zb], 0.1, 0.07, 7).color(GOLD, 0.12).lump(s * HALF_LINE, LINES[0][0] + 0.38, zb, 0.13, 0.13, 0, 1);
+      for (const row of [0, 1]) for (let i = 0; i < 16; i++) {
+        const at = (k: number): P3 => { const x = -HALF_LINE + (k / 16) * HALF_LINE * 2; return [x, lineAt(row, x), zb]; };
+        m.color(DARK).stick(at(i), at(i + 1), 0.02, 0.02, 4);
       }
     }
     const mat = e.paper({ uShade: { value: this.shade.texture }, uShadeAt: { value: new THREE.Vector4(0, 0, (HALF[0] + 0.4) * 2, -(HALF[1] + 0.4) * 2) }, uFront: { value: 1e9 }, uFree: { value: new THREE.Vector4(0, 0, 0, 1) }, uShut: { value: 1 } });
@@ -85,6 +87,7 @@ export class Butai {
     this.group.visible = false;
     home.add(this.group);
     this.down.up.set(0, 0, -1);
+    if (home === e.scene) home.add((this.lamps = new Chochin(e)).group);
   }
   // Out in the water at x, z.
   put(x: number, z: number) {
@@ -93,10 +96,12 @@ export class Butai {
     (u.uFree.value as THREE.Vector4).set(x, 0, z, 1);
     (u.uShadeAt.value as THREE.Vector4).set(x, z, (HALF[0] + 0.4) * 2, -(HALF[1] + 0.4) * 2);
   }
-  play(verb: string, form: FormId | null) {
+  // brisk: without what leads up to it, since the next is about to be said.
+  play(verb: string, form: FormId | null, brisk = false) {
     this.gone = 0;
-    if (this.now && this.up > STANDS) (this.next = { verb, form }), (this.fall = DROP);
-    else (this.now = { verb, form, t: 0 }), (this.next = null);
+    const from = brisk && form ? Math.max(0, lasts(verb, form) * moment(verb) - 0.9) : 0;
+    if (this.now && this.up > STANDS) (this.next = { verb, form, from }), (this.fall = DROP);
+    else (this.now = { verb, form, t: from, age: 0 }), (this.next = null);
   }
   get playing() {
     return this.next ?? this.now;
@@ -122,6 +127,7 @@ export class Butai {
   // How much of it the glass takes in, across, and how far to the side its middle is.
   get view(): [number, number] {
     const f = this.playing?.form ?? "dic";
+    if (this.hung) return [9.7, 0];
     return f === "dic" || f === "nai" || f === "ren" || f === "imp" ? [7.4, 0] : f === "pot" ? [7.8, 0] : f === "ta" ? [8, 0] : f === "te" ? [8.8, 0.35] : f === "pass" || f === "caus" ? [8.9, -0.5] : [9.4, 0];
   }
   get where() {
@@ -130,24 +136,28 @@ export class Butai {
   step(dt: number) {
     const on = this.up > 0.01;
     this.group.visible = on;
+    const y = DECK - 2.4 * (1 - Math.min(1, this.up / 0.3)) ** 2;
+    if (this.lamps) this.lamps.k.value = 1 - this.e.lens.fade;
+    this.lamps?.step(dt, this.at.x, on ? y : DECK, this.at.z + BACK, this.hung && this.up > 0.9);
     if (!on) return;
-    const y = DECK - 2.4 * (1 - Math.min(1, this.up / 0.3)) ** 2, u0 = (this.body.material as THREE.ShaderMaterial).uniforms;
+    const u0 = (this.body.material as THREE.ShaderMaterial).uniforms;
     u0.uFree.value.set(this.at.x, y, this.at.z, 1);
     u0.uShut.value = 1 - clamp((this.up - 0.16) / 0.76);
     if (this.gone > 0 && (this.gone -= dt) <= 0) (this.now = null), (this.gone = 0);
     if (this.next) {
       this.fall -= dt;
-      if (this.fall <= 0) (this.now = { ...this.next, t: 0 }), (this.next = null);
+      if (this.fall <= 0) (this.now = { ...this.next, t: this.next.from, age: 0 }), (this.next = null);
     }
     this.co.begin();
     const p = this.now;
     // Nobody comes on before it lies there open.
-    if (p && (this.up > STANDS || p.t > 0)) {
+    if (p && (this.up > STANDS || p.age > 0)) {
       p.t += dt;
+      p.age += dt;
       const all = lasts(p.verb, p.form);
-      if (p.t > all + WAIT) (p.t = 0), this.onEnd?.();
+      if (p.t > all + WAIT) (p.t = p.age = 0), this.onEnd?.();
       // Out of the floor like the page of a book that is opened, and back into it.
-      const h = this.gone > 0 ? this.gone / LEAVE : this.next ? Math.max(0.001, this.fall / DROP) : Math.max(0.001, pop(Math.min(1, p.t / 0.3))) * Math.min(1, Math.max(0.001, (all + WAIT - p.t) / DROP));
+      const h = this.gone > 0 ? this.gone / LEAVE : this.next ? Math.max(0.001, this.fall / DROP) : Math.max(0.001, pop(Math.min(1, p.age / 0.3))) * Math.min(1, Math.max(0.001, (all + WAIT - p.t) / DROP));
       this.act(p.verb, p.form, Math.min(p.t, all), y, h);
     }
     this.co.end();
@@ -183,7 +193,9 @@ export class Butai {
   }
   destroy() {
     this.home.remove(this.group);
+    if (this.lamps) this.home.remove(this.lamps.group);
     this.co.destroy();
+    this.lamps?.destroy();
     this.shade.dispose();
     this.body.geometry.dispose();
     (this.body.material as THREE.Material).dispose();

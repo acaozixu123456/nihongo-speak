@@ -36,6 +36,6 @@ export function plotsOf(p: VerbsProgress, day: string): Plot[] {
   const g = grown(p);
   return VERB_LIST.map((v) => {
     const s = p.v[v.id];
-    return { id: v.id, climate: climateOf(v), has: inBits(g[v.id] ?? 0), days: s?.days ?? 0, fog: !!s?.due && s.due <= day && s.n > 0, known: !!v.known || !!s || !!g[v.id] };
+    return { id: v.id, climate: climateOf(v), has: inBits(g[v.id] ?? 0), days: s?.days ?? 0, fog: !!s?.due && s.due <= day && s.n > 0, known: !!v.known || !!s || !!g[v.id], feast: !!p.fire?.[v.id] };
   });
 }

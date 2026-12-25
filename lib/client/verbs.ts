@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { plant } from "@/lib/verbs-isles";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { BLACK, PLAIN,
-  FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
+  FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, play as playKey, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
 import { FOLDS, WAYS, flickOf, grow, verbsOf, type Link } from "@/lib/verbs-chain";
@@ -320,6 +320,7 @@ export const cutOnce = () => {
 // ---- 60 秒快弹 ----
 export type Quick = { v: Verb; tail: string; form: FormId };
 export const plainTail = (f: FormId) => PLAIN[f];
+export const shapeOf = (v: Verb, f: FormId) => playKey(v, plainTail(f), rightKey(v, f));
 // Whether anyone says it with nothing behind it. 遅れたくない is said, 遅れたい isn't.
 const said = (v: Verb, f: FormId) => f !== "tai" || [...v.frames.map((x) => FRAMES[x.id].tail), ...v.story.map((l) => l.tail)].some((t) => t.startsWith("たい"));
 export function quickDeck(p: VerbsProgress): Quick[] {
@@ -523,6 +524,18 @@ export function countCell(p0: VerbsProgress, form: FormId, v: Verb, took: number
   const c = p.c[k] ?? { ms: 0, n: 0, ok: 0, run: 0, at: 0 };
   const ms = took === null ? c.ms : c.ms ? Math.round(c.ms + (Math.min(took, 6000) - c.ms) / 6) : Math.round(Math.min(took, 6000));
   return { ...p, c: { ...p.c, [k]: { ms, n: c.n + 1, ok: c.ok + (took === null ? 0 : 1), run: took === null ? 0 : c.run + (c.run ? 0 : 1), at: Date.now() } } };
+}
+// Said freely, from memory, before the lanterns of its island. How long it took to think of it isn't known, so of its speed that
+// tells nothing.
+export function countSaid(p: VerbsProgress, v: Verb, form: FormId, clean: boolean): VerbsProgress {
+  const q = plant(p, v.id, form), k = cellKey(form, v.fam), c = q.c[k];
+  if (!clean) return q;
+  return addVerbDay(c?.ms ? { ...q, c: { ...q.c, [k]: { ...c, n: c.n + 1, ok: c.ok + 1, run: c.run + 1, at: Date.now() } } } : q, jstToday(), true, null);
+}
+// All its lanterns were lit in one go, in so many ms. clean: without a look at any of them, so the verb is known for today.
+export function countLit(p: VerbsProgress, v: Verb, ms: number, clean: boolean): VerbsProgress {
+  const was = p.fire?.[v.id], q = { ...p, fire: { ...p.fire, [v.id]: Math.min(was ?? ms, ms) } };
+  return clean ? { ...q, v: { ...q.v, [v.id]: { ...playedVerb(p.v[v.id], true, jstToday(), Date.now()), story: true } } } : q;
 }
 export const quickKey = (x: Quick) => rightKey(x.v, x.form);
 

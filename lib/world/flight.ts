@@ -2835,7 +2835,25 @@ export class Flight {
     e.setDrift("petal", 160, 0.8);
     this.shore = this.back("umi", 1, [560, 46, 900, 104]);
     e.lens.boost = e.lens.dull = e.lens.moon = 0;
-    return (this.gunto = new Gunto(e, plots, this.heroTex, this.bits, (name, k, rate) => this.band?.fx(name, k, { rate })));
+    return (this.gunto = new Gunto(e, plots, this.heroTex, this.bits, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait })));
+  }
+  // Every lantern of an island burns. How long the feast is comes back.
+  gala(forms: Parameters<Gunto["gala"]>[0], sign: string): number {
+    if (!this.gunto) return 0;
+    this.toLight("hanabi", 1.5);
+    return this.gunto.gala(forms, sign);
+  }
+  // For the lanterns: a string, or a drum.
+  twang(midi: number, vol = 0.5) {
+    this.band?.twang(midi, vol);
+  }
+  beat(name: "boom" | "wood" | "clang" | "fizz" | "gold" | "gust", vol = 0.4, rate = 1, wait = 0) {
+    this.band?.fx(name, vol, { rate, at: this.clock + wait });
+  }
+  galaOver() {
+    if (!this.gunto) return;
+    this.gunto.still();
+    this.toLight("shima", 1.4);
   }
   ashore() {
     const a = this.ashoreAs;

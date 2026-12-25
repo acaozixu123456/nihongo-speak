@@ -46,6 +46,12 @@ export function Form({ s, tone, late }: { s: Shape; tone: "ok" | "ink"; late?: b
   );
 }
 
+// As much of it as stays, and an empty box for the rest: 飲[〜て].
+export function Blank({ s, label }: { s: Shape; label: string }) {
+  const n = s.src.startsWith("来") ? s.src.indexOf("}") + 1 || 1 : s.src.length - s.tail.length - s.hit.length;
+  return <span className="fw-form"><Tiles src={s.src.slice(0, n)} /><i className="fw-blank">{label}</i></span>;
+}
+
 // The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; 遊[ん]だ,
 // waiting for its window, when it is shown; and the same once it is right, or is being judged. known, given: whether the
 // verb and its ending are told; a verb that has to be found stands there in Chinese. fresh: it is told only now. set: it
