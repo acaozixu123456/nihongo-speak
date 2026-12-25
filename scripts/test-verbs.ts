@@ -3,7 +3,7 @@
 import { VERBS } from "../content/verbs";
 import { plain, rich } from "../lib/kintsugi-model";
 import {
-  FORMS, KEYS, VERB, VERB_LIST, accepted, formOf, frameAsk, fullSrc, hearings, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
+  FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
 
@@ -62,6 +62,19 @@ for (const v of VERB_LIST) {
     if (process.argv[2] === "all") console.log(`${plain(full)}\t${a.zh}\t${accepted(a).slice(1).map((t) => shape(v, t).ja).join(" ")}`);
   }
 }
+
+// Found from what it means alone: the right window is always there, no two say the same, and how they stand says nothing
+// about the row of the verb.
+for (const v of VERB_LIST)
+  for (const ask of [...v.story.map((_, i) => lineAsk(v, i)), ...v.frames.map((f) => frameAsk(v, f.id))])
+    for (let pick = 0; pick < 9; pick++) {
+      const { keys, row } = hungBlind(ask, null, pick), right = rightKey(v, ask.form);
+      if (!keys.includes(right)) fail(`${v.id} ${ask.tail}: hung without ${right}`);
+      if (keys.some(isOther) !== !!row) fail(`${v.id} ${ask.tail}: a tower without its row`);
+      const says = keys.map((k) => (isOther(k) ? row![OTHERS.indexOf(k)] : play(v, ask.tail, k).hit || "−"));
+      if (new Set(says).size !== says.length) fail(`${v.id} ${ask.tail}: twice the same: ${says.join("")}`);
+      if (row && !v.id.endsWith("る") && v.cls === "5" && row.includes(v.id.at(-1)!)) fail(`${v.id} ${ask.tail}: two of its own row`);
+    }
 
 // Getting quicker, and coming back after longer and longer gaps.
 let c = playedCell(undefined, true, 3000, 1);

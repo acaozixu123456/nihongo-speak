@@ -9,6 +9,11 @@ export const KEYS = ["a", "i", "u", "e", "o", "tsu", "n", "ii", "ped"] as const;
 export type Key = (typeof KEYS)[number];
 export const WHITE: Key[] = ["a", "i", "u", "e", "o"];
 export const BLACK: Key[] = ["tsu", "n", "ii"];
+// The windows of a tower that stands there for another verb: a row that isn't this one's.
+export const OTHERS = ["xa", "xi", "xu", "xe", "xo"] as const;
+export type Other = (typeof OTHERS)[number];
+export type Pane = Key | Other;
+export const isOther = (k: Pane): k is Other => k[0] === "x";
 export type VerbClass = "5" | "1" | "s" | "k";
 
 // What is being practised, as the learner thinks of it: the ending. eg: how it is shown (飲む).
@@ -110,6 +115,17 @@ export const lastOf = (v: Verb): Src => (v.cls === "k" ? v.src : v.cls === "s" ?
 export function hung(v: Verb, form: FormId | null): Key[] {
   const x = !form || FORMS[form].row === "x";
   return KEYS.filter((k) => (k === "ped" ? v.id.endsWith("る") : x || !BLACK.includes(k)));
+}
+
+// The windows for a verb that has to be found from what it means: its own row would give it away. Before て and た, where
+// the row says nothing, a row stands there that is right for す only; otherwise its own beside another one's.
+export function hungBlind(a: Ask, form: FormId | null, pick: number): { keys: Pane[]; row: string[] | null } {
+  const own = columnOf(a.v), right = rightKey(a.v, a.form), keys = hung(a.v, form);
+  if (a.v.cls === "s" || a.v.cls === "k") return { keys, row: null };
+  if (FORMS[a.form].row === "x") return right === "i" ? { keys: [...WHITE, ...BLACK, "ped"], row: null } : { keys: [...BLACK, "ped", ...OTHERS], row: ROWS["す"] };
+  if (a.v.id.endsWith("る")) return { keys, row: null };
+  const rows = Object.values(ROWS).filter((r) => r[2] !== own[2] && r[2] !== "ぬ");
+  return { keys: [...WHITE, ...OTHERS], row: rows[pick % rows.length] };
 }
 
 export type Shape = { key: Key; hit: string; tail: string; src: Src; ja: string; kana: string };

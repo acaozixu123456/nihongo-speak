@@ -51,6 +51,10 @@ export class Dragon {
   get here() {
     return this.mode !== "off";
   }
+  // Near, and the greatest thing in the picture.
+  get near() {
+    return this.mode !== "off" && this.mode !== "far";
+  }
   private place = (p: P3): P3 => this.sky.world(this.s + p[2], p[0], p[1]);
   rise(s: number, dye: number) {
     this.mode = "rise";

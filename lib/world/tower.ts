@@ -3,7 +3,7 @@
 // three, on a stone foot; and verbs that only drop their る go through the gate in that foot. Whoever is right flies in at
 // that storey's paper window, down the hall behind it and out at the back.
 import * as THREE from "three";
-import type { Key } from "@/lib/verbs-model";
+import { OTHERS, type Key, type Pane } from "@/lib/verbs-model";
 import { COMMON, HAZE, TOWER_VERT, WINDOW_FRAG, WINDOW_VERT, wayD, wayX } from "./glsl";
 import type { Engine } from "./engine";
 import { toGeo } from "./geo";
@@ -11,22 +11,39 @@ import { GROW, Mesher, mix, rgb, rng, type P3, type RGB } from "./kit";
 import type { Country } from "./land";
 import { chochin } from "./things";
 
-// A window: where its middle is, how far in front of the tower's own middle, how wide and high; and its storey.
-export type Seat = { x: number; y: number; z: number; w: number; h: number; y0: number; deep: number };
-type Storey = { key: Key; cx: number; y0: number; w: number; h: number };
+// A window: where its middle is, how far in front of the middle of the rack, how wide and high; and its storey.
+export type Seat = { x: number; y: number; z: number; w: number; h: number; y0: number; back: number }; // back: where its hall ends
+type Storey = { key: Pane; cx: number; y0: number; w: number; h: number };
 const WALL = 3.72, SILL = 0.42, PANE = 3.02; // of a storey: the wall, the window's foot, its height
 const pile = (cx: number, y: number, rows: [Key, number, number][]): Storey[] => rows.map(([key, w, h]) => ((y += h), { key, cx, y0: y - h, w, h }));
 const FIVE = pile(4.1, 1.5, [["o", 9.2, 5.3], ["e", 8.6, 5], ["u", 8, 4.9], ["i", 7.4, 4.8], ["a", 6.8, 4.8]]);
 const FOOT = 5.5; // of the tower of three
 const THREE_ = pile(-7.1, FOOT, [["ii", 6.6, 4.9], ["n", 6.1, 4.7], ["tsu", 5.6, 4.7]]);
 const GATE: Storey = { key: "ped", cx: -7.1, y0: 0.5, w: 6.8, h: 5 };
-const ALL = [...FIVE, ...THREE_, GATE];
-const ORDER = ALL.map((s) => s.key);
+// A second tower of five, for a verb that has to be found from its meaning: the row in it belongs to another one.
+const SECOND: Storey[] = FIVE.map((s, i) => ({ ...s, key: OTHERS[4 - i] }));
+const ALL = [...FIVE, ...THREE_, GATE, ...SECOND];
+const ORDER: Pane[] = ALL.map((s) => s.key);
 const paneW = (s: Storey) => (s.key === "ped" ? 4.4 : s.w * 0.74);
-export const SEAT = Object.fromEntries(ALL.map((s) => [s.key, { x: s.cx, y: s.y0 + SILL + PANE / 2, z: s.w / 2, w: paneW(s), h: PANE, y0: s.y0, deep: s.w }])) as Record<Key, Seat>;
 export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
-export const SPAN = { left: -12.4, right: 11, top: 26.6 }; // how much of the picture they need
+// How they stand this time: the middle of the high one, of the low one or of the second high one, to the side and
+// towards the glass; how high the glass hangs before them; how far they are turned.
+type Spot2 = readonly [x: number, z: number];
+type Stage = { high: Spot2; low: Spot2; twin: Spot2; eye: number; turn: number };
+export const STAGES = {
+  front: { high: [4.1, 0], low: [-7.1, 0], twin: [-9.1, -5], eye: 7, turn: 0 },
+  // From just over the water, the low one near and before the other.
+  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-8.2, 2], eye: 3.4, turn: 0 },
+  // From up in the air, the low one behind.
+  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-9.6, -7], eye: 12.5, turn: -0.1 },
+  // Round a bend: one sees their sides.
+  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-8.2, 3], eye: 6, turn: 0.17 },
+} satisfies Record<string, Stage>;
+export type StageId = keyof typeof STAGES;
+const HOLD = 41; // about how far off the glass waits
 const BLACK: Key[] = ["tsu", "n", "ii"];
+export type Labels = Partial<Record<Pane, string>>;
+const KEYS: Pane[] = [...FIVE, ...THREE_, GATE].map((s) => s.key);
 export type PaneState = 0 | 1 | 2 | 3 | 4; // calm, right, wrong, this one, look here
 
 type Mural = "gold" | "moon" | "maple" | "snow" | "stars" | "dawn" | "waves";
@@ -492,8 +509,9 @@ function gate(m: Mesher, S: Style, i: number) {
   hall(m, S, W, pw, 0, top, i);
   m.lamp([0, 2.4, W + 1.2], 1.2, 7, [1, 0.62, 0.28], 0);
 }
-type Part = "five" | "three" | "gate" | "plain" | "cap";
-const PARTS: Record<Part, (m: Mesher, S: Style) => void> = {
+type Part = "five" | "three" | "gate" | "plain" | "cap" | "second";
+type Made = Exclude<Part, "second">;
+const PARTS: Record<Made, (m: Mesher, S: Style) => void> = {
   five: (m, S) => {
     rampart(m, S, FIVE[0].cx, FIVE[0].w + 1.5, FIVE[0].y0, 0, { flare: 0.7 });
     FIVE.forEach((s, i) => storey(m, S, s, i, i < 4 ? { inner: FIVE[i + 1].w / 2 + 0.66, rise: s.h - WALL + 0.02 } : { inner: 0.6, rise: 3.1 }));
@@ -516,13 +534,14 @@ const PARTS: Record<Part, (m: Mesher, S: Style) => void> = {
   },
 };
 
-type Built = { geo: Record<Part, THREE.BufferGeometry>; halo: Record<Part, THREE.InstancedBufferGeometry> };
+type Built = { geo: Record<Made, THREE.BufferGeometry>; halo: Record<Made, THREE.InstancedBufferGeometry> };
+const SHOWN: [Part, Made, 0 | 1 | 2][] = [["five", "five", 0], ["three", "three", 1], ["gate", "gate", 1], ["plain", "plain", 1], ["cap", "cap", 1], ["second", "five", 2]];
 const KEPT = new Map<Country, Built>();
 export class Rack {
   readonly group = new THREE.Group();
   readonly at = new THREE.Vector3();
   s = 0; // how far along the river its middle is
-  keys: Key[] = [...ORDER];
+  keys: Pane[] = [...ORDER];
   live = false;
   private turn = { value: new THREE.Vector2(1, 0) };
   private pos = { value: new THREE.Vector4() };
@@ -533,8 +552,15 @@ export class Rack {
   private how: THREE.InstancedBufferAttribute;
   private cv = document.createElement("canvas");
   private tex: THREE.CanvasTexture;
-  private mat: THREE.ShaderMaterial;
-  private glow: THREE.ShaderMaterial;
+  // Of the high tower, the low one, and the second high one.
+  private mats: THREE.ShaderMaterial[];
+  private glows: THREE.ShaderMaterial[];
+  private spots = [0, 0, ORDER.indexOf("xo")].map((first) => ({ value: new THREE.Vector4(0, 0, first, 0) }));
+  private iAt: THREE.InstancedBufferAttribute;
+  private iSize: THREE.InstancedBufferAttribute;
+  private seats = {} as Record<Pane, Seat>;
+  eye = 7;
+  span = { left: -12.4, right: 11, top: 26.6 }; // how much of the picture they need, in metres where the rack stands
   private parts = {} as Record<Part, THREE.Group>;
   private of: Country | null = null;
   private fall = 0;
@@ -551,9 +577,12 @@ export class Rack {
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
     const own = { uRack: this.pos, uTurn: this.turn, uRise: this.rise, uFloor: this.floors };
-    this.mat = e.paper(own);
-    this.mat.vertexShader = COMMON + TOWER_VERT;
-    this.glow = e.glow(TOWER_HALO, HALO_IN, own);
+    this.mats = this.spots.map((uAt) => {
+      const m = e.paper({ ...own, uAt });
+      m.vertexShader = COMMON + TOWER_VERT;
+      return m;
+    });
+    this.glows = this.spots.map((uAt) => e.glow(TOWER_HALO, HALO_IN, { ...own, uAt }));
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -563,12 +592,13 @@ export class Rack {
       g.setAttribute(n, a);
       return a;
     };
-    mk("iAt", (s) => [s.cx, s.y0, SEAT[s.key].y - s.y0, s.w / 2 + (s.key === "ped" ? 0.3 : 0.02)]);
-    mk("iSize", (s, i) => [paneW(s) / 2, PANE / 2, i, s.w]);
+    this.iAt = mk("iAt", (s) => [s.cx, s.y0, SILL + PANE / 2, s.w / 2 + (s.key === "ped" ? 0.3 : 0.02)]);
+    this.iSize = mk("iSize", (s, i) => [paneW(s) / 2, PANE / 2, i, 0]);
     this.how = mk("iHow", () => [0, 0, 0, 0]);
     const panes = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + WINDOW_VERT, fragmentShader: COMMON + HAZE + WINDOW_FRAG, uniforms: { ...e.u, ...own, uSigns: { value: this.tex }, uDim: this.dim } }));
     panes.frustumCulled = false;
-    for (const p of Object.keys(PARTS) as Part[]) this.group.add((this.parts[p] = new THREE.Group()));
+    for (const [p] of SHOWN) this.group.add((this.parts[p] = new THREE.Group()));
+    this.place("front", false);
     this.group.add(panes);
     this.group.visible = false;
   }
@@ -579,7 +609,7 @@ export class Rack {
     let b = KEPT.get(c);
     if (!b) {
       b = { geo: {}, halo: {} } as Built;
-      for (const p of Object.keys(PARTS) as Part[]) {
+      for (const p of Object.keys(PARTS) as Made[]) {
         const m = new Mesher(rng(17));
         PARTS[p](m, STYLE[c]);
         const raw = m.raw();
@@ -590,16 +620,51 @@ export class Rack {
       }
       KEPT.set(c, b);
     }
-    for (const p of Object.keys(PARTS) as Part[]) {
-      const a = new THREE.Mesh(b.geo[p], this.mat), h = new THREE.Mesh(b.halo[p], this.glow);
+    for (const [p, made, n] of SHOWN) {
+      const a = new THREE.Mesh(b.geo[made], this.mats[n]), h = new THREE.Mesh(b.halo[made], this.glows[n]);
       h.renderOrder = 60;
       a.frustumCulled = h.frustumCulled = false;
       this.parts[p].clear();
       this.parts[p].add(a, h);
     }
   }
+  // Which of them stand where, for the windows there are this time. flip: as in a mirror. swap: the two high ones change
+  // places. Before set, since how far off the glass waits hangs on it.
+  place(id: StageId, flip: boolean, keys: Pane[] = KEYS, swap = false) {
+    const g: Stage = STAGES[id], f = flip ? -1 : 1, mid = -1.5, at = ([x, z]: Spot2): [number, number] => [flip ? 2 * mid - x : x, z];
+    const five = keys.includes("a"), other = keys.includes("xa"), two = five && other;
+    const high = at(g.high), low = at(g.low), twin = at(g.twin);
+    const spots = [two && swap ? twin : high, low, two ? (swap ? high : twin) : high], base = [FIVE[0].cx, GATE.cx, FIVE[0].cx];
+    spots.forEach(([x, z], i) => this.spots[i].value.set(x - base[i], z, this.spots[i].value.z, 0));
+    this.phi = g.turn * f;
+    this.eye = g.eye;
+    const c = Math.cos(this.phi), n = Math.sin(this.phi), span = { left: 1e9, right: -1e9, top: 0 };
+    ALL.forEach((s, i) => {
+      const [x, z] = spots[i < 5 ? 0 : i < 9 ? 1 : 2], q = z + s.w / 2;
+      this.iAt.setX(i, x);
+      this.iSize.setW(i, z);
+      this.seats[s.key] = { x: x * c + z * n, y: s.y0 + SILL + PANE / 2, z: q * c - x * n, w: paneW(s), h: PANE, y0: s.y0, back: (z - s.w / 2) * c - x * n };
+      if (!keys.includes(s.key)) return;
+      const k = HOLD / (HOLD - z), half = (s.w / 2 + 2) * k, m = x * c * k;
+      span.left = Math.min(span.left, m - half);
+      span.right = Math.max(span.right, m + half);
+      span.top = Math.max(span.top, g.eye + (s.y0 + WALL + 1.6 - g.eye) * k);
+    });
+    // Alone, it leaves room beside it for the land.
+    if (!keys.some((k) => (five || other ? k === "ped" || BLACK.includes(k as Key) || two : false))) flip ? (span.right = 9.4) : (span.left = -12.4);
+    this.span = span;
+    this.iAt.needsUpdate = this.iSize.needsUpdate = true;
+  }
+  private phi = 0;
+  // The windows that can be asked for here.
+  get all(): Seat[] {
+    return ORDER.filter((k) => (k[0] === "x" ? this.keys.includes(k) : true)).map((k) => this.seats[k]);
+  }
+  seat(k: Pane): Seat {
+    return this.seats[k];
+  }
   // labels: what each is, for this verb. keys: the windows there are this time.
-  set(s: number, labels: Record<Key, string>, keys: Key[] = ORDER, blank = false, o: { c?: Country; quick?: boolean } = {}) {
+  set(s: number, labels: Labels, keys: Pane[] = KEYS, blank = false, o: { c?: Country; quick?: boolean } = {}) {
     this.dress(o.c ?? "haru");
     this.s = s;
     this.live = true;
@@ -607,10 +672,10 @@ export class Rack {
     this.rise.value = 0;
     this.quick = o.quick ? 2.3 : 1;
     this.fall = 0;
-    const z = -s, m = wayD(z), l = 1 / Math.hypot(1, m);
+    const z = -s, a = Math.atan(wayD(z)) + this.phi;
     this.at.set(wayX(z), 0, z);
     this.pos.value.set(this.at.x, 0, z, 0);
-    this.turn.value.set(l, m * l);
+    this.turn.value.set(Math.cos(a), Math.sin(a));
     this.broken.fill(0);
     this.state.fill(0);
     this.hot.fill(0);
@@ -619,15 +684,17 @@ export class Rack {
     this.label(labels, blank);
     this.group.visible = true;
   }
-  hang(keys: Key[]) {
+  hang(keys: Pane[]) {
     this.keys = keys;
+    this.parts.five.visible = keys.includes("a");
+    this.parts.second.visible = keys.includes("xa");
     const b = BLACK.some((k) => keys.includes(k)), p = keys.includes("ped");
     this.parts.three.visible = b;
     this.parts.gate.visible = p;
     this.parts.plain.visible = b && !p;
     this.parts.cap.visible = p && !b;
   }
-  label(labels: Record<Key, string>, blank = false) {
+  label(labels: Labels, blank = false) {
     const g = this.cv.getContext("2d")!, S = 256;
     g.fillStyle = "#000";
     g.fillRect(0, 0, 1024, 1024);
@@ -636,7 +703,7 @@ export class Rack {
     g.textBaseline = "middle";
     ORDER.forEach((k, i) => {
       if (blank) return;
-      const t = labels[k], x = (i % 4) * S + S / 2, y = Math.floor(i / 4) * S + S / 2;
+      const t = labels[k] ?? "", x = (i % 4) * S + S / 2, y = Math.floor(i / 4) * S + S / 2;
       g.save();
       g.beginPath();
       g.rect(x - S / 2, y - S / 2, S, S);
@@ -659,7 +726,7 @@ export class Rack {
     });
     this.tex.needsUpdate = true;
   }
-  mark(k: Key, s: PaneState) {
+  mark(k: Pane, s: PaneState) {
     const i = ORDER.indexOf(k);
     if (s === 2) this.floors.value[i].w = 1;
     this.state[i] = s;
@@ -669,7 +736,7 @@ export class Rack {
     this.only = false;
   }
   // Under the finger, at once: the paper is pressed in and flares up. alone: the rest of the tower goes dark for it.
-  touch(k: Key, alone = false) {
+  touch(k: Pane, alone = false) {
     this.hot[ORDER.indexOf(k)] = 1;
     this.only = alone;
     if (alone) ORDER.forEach((o, i) => o !== k && (this.floors.value[i].x *= 0.6));
@@ -677,13 +744,13 @@ export class Rack {
   dimmed(k: number) {
     this.dim.value = k;
   }
-  tear(k: Key) {
+  tear(k: Pane) {
     this.broken[ORDER.indexOf(k)] = 0.001;
   }
   // The middle of a window in the world.
-  where(k: Key): P3 {
-    const s = SEAT[k], t = this.turn.value;
-    return [this.at.x + s.x * t.x + s.z * t.y, s.y, this.at.z - s.x * t.y + s.z * t.x];
+  where(k: Pane): P3 {
+    const i = ORDER.indexOf(k), x = this.iAt.getX(i), z = this.iSize.getW(i) + ALL[i].w / 2, t = this.turn.value;
+    return [this.at.x + x * t.x + z * t.y, this.seats[k].y, this.at.z - x * t.y + z * t.x];
   }
   // It folds itself away.
   drop() {
@@ -718,8 +785,8 @@ export class Rack {
   }
 }
 const TOWER_HALO = /* glsl */ `
-in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack; uniform vec2 uTurn; uniform float uRise; out vec2 vQ; out vec3 vC; out vec3 vW;
-void main(){ vec3 l=at.xyz; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
+in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise; out vec2 vQ; out vec3 vC; out vec3 vW;
+void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 const HALO_IN = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;

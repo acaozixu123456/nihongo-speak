@@ -69,8 +69,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-err { font-family: var(--sans); font-size: 14px; animation: none; }
 @keyframes fw-song { 0% { opacity: 0; transform: translateY(8px); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .fw-combo { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 3.4dvh); color: #fff; text-shadow: 0 2px 12px var(--shade), 0 0 2px var(--shade); pointer-events: none; animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 100% 60%; }
-.fw-combo b, .fw-count { font-family: var(--min); font-size: 46px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.fw-combo span { font-size: 17px; font-weight: 700; margin-left: 3px; }
+.fw-combo b, .fw-count { font-family: var(--min); font-size: 28px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fw-combo span { font-size: 14px; font-weight: 700; margin-left: 3px; }
 .fw .fw-count { position: absolute; z-index: 4; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 7px); text-align: center; font-size: 44px; color: #fff; text-shadow: 0 2px 14px var(--shade); pointer-events: none; animation: fw-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
 .fw-tamed svg { width: 42px; height: 32px; filter: drop-shadow(0 1px 5px var(--shade)); }
 .fw-tamed { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 4px 0 8px; }
@@ -78,8 +78,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-dragons { display: inline-flex; align-items: center; gap: 3px; margin-left: 16px; }
 /* The longer the run, the more it burns */
 .fw-combo[data-rank="1"] b { color: #ffe9b8; }
-.fw-combo[data-rank="2"] b { font-size: 58px; color: #ffc861; text-shadow: 0 0 16px rgba(255, 120, 20, 0.85), 0 2px 12px var(--shade); }
-.fw-combo[data-rank="3"] b { font-size: 72px; color: #fff2c2; text-shadow: 0 0 3px #b3260a, 0 0 9px #c22a08, 0 0 28px rgba(255, 70, 10, 0.95), 0 3px 16px var(--shade); }
+.fw-combo[data-rank="2"] b { color: #ffc861; text-shadow: 0 0 16px rgba(255, 120, 20, 0.85), 0 2px 12px var(--shade); }
+.fw-combo[data-rank="3"] b { color: #fff2c2; text-shadow: 0 0 3px #b3260a, 0 0 9px #c22a08, 0 0 28px rgba(255, 70, 10, 0.95), 0 3px 16px var(--shade); }
 @keyframes fw-pop { from { transform: scale(1.5); opacity: 0.4; } }
 /* The sheet with the sentence */
 .fw .fw-card { position: relative; display: block; width: 100%; border-radius: 6px; padding: 13px 18px 11px; text-align: center; background: repeating-linear-gradient(94deg, rgba(150, 120, 70, 0.028) 0 2px, rgba(255, 255, 255, 0) 2px 7px), radial-gradient(120% 140% at 20% 0, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 60%), linear-gradient(var(--washi), var(--washi2)); box-shadow: 0 18px 34px -12px rgba(14, 18, 48, 0.75), 0 2px 5px rgba(14, 18, 48, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.75); }
@@ -219,6 +219,10 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 
 /* 连发 */
 .fw-card.volley { min-height: 142px; display: flex; flex-direction: column; justify-content: center; }
+/* The name of it first; then it makes way for what comes up out of the water. */
+.fw-card.volley.rise { min-height: 0; padding-block: 8px; }
+.fw-card.volley.rise .fw-shout { animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both, fw-yield 0.3s 0.85s ease-in-out forwards; }
+@keyframes fw-yield { to { font-size: 24px; } }
 .fw-card.volley.off { opacity: 0; transform: perspective(900px) translateY(-50px) rotateX(-60deg); }
 .fw .fw-quick { font-size: 32px; line-height: 1.6; display: flex; align-items: center; justify-content: center; gap: 12px; animation: fw-quick 0.14s ease-out; }
 .fw-quick .fw-chip { font-size: 17px; }
@@ -330,7 +334,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
   .fw .fw-line { font-size: 21px; line-height: 1.6; }
   .fw-under { min-height: 36px; }
   .fw .fw-orb { width: 68px; height: 68px; }
-  .fw-combo b { font-size: 36px; }
   .fw-count b { font-size: 48px; }
   .fw .meet .kg-ja { font-size: 38px; }
   .fw .fw-card.meet { padding: 12px; }
