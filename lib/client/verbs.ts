@@ -352,6 +352,27 @@ export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
   }
   return out;
 }
+// 千门: one verb of five steps with six endings, and then one ending with six verbs, those that come slowest or were never
+// right before the others. Never in a row that can be guessed: the same door seldom twice running, nor two in turns.
+const ALWAYS: FormId[] = ["nai", "te", "masu", "ta"]; // every verb takes these
+export function gateDeck(p: VerbsProgress, of = 6): Quick[][] {
+  const open = openForms(p).filter((f) => f !== "dic"), vs = pool(p);
+  const fits = (v: Verb, f: FormId) => said(v, f) && (ALWAYS.includes(f) || can(v, p).some((c) => c.form === f));
+  const make = (v: Verb, form: FormId): Quick => ({ v, form, tail: PLAIN[form] });
+  const doors = (qs: Quick[]) => new Set(qs.map(quickKey)).size, weak = (qs: Quick[]) => qs.reduce((n, q) => n + 3 - lv(p, q.form, q.v), 0) / Math.max(1, qs.length);
+  const line = (all: Quick[]) => {
+    const dull = (qs: Quick[]) => qs.reduce((n, q, i) => n + (i && quickKey(qs[i - 1]) === quickKey(q) ? 3 : 0) + (i > 2 && quickKey(qs[i - 2]) === quickKey(q) && quickKey(qs[i - 3]) === quickKey(qs[i - 1]) ? 2 : 0), 0);
+    return Array.from({ length: 24 }, () => shuffle(all)).sort((a, b) => dull(a) - dull(b))[0];
+  };
+  const best = (sets: Quick[][]) => sets.filter((s) => s.length > 4 && doors(s) > 1).map((s) => ({ s, k: Math.min(4, doors(s)) * 1.3 + weak(s) + Math.random() * 1.6 })).sort((a, b) => b.k - a.k)[0]?.s;
+  const one = best(vs.filter((v) => v.cls === "5").map((v) => shuffle(open.filter((f) => fits(v, f)).map((f) => make(v, f))).sort((a, b) => lv(p, a.form, a.v) - lv(p, b.form, b.v)).slice(0, of)));
+  const many = best(open.map((f) => {
+    // One of each kind first, so that no two of them end alike.
+    const all = shuffle(vs.filter((v) => v !== one?.[0].v && fits(v, f)).map((v) => make(v, f))), kinds = all.filter((q, i) => all.findIndex((o) => o.v.fam === q.v.fam) === i);
+    return [...kinds, ...all.filter((q) => !kinds.includes(q))].slice(0, of);
+  }));
+  return one && many ? [line(one), line(many)] : [];
+}
 // 登天: a word that grows. Of all the ways it can, one whose steps are practice of what has come right already, the slowest
 // first, with at most one new; never one of the last few, but one that slipped the last time comes again.
 const GROWN = "nihongo-speak:senba-grown";
@@ -417,8 +438,8 @@ export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
 }
 // 一指成词: three words, each step of them one move of the finger; the shortest first. What was folded the longest ago comes first.
 const FOLDED = "nihongo-speak:senba-fold";
-export type Folded = { n: number; last: string[]; go: number; tour: number }; // go: with which of the stages the next flight begins; tour: how many there were, for the way it takes
-const NONE: Folded = { n: 0, last: [], go: 0, tour: 0 };
+export type Folded = { n: number; last: string[]; go: number; tour: number; gated: number }; // go: with which of the stages the next flight begins; tour: how many there were, for the way it takes
+const NONE: Folded = { n: 0, last: [], go: 0, tour: 0, gated: 0 };
 export function readFolded(): Folded {
   try {
     return { ...NONE, ...(JSON.parse(localStorage.getItem(FOLDED) ?? "null") as Folded | null) };
