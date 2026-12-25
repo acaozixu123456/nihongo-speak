@@ -302,6 +302,18 @@ export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
   while (from.length > 1 && out.length < 60) out.push(...shuffle(from).filter((v, i) => i || v !== out.at(-1)?.v).map((v) => ({ v, form, tail: PLAIN[form] })));
   return out;
 }
+// 登天: one verb in three forms, a different window for each. A verb whose kana moves, met before, and of its endings those
+// that have come right already, the slowest first; at most one of the three is new.
+export function climbDeck(p: VerbsProgress): Quick[] {
+  const forms = openForms(p).filter((f) => f !== "dic");
+  const tries = shuffle(pool(p).filter((v) => v.cls === "5")).map((v) => {
+    const of = shuffle(forms).map((form) => ({ v, form, tail: PLAIN[form], n: lv(p, form, v) })), used = new Set<Key>();
+    const got = of.sort((a, b) => (a.n ? a.n : 4) - (b.n ? b.n : 4)).filter((x) => !used.has(rightKey(v, x.form)) && used.add(rightKey(v, x.form))).slice(0, 3);
+    return { got, k: got.filter((x) => x.n).length * 2 + (v.known ? 1 : 0) };
+  });
+  const best = tries.filter((t) => t.got.length === 3 && t.got.filter((x) => x.n).length > 1).sort((a, b) => b.k - a.k)[0];
+  return best ? shuffle(best.got).map(({ v, form, tail }) => ({ v, form, tail })) : [];
+}
 // A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it
 // can make a time better, never settle it.
 export function countQuick(p: VerbsProgress, x: Quick, took: number | null): VerbsProgress {

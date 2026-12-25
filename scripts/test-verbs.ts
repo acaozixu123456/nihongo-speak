@@ -3,9 +3,10 @@
 import { VERBS } from "../content/verbs";
 import { plain, rich } from "../lib/kintsugi-model";
 import {
-  FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
+  FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
+import { climbDeck } from "../lib/client/verbs";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -91,6 +92,16 @@ is([s.days, s.due], [2, "2026-01-05"], "day 2");
 is([playedVerb(s, false, "2026-01-05", 4).days, playedVerb(s, false, "2026-01-05", 4).due], [1, "2026-01-06"], "a miss");
 is(mergeVerbs({ ...emptyVerbs(), v: { a: { ...s, at: 5 } } }, { ...emptyVerbs(), v: { a: { ...s, days: 9, at: 4 } } }).v.a.days, 2, "newer wins");
 is(mergeVerbs({ ...emptyVerbs(), dragons: 4 }, { ...emptyVerbs(), dragons: 2 }).dragons, 4, "a dragon once awake stays");
+
+// 登天: one verb, three endings, each in another window; whoever hasn't had enough endings right yet isn't sent up.
+is(climbDeck(emptyVerbs()).length, 0, "nothing said right yet");
+let known = emptyVerbs();
+for (const f of ["nai", "te", "masu", "ba"] as const) known = { ...known, c: { ...known.c, ...Object.fromEntries(VERB_LIST.map((v) => [cellKey(f, v.fam), playedCell(undefined, true, 1500, 1)])) } };
+for (let i = 0; i < 60; i++) {
+  const d = climbDeck(known), keys = d.map((x) => rightKey(x.v, x.form));
+  if (d.length !== 3 || new Set(keys).size !== 3 || new Set(d.map((x) => x.v.id)).size !== 1 || d[0].v.cls !== "5") fail(`登天: ${d.map((x) => `${x.v.id} ${x.form}`).join(", ")}`);
+  if (d.filter((x) => ["nai", "te", "masu", "ba"].includes(x.form)).length < 2) fail(`登天, too much that is new: ${d.map((x) => x.form).join(", ")}`);
+}
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
 console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms: ${bad ? `${bad} problems` : "all good"}`);

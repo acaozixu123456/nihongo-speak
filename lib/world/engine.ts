@@ -29,6 +29,7 @@ export class Engine {
     uLift: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 9, 0)) }, // what hangs over the water, and draws it up: x, z, width, how much
     uSight: { value: Array.from({ length: 2 }, () => new THREE.Vector4(-1e9, 0, 0, 1)) }, // from where the towers are looked at: see inSight
     uClear: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) }, // where the way is kept clear: from, to, the tower's place, how much
+    uPeak: { value: new THREE.Vector4(0, 1, 1, 0) }, // where a mountain comes up: along, its reach to the sides and along, how much
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uHush: { value: 0 }, // how far the sky steps back behind the towers
     uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
@@ -150,7 +151,7 @@ export class Engine {
       for (let i = 0; i < 7; i++) {
         const a = (i / 7 - 0.5) * 2;
         const d = 1.4 + (i % 3) * 1.1, e = a * f.w * 0.75;
-        mat.push(f.x + Math.sin(f.yaw) * d + Math.cos(f.yaw) * e, 0.7 + (i % 2) * 1.5, f.z + Math.cos(f.yaw) * d - Math.sin(f.yaw) * e, 2.6 + (i % 3) * 1.2);
+        mat.push(f.x + Math.sin(f.yaw) * d + Math.cos(f.yaw) * e, Math.max(0, f.y0) + 0.7 + (i % 2) * 1.5, f.z + Math.cos(f.yaw) * d - Math.sin(f.yaw) * e, 2.6 + (i % 3) * 1.2);
         mh.push(0.34, i / 7 + 0.05, 0, 0);
       }
     }

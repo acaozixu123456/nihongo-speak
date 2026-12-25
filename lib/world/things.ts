@@ -501,7 +501,15 @@ export function crag(m: Mesher, w: number, h: number, back: number, cols: RGB[],
     }
     // The top runs back into the hill.
     const [A, B] = [at(i, 3), at(i + 1, 3)];
-    if (i === 3) m.color(rgb(0xc4d4f4), 0.25).quad([A[0], A[1] - 0.06, A[2]], [B[0], B[1] - 0.06, B[2]], [B[0], B[1] + 0.1, -back - 2], [A[0], A[1] + 0.1, -back - 2]);
+    if (i === 3) {
+      // The stream it comes from, white only where it goes over the edge.
+      const n = 5, z = (k: number) => A[2] - (back + 2) * (k / n) ** 1.5, y = (k: number) => h - 0.06 + 0.16 * (k / n);
+      for (let k = 0; k < n; k++)
+        for (const e of [0, 1, 2]) {
+          const x0 = A[0] + ((B[0] - A[0]) * e) / 3, x1 = A[0] + ((B[0] - A[0]) * (e + 1)) / 3;
+          m.color(mix(rgb(0xb9c4ea), mix(cols[2], rgb(0x27365e), 0.72), Math.min(1, 0.12 + k * 0.4 + (e === 1 ? 0.1 : 0))), k ? 0.05 : 0.16).quad([x0, y(k), z(k)], [x1, y(k), z(k)], [x1, y(k + 1), z(k + 1)], [x0, y(k + 1), z(k + 1)]);
+        }
+    }
     else m.color(mix(cols[i % cols.length], rgb(0xb0602e), 0.5)).quad(A, B, [B[0], B[1], -back - 2], [A[0], A[1], -back - 2]);
   }
   for (const i of [0, X.length - 1])
@@ -517,6 +525,7 @@ export function crag(m: Mesher, w: number, h: number, back: number, cols: RGB[],
       const k = (i + 0.2 + R() * 0.5) / 7, r = (2 - k * 0.6) * (0.75 + R() * 0.45);
       m.color(cols[(i * 2 + (s > 0 ? 1 : 0)) % cols.length]).lump(s * (w / 2 + 0.55 + r * 0.55 + R() * 0.7), h * k, 1 - k * 0.7, r, r * (1.1 + R() * 0.5), 0.22, 1);
     }
+    for (let z = -2.4; z > -back; z -= 2.1 + R()) m.color(cols[(1 - Math.round(z)) % cols.length]).lump(s * (w / 2 - 0.1 + R() * 0.5), h + 0.1, z, 0.8 + R() * 0.6, 0.6 + R() * 0.3, 0.24, 1);
     for (let i = 0; i < 4; i++) m.color(cols[(i + 1) % cols.length]).lump(s * (w / 2 + 0.3 + i * 1.5), h + 0.5 + R() * 0.5 + (i === 1 ? 0.7 : 0), -0.6 - i * 0.7, 1.1 + R() * 0.5, 1 + R() * 0.5, 0.22, 1);
     m.leaves(s * (w / 2 + 1.5), h + 1.9, 0.2, 2.1, 1.3, 90, 0.42, leaf, { glow: 0.2 });
     m.leaves(s * (w / 2 + 3.2), h * (0.5 + R() * 0.16), 1.5, 1.5, 1.1, 54, 0.38, leaf, { glow: 0.2 });

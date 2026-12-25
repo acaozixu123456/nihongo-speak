@@ -70,18 +70,20 @@ export function fuji(): THREE.BufferGeometry {
 export class Clouds {
   readonly mesh: THREE.Mesh;
   readonly hole = { value: new THREE.Vector4(0, 0, 20, 0) };
+  readonly shut = { value: 1e9 }; // from here on no valley runs through them
+  readonly wool = { value: 0 }; // how much they are heaped wool, and not cut paper
   constructor(e: Engine, rows = 46, n = 184) {
-    const g = new THREE.BufferGeometry(), p = new Float32Array(rows * n * 2 * 3), ix: number[] = [];
+    const g = new THREE.BufferGeometry(), p = new Float32Array(rows * n * 3 * 3), ix: number[] = [];
     // Nearest first: what is behind is then not painted at all.
     for (let k = 0; k < rows; k++)
       for (let i = 0; i < n; i++) {
-        const at = (k * n + i) * 2;
-        p.set([i - n / 2, 0, k, i - n / 2, 1, k], at * 3);
-        if (i + 1 < n) ix.push(at, at + 2, at + 1, at + 1, at + 2, at + 3);
+        const at = (k * n + i) * 3;
+        p.set([i - n / 2, 0, k, i - n / 2, 1, k, i - n / 2, 2, k], at * 3);
+        for (const j of [at + 1, at]) if (i + 1 < n) ix.push(j, j + 3, j + 1, j + 1, j + 3, j + 4);
       }
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
     g.setIndex(ix);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + CLOUD_VERT, fragmentShader: COMMON + HAZE + CLOUD_FRAG, uniforms: { ...e.u, uHole: this.hole } }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + CLOUD_VERT, fragmentShader: COMMON + HAZE + CLOUD_FRAG, uniforms: { ...e.u, uHole: this.hole, uShut: this.shut, uWool: this.wool } }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 30;
   }
