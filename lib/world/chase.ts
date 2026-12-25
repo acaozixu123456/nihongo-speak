@@ -29,14 +29,16 @@ type Mode = "off" | "rise" | "coil" | "dive" | "wake" | "leave" | "far";
 const SPEED = 20, RISE = 2.1, DIVE = 1.1;
 // Where its head is when it winds: across, up, ahead. A figure of eight, one loop nearer than the other, so that where it
 // crosses itself there are twenty metres between.
-const ring = (f: number, tall: number): P3 => [16.5 * Math.sin(f), tall + 5.8 * Math.sin(2 * f + 0.35), 70 + 12 * Math.cos(f)];
+const OFF = 70, ring = (f: number, mid: number, tall: number): P3 => [mid + 16.5 * Math.sin(f), tall + 5.8 * Math.sin(2 * f + 0.35), OFF + 12 * Math.cos(f)];
 
 export class Dragon {
   readonly r: Ryu;
   mode: Mode = "off";
   t = 0;
-  tall = 20; // how high it winds
+  tall = 20; // how high it winds, and how far to one side
+  mid = 0;
   lift = 0; // over the great doors
+  hid = 0; // far off, it is lost in the air while another great thing is there
   private f = 0;
   private s = 0; // where it takes itself to be along the way
   private to = 0;
@@ -55,6 +57,10 @@ export class Dragon {
   get near() {
     return this.mode !== "off" && this.mode !== "far";
   }
+  // How far along the way the middle of its rounds is.
+  get at() {
+    return this.s + OFF;
+  }
   private place = (p: P3): P3 => this.sky.world(this.s + p[2], p[0], p[1]);
   rise(s: number, dye: number) {
     this.mode = "rise";
@@ -66,7 +72,7 @@ export class Dragon {
     this.r.done.value = this.r.eye.value = 0;
     this.r.glow.value = 0.62;
     this.r.thin.value = 0.42;
-    this.head = [0, -26, 70];
+    this.head = [this.mid, -26, OFF];
     this.r.lay(this.head, [0, -1, 0]);
     this.sky.fx("splash", 0.8, { rate: 0.6 });
     this.sky.fx("roar", 0.5, { rate: 1.12 });
@@ -130,20 +136,20 @@ export class Dragon {
       case "rise": {
         const k = ease(clamp(t / RISE, 0, 1)), w = clamp(t / RISE, 0, 1);
         this.f += (SPEED / 15) * dt * (0.4 + 0.6 * w);
-        const q = ring(this.f, this.tall);
-        h = [q[0] * w * w, -26 + (q[1] + 26) * k, 70 + (q[2] - 70) * w * w];
+        const q = ring(this.f, this.mid, this.tall);
+        h = [this.mid + (q[0] - this.mid) * w * w, -26 + (q[1] + 26) * k, OFF + (q[2] - OFF) * w * w];
         if (t >= RISE) this.set("coil");
         break;
       }
       case "coil":
         this.f += (SPEED / 15) * dt;
-        h = ring(this.f, this.tall);
+        h = ring(this.f, this.mid, this.tall);
         break;
       case "dive": {
         const k = clamp(t / DIVE, 0, 1);
         this.f += (SPEED / 15) * dt * (1 - k);
-        h = mix3(ring(this.f, this.tall), [0, -22, 70], ease(k));
-        if (k >= 1) h = [0, -22 - (t - DIVE) * 75, 70];
+        h = mix3(ring(this.f, this.mid, this.tall), [this.mid, -22, OFF], ease(k));
+        if (k >= 1) h = [this.mid, -22 - (t - DIVE) * 75, OFF];
         if (t > 3.4) this.gone();
         break;
       }
@@ -151,24 +157,26 @@ export class Dragon {
         // A moment to see its eyes open; then down at us, over our heads and away behind.
         const A = 0.75, B = A + 1.55, C = B + 0.95;
         if (t < A) {
+          // The towers are gone: down it comes to where we look.
+          this.tall = near(this.tall, 23, 5, dt);
           this.f += (SPEED / 15) * dt * (1 - 0.3 * (t / A));
-          h = ring(this.f, this.tall);
+          h = ring(this.f, this.mid, this.tall);
           this.from = h;
           this.speed = [(h[0] - was[0]) / dt, (h[1] - was[1]) / dt, (h[2] - was[2]) / dt];
         } else if (t < B) h = glide(this.from, this.speed, [0, 17.5, 34], [0, -4, -34], B - A, t - A);
         else if (t < C) h = glide([0, 17.5, 34], [0, -4, -34], [0, 16.5, 2], [0, 3, -36], C - B, t - B);
         else h = [0, 16.5 + (t - C) * 5 + (t - C) ** 2 * 3, 2 - (t - C) * 38];
-        if (t > C + 2.7) return this.away(Math.sin(this.f) > 0 ? 1 : -1);
+        if (t > C + 2.7) return (this.tall = 22), this.away(Math.sin(this.f) > 0 ? 1 : -1);
         break;
       }
       case "leave":
         if (t < 0.3) {
           this.f += (SPEED / 15) * dt;
-          h = ring(this.f, this.tall);
+          h = ring(this.f, this.mid, this.tall);
           this.from = h;
         } else {
           const q = t - 0.3, a = this.f + q * 1.5, k = Math.max(0.2, 1 - q * 0.35);
-          h = [16.5 * Math.sin(a) * k, this.from[1] + 14 * q + 24 * q * q, 70 + 12 * Math.cos(a) * k];
+          h = [this.mid + 16.5 * Math.sin(a) * k, this.from[1] + 14 * q + 24 * q * q, OFF + 12 * Math.cos(a) * k];
         }
         if (t > 3.4) return this.gone();
         break;
@@ -185,7 +193,11 @@ export class Dragon {
       const q = this.mode === "wake" ? t / 0.55 : t / 0.2;
       R.eye.value = q < 0.62 ? 0.5 * ease(q / 0.62) : Math.min(1, 0.5 + (q - 0.62) * 1.6);
       R.glow.value = near(R.glow.value, q > 0.6 ? 1.25 : 0.62, 5, dt);
-    } else if (this.mode === "far") R.glow.value = near(R.glow.value, 0.85, 1, dt);
+    } else if (this.mode === "far") {
+      R.glow.value = near(R.glow.value, 0.85, 1, dt);
+      R.thin.value = 0.34 + 9 * this.hid * this.hid;
+      R.mesh.visible = this.hid < 0.97;
+    }
     this.water(dt, now);
     // Sparks from its mane once it lives.
     if (R.eye.value > 0.9 && this.mode !== "far")
@@ -232,10 +244,11 @@ export class Chase {
     return this.two[this.i];
   }
   // dye: which of the five it will be.
-  start(s: number, dye: number, tall: number) {
+  start(s: number, dye: number, mid: number, tall: number) {
     this.i = this.now.mode === "off" || this.now.mode === "far" ? this.i : 1 - this.i;
     const d = this.now;
     this.dye = dye;
+    d.mid = mid;
     d.tall = tall;
     d.rise(s, dye);
   }

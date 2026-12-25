@@ -88,7 +88,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-card.ask.yet { opacity: 0; animation: none; transform: perspective(900px) rotateX(-78deg); transition: none; }
 .fw .fw-card.ask.away { opacity: 0; transform: perspective(900px) translateY(-14px) rotateX(38deg); pointer-events: auto; }
 .fw-line { min-height: 1.7em; }
-.fw-keep { display: inline-block; white-space: nowrap; }
+.fw-keep { display: inline-block; white-space: nowrap; transition: min-width 0.35s ease-out; }
 .fw .fw-line { font-size: clamp(21px, 6.3vw, 26px); line-height: 1.75; padding: 2px 0 4px; text-wrap: balance; }
 .fw .fw-line.long { font-size: clamp(18px, 5.4vw, 22px); }
 /* The verb with what has to change in a box */
@@ -101,8 +101,18 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-verb.bad .fw-box { color: var(--bad); background: #fdeae5; box-shadow: 0 0 0 2.5px var(--bad); animation: fw-no 0.36s both; }
 @keyframes fw-no { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .fw-box > i { position: absolute; right: -0.44em; top: -0.5em; width: 0.86em; height: 0.86em; border-radius: 50%; display: grid; place-items: center; font-size: 0.74em; font-style: normal; line-height: 1; color: #fff; background: var(--bad); }
-.fw-box s { text-decoration-thickness: 2.5px; }
+.fw-box s .kg-t { text-decoration: line-through; text-decoration-thickness: 2.5px; }
 .fw-verb.wait .fw-box { color: var(--good); background: #e6f6ea; box-shadow: 0 0 0 2.5px var(--good), 0 0 0 0 rgba(35, 121, 75, 0.45); animation: fw-boxok 1.2s ease-out infinite; }
+.fw-verb.good .fw-box, .fw-verb.ink .fw-box { transition: all 0.35s ease-out; animation: none; }
+.fw-verb.good .fw-box { color: var(--good); background: #e6f6ea; box-shadow: 0 0 0 2.5px var(--good); }
+.fw-verb.ink .fw-box { color: #26356b; background: #eef1fa; box-shadow: 0 0 0 2.5px #8d9ac4; }
+.fw-verb.good .fw-box.late { animation: fw-dry 0.01s 0.32s both, fw-boxin 0.3s 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes fw-boxin { from { transform: scale(1.24); } }
+.fw-verb.good.set .fw-box { min-width: 0; margin: 0; padding-left: 0; padding-right: 0; background: linear-gradient(transparent 62%, rgba(255, 201, 70, 0.6) 62%, rgba(255, 201, 70, 0.6) 92%, transparent 92%); box-shadow: 0 0 0 0 rgba(35, 121, 75, 0); border-radius: 0; }
+/* る only drops: struck out, it closes up and is gone */
+.fw-verb.good .fw-box.cut, .fw-verb.ink .fw-box.cut { overflow: hidden; color: #9c8f7c; background: #efe8da; box-shadow: 0 0 0 2.5px #c9bca3; transition: none; vertical-align: bottom; animation: fw-gone 0.5s 0.16s cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes fw-gone { 0%, 30% { max-width: 1.8em; min-width: 1.36em; opacity: 1; } 100% { max-width: 0; min-width: 0; margin: 0; padding-left: 0; padding-right: 0; opacity: 0; } }
+.fw-verb.fresh > .kg-t:first-child, .fw-verb.fresh > .fw-box { animation: fw-land 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 @keyframes fw-boxok { 70%, 100% { box-shadow: 0 0 0 2.5px var(--good), 0 0 0 11px rgba(35, 121, 75, 0); } }
 .fw-verb.bad .fw-box.late { animation: fw-dry 0.01s 0.32s both, fw-no 0.36s 0.32s both; }
 .fw-box.late > i { animation: fw-land 0.2s 0.42s both; }

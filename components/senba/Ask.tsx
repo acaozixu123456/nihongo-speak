@@ -11,7 +11,7 @@ import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
 import { Tick } from "@/components/kintsugi/Signs";
 import Finger from "./Finger";
-import { Form, Tiles, Why, Word, labelsOf, secs } from "./bits";
+import { Tiles, Why, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS + 900 ? "fine" : "ok");
@@ -30,7 +30,7 @@ function signs(card: Play, voice: boolean, id: string): { keys: Pane[]; labels: 
 }
 
 type Slip = { shape?: Shape; kana?: string; key: Pane | null };
-type Phase = "ask" | "judge" | "slip" | "right";
+type Phase = "ask" | "judge" | "again" | "slip" | "right"; // again: it was another verb; this one is told now, and still to be changed
 
 // One rack of drums: a sentence whose verb is still as in the dictionary, with the kana that has to change in a box.
 // Answered by touching the drum of the new one, which flies into the box, or aloud: then the voice's first moment is
@@ -69,6 +69,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   const took = useRef<number | null>(null);
   const gone = useRef(false);
   const orb = useRef<HTMLButtonElement>(null);
+  const keep = useRef<HTMLSpanElement>(null);
   const ear = useRef<Ear | null>(null);
   const phaseNow = useRef<Phase>("ask");
   const cb = useRef({ onResult, onNext, onNoMic });
@@ -194,6 +195,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
 
   async function judge(wav: Blob) {
     if (phaseNow.current !== "ask" || gone.current) return;
+    hold();
     to("judge");
     setShown(best);
     setMs(took.current);
@@ -251,6 +253,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   function finish(s: Shape, t: number | null, said?: Promise<void>) {
     if (t !== null) t = Math.round(t);
     if (!said && t !== null) setWhole((wholeAt.current = performance.now() - upAt.current));
+    hold();
     to("right");
     setShown(s);
     setMs(t);
@@ -263,6 +266,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   }
 
   function miss(s: Slip | null, wrongWord = false) {
+    const counted = phaseNow.current === "again";
     to("slip");
     setSlip(s);
     setShown(null);
@@ -271,9 +275,28 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     flight.wrong(s?.key ?? null, [best.key]);
     verdict("wrong", true);
     buzz(2);
-    cb.current.onResult({ right: false, ms: null, wrongWord }, best.key);
+    if (!counted) cb.current.onResult({ right: false, ms: null, wrongWord }, best.key);
+  }
+  // Another verb's window: its tower goes down, the verb is told, and to change it is still up to the player.
+  function other(k: Pane) {
+    to("again");
+    setWord(true);
+    flight.wrong(k, [], true);
+    verdict("wrong", true);
+    buzz(2);
+    cb.current.onResult({ right: false, ms: null, wrongWord: true }, best.key);
   }
 
+  // The line stays as it is while the answer comes in. Once the crane is through it draws together, where that breaks no
+  // line anew.
+  const hold = () => {
+    const k = keep.current;
+    if (k) k.style.minWidth = `${k.offsetWidth}px`;
+  };
+  useEffect(() => {
+    const k = keep.current;
+    if (flown && k && k.parentElement!.offsetHeight < 70) k.style.minWidth = "0px";
+  }, [flown]);
   // From the drum into the box.
   function send(s: { key: Pane; hit: string }, tone: "ok" | "bad") {
     const r = box.current?.getBoundingClientRect(), d = flight.spot(s.key);
@@ -298,20 +321,20 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       flight.hush(false);
       flight.loud = 0;
       if (hit) return finish(hit, helped.current ? null : Math.max(200, performance.now() - goAt.current));
-      if (isOther(k)) {
-        // A window of another row: it was the verb that didn't come to mind.
-        const hit = signs(card, voice, id).labels[k] ?? "";
-        send({ key: k, hit }, "bad");
-        setWord(true);
-        return miss({ key: k, kana: hit }, true);
-      }
+      if (isOther(k)) return word ? flight.again(k) : other(k);
       const made = playKey(v, ask.tail, k);
       send(made, "bad");
       return miss({ key: k, shape: made });
     }
-    if (phaseNow.current === "slip") {
+    if (phaseNow.current === "slip" || phaseNow.current === "again") {
+      if (!hit && phaseNow.current === "again" && !isOther(k)) {
+        const made = playKey(v, ask.tail, k);
+        send(made, "bad");
+        return miss({ key: k, shape: made });
+      }
       if (!hit) return flight.again(k);
       // Set right by hand. It comes back in a few cards to be done for real.
+      hold();
       to("right");
       setShown(hit);
       void through(hit.key, { grade: "ok", fixed: true });
@@ -336,7 +359,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     miss(null);
   }
 
-  const chip = card.tail && tagOf(ask.form), soon = phase === "right" && !flown;
+  const chip = card.tail && tagOf(ask.form), soon = phase === "right" && !flown, open = phase === "ask" || phase === "again";
   const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "";
   return (
     <>
@@ -346,23 +369,23 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
         <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`} lang="ja">
           <Tiles src={ask.before} />
           {/* A line never begins with a comma. */}
-          <span className="fw-keep">
+          <span className="fw-keep" ref={keep}>
           {shown ? (
-            <Form s={shown} tone={phase === "judge" ? "ink" : "ok"} late={!!fly && phase === "right"} />
-          ) : phase === "slip" && slip && !slip.shape && !(slip.key && isOther(slip.key)) ? (
+            <Word v={v} tail={ask.tail} s={shown} look={phase === "judge" ? "ink" : "good"} late={!!fly && phase === "right"} set={flown} box={box} />
+          ) : phase === "slip" && slip && !slip.shape ? (
             <span className="fw-form bad">{slip.kana || "…"}</span>
           ) : phase === "slip" ? (
             <Word v={v} tail={ask.tail} s={slip?.shape ?? shape(v, ask.tail)} look={slip?.shape ? "bad" : "wait"} late={!!fly} box={box} />
           ) : (
-            <Word v={v} tail={ask.tail} known={word} given={card.tail} box={box} />
+            <Word v={v} tail={ask.tail} known={word} given={card.tail} fresh={word && !card.word} box={box} />
           )}
           {stop}
           </span>
           <Tiles src={ask.after.slice(stop.length)} />
         </p>
-        <div className={`fw-under${(phase === "ask" || soon) && !chip ? " none" : ""}`}>
-          {(phase === "ask" || soon) && chip && <span className="fw-chip tail" lang="zh-Hans">{chip}</span>}
-          {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, slip?.key && !isOther(slip.key) ? slip.key : null) : `${v.id}：${v.zh}`} /></p>}
+        <div className={`fw-under${(open || soon) && !chip ? " none" : ""}`}>
+          {(open || soon) && chip && <span className="fw-chip tail" lang="zh-Hans">{chip}</span>}
+          {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, (slip?.key as Key | null | undefined) ?? null) : `${v.id}：${v.zh}`} /></p>}
           {done && !soon && (
             <div className="fw-time">
               {phase === "right" && !slip && <em><Tick /></em>}
@@ -387,7 +410,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
             <i /><i /><Mic />
           </button>
         )}
-        {phase === "ask" && up && <button className="fw-text" onClick={giveUp}>想不出</button>}
+        {open && up && <button className="fw-text" onClick={giveUp}>想不出</button>}
         {phase === "slip" && voice && slip?.kana !== undefined && (
           <button className="fw-text" onClick={() => { onRedo(); setSlip(null); finish(best, took.current); }}>我说对了</button>
         )}

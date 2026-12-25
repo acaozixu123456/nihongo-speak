@@ -26,25 +26,28 @@ export function Form({ s, tone, late }: { s: Shape; tone: "ok" | "ink"; late?: b
   );
 }
 
-// The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; and
-// 遊[ん]だ, waiting for its window, when it is shown. known, given: whether the verb and its ending are told; a verb that
-// has to be found stands there in Chinese.
-export function Word({ v, tail, s, look = "ask", known = true, given = true, late, box }: {
+// The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; 遊[ん]だ,
+// waiting for its window, when it is shown; and the same once it is right, or is being judged. known, given: whether the
+// verb and its ending are told; a verb that has to be found stands there in Chinese. fresh: it is told only now. set: it
+// is over, and the box dissolves into the word.
+export function Word({ v, tail, s, look = "ask", known = true, given = true, late, fresh, set, box }: {
   v: Verb;
   tail: string;
   s?: Shape; // what was made, or is to be
-  look?: "ask" | "bad" | "wait";
+  look?: "ask" | "bad" | "wait" | "good" | "ink";
   known?: boolean;
   given?: boolean;
   late?: boolean; // its kana is still on the way
+  fresh?: boolean;
+  set?: boolean;
   box?: React.Ref<HTMLSpanElement>;
 }) {
   const ask = look === "ask" || !s;
   const kuru = v.cls === "k";
   return (
-    <span className={`fw-verb ${look}`}>
+    <span className={`fw-verb ${look}${fresh ? " fresh" : ""}${set ? " set" : ""}`}>
       {ask && !known ? <span className="fw-hid" lang="zh-Hans">{v.zh.replace(/\(.*?\)/, "")}</span> : !kuru && <Tiles src={stemOf(v)} />}
-      <span className={`fw-box${late ? " late" : ""}`} ref={box}>
+      <span className={`fw-box${late ? " late" : ""}${!ask && !s.hit ? " cut" : ""}`} ref={box}>
         {ask ? (known ? <Tiles src={lastOf(v)} /> : "？") : s.hit ? (kuru ? <Tiles src={`来{${s.hit}}`} /> : s.hit) : <s><Tiles src={lastOf(v)} /></s>}
         {look === "bad" && <i><Cross /></i>}
       </span>

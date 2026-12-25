@@ -4,7 +4,7 @@
 // that storey's paper window, down the hall behind it and out at the back.
 import * as THREE from "three";
 import { OTHERS, type Key, type Pane } from "@/lib/verbs-model";
-import { COMMON, HAZE, TOWER_VERT, WINDOW_FRAG, WINDOW_VERT, wayD, wayX } from "./glsl";
+import { DEEP, COMMON, HAZE, TOWER_VERT, WINDOW_FRAG, WINDOW_VERT, wayD, wayX } from "./glsl";
 import type { Engine } from "./engine";
 import { toGeo } from "./geo";
 import { GROW, Mesher, mix, rgb, rng, type P3, type RGB } from "./kit";
@@ -27,17 +27,18 @@ const ORDER: Pane[] = ALL.map((s) => s.key);
 const paneW = (s: Storey) => (s.key === "ped" ? 4.4 : s.w * 0.74);
 export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
 // How they stand this time: the middle of the high one, of the low one or of the second high one, to the side and
-// towards the glass; how high the glass hangs before them; how far they are turned.
+// towards the glass; how high the glass hangs before them; how far they are turned; how large they are in the picture, 1
+// being all of them between the sheet and the ground, and how far up the page the ground is moved for them.
 type Spot2 = readonly [x: number, z: number];
-type Stage = { high: Spot2; low: Spot2; twin: Spot2; eye: number; turn: number };
+type Stage = { high: Spot2; low: Spot2; twin: Spot2; eye: number; turn: number; size: number; up: number };
 export const STAGES = {
-  front: { high: [4.1, 0], low: [-7.1, 0], twin: [-9.1, -5], eye: 7, turn: 0 },
-  // From just over the water, the low one near and before the other.
-  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-8.2, 2], eye: 3.4, turn: 0 },
-  // From up in the air, the low one behind.
-  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-9.6, -7], eye: 12.5, turn: -0.1 },
+  front: { high: [4.1, 0], low: [-7.1, 0], twin: [-9.1, -5], eye: 7, turn: 0, size: 1, up: 0 },
+  // From just over the water, the low one near and before the other: their roofs go up behind the sheet.
+  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-8.2, 2], eye: 2.6, turn: 0, size: 1.2, up: 0 },
+  // From up in the air, the low one behind: the river lies below, and they stand in it.
+  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-9.6, -7], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
   // Round a bend: one sees their sides.
-  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-8.2, 3], eye: 6, turn: 0.17 },
+  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-8.2, 3], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
 } satisfies Record<string, Stage>;
 export type StageId = keyof typeof STAGES;
 const HOLD = 41; // about how far off the glass waits
@@ -560,10 +561,13 @@ export class Rack {
   private iSize: THREE.InstancedBufferAttribute;
   private seats = {} as Record<Pane, Seat>;
   eye = 7;
-  span = { left: -12.4, right: 11, top: 26.6 }; // how much of the picture they need, in metres where the rack stands
+  size = 1;
+  lift = 0;
+  span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
   private parts = {} as Record<Part, THREE.Group>;
   private of: Country | null = null;
   private fall = 0;
+  private sunk = 0; // the second high one, on its way down
   private quick = 1;
   private broken = ORDER.map(() => 0);
   private state: PaneState[] = ORDER.map(() => 0);
@@ -638,17 +642,20 @@ export class Rack {
     spots.forEach(([x, z], i) => this.spots[i].value.set(x - base[i], z, this.spots[i].value.z, 0));
     this.phi = g.turn * f;
     this.eye = g.eye;
-    const c = Math.cos(this.phi), n = Math.sin(this.phi), span = { left: 1e9, right: -1e9, top: 0 };
+    this.size = g.size;
+    this.lift = g.up;
+    const far = HOLD / g.size, c = Math.cos(this.phi), n = Math.sin(this.phi), span = { left: 1e9, right: -1e9, top: 0, win: 0 };
     ALL.forEach((s, i) => {
       const [x, z] = spots[i < 5 ? 0 : i < 9 ? 1 : 2], q = z + s.w / 2;
       this.iAt.setX(i, x);
       this.iSize.setW(i, z);
       this.seats[s.key] = { x: x * c + z * n, y: s.y0 + SILL + PANE / 2, z: q * c - x * n, w: paneW(s), h: PANE, y0: s.y0, back: (z - s.w / 2) * c - x * n };
       if (!keys.includes(s.key)) return;
-      const k = HOLD / (HOLD - z), half = (s.w / 2 + 2) * k, m = x * c * k;
+      const k = far / (far - z), half = (s.w / 2 + 2) * k, m = x * c * k;
       span.left = Math.min(span.left, m - half);
       span.right = Math.max(span.right, m + half);
       span.top = Math.max(span.top, g.eye + (s.y0 + WALL + 1.6 - g.eye) * k);
+      span.win = Math.max(span.win, g.eye + ((s.y0 + SILL + PANE + 0.4 - g.eye) * far) / (far - q));
     });
     // Alone, it leaves room beside it for the land.
     if (!keys.some((k) => (five || other ? k === "ped" || BLACK.includes(k as Key) || two : false))) flip ? (span.right = 9.4) : (span.left = -12.4);
@@ -671,7 +678,7 @@ export class Rack {
     this.hang(keys);
     this.rise.value = 0;
     this.quick = o.quick ? 2.3 : 1;
-    this.fall = 0;
+    this.fall = this.sunk = 0;
     const z = -s, a = Math.atan(wayD(z)) + this.phi;
     this.at.set(wayX(z), 0, z);
     this.pos.value.set(this.at.x, 0, z, 0);
@@ -693,6 +700,14 @@ export class Rack {
     this.parts.gate.visible = p;
     this.parts.plain.visible = b && !p;
     this.parts.cap.visible = p && !b;
+  }
+  // The second high one was built for another verb: it goes down where it stands.
+  sink(): P3 | null {
+    if (!this.keys.includes("xa") || this.sunk) return null;
+    const p = this.where("xo");
+    this.keys = this.keys.filter((k) => k[0] !== "x");
+    this.sunk = 0.001;
+    return p;
   }
   label(labels: Labels, blank = false) {
     const g = this.cv.getContext("2d")!, S = 256;
@@ -728,7 +743,8 @@ export class Rack {
   }
   mark(k: Pane, s: PaneState) {
     const i = ORDER.indexOf(k);
-    if (s === 2) this.floors.value[i].w = 1;
+    // Red from the first picture on, and not lit up before.
+    if (s === 2) (this.floors.value[i].y = this.floors.value[i].w = 1), (this.hot[i] = 0);
     this.state[i] = s;
   }
   clear() {
@@ -771,6 +787,11 @@ export class Rack {
       this.rise.value = Math.min(this.rise.value, 1 - this.fall);
       if (this.fall >= 1) return this.hide();
     } else this.rise.value = Math.min(1, this.rise.value + dt * 0.85 * this.quick);
+    if (this.sunk > 0 && this.sunk < 1) {
+      this.sunk = Math.min(1, this.sunk + dt / 1.5);
+      this.spots[2].value.w = this.sunk ** 2.2 * DEEP;
+      if (this.sunk >= 1) this.parts.second.visible = false;
+    }
     ORDER.forEach((k, i) => {
       if (this.broken[i] > 0) this.broken[i] = Math.min(1, this.broken[i] + dt * 4.5);
       const st = this.state[i], f = this.floors.value[i], to = (v: number, w: number, q = 7) => w + (v - w) * Math.exp(-q * dt);
@@ -778,15 +799,17 @@ export class Rack {
       this.hot[i] = Math.max(0, this.hot[i] - dt * 3.4);
       f.y = to(f.y, st === 2 ? 1 : 0);
       f.z = to(f.z, st === 3 ? 1 : 0);
-      f.w = to(f.w, 0, 5);
-      this.how.setXYZW(i, i, this.keys.includes(k) ? 1 : 0, this.hot[i], this.broken[i]);
+      const down = k[0] === "x" && this.sunk > 0 && this.sunk < 1;
+      f.w = down ? 0.55 : to(f.w, 0, 5);
+      if (down) f.x *= 1 - dt * 3;
+      this.how.setXYZW(i, i, down ? 1 + this.sunk ** 2.2 : this.keys.includes(k) ? 1 : 0, this.hot[i], this.broken[i]);
     });
     this.how.needsUpdate = true;
   }
 }
 const TOWER_HALO = /* glsl */ `
 in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise; out vec2 vQ; out vec3 vC; out vec3 vW;
-void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
+void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 const HALO_IN = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;
