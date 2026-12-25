@@ -46,7 +46,7 @@ export const STAGES = {
   // Sitting in a boat.
   aboard: { high: [4.4, -2], low: [-6.8, 3], small: [-9.4, -14], twin: [-8.6, -19], eye: 4.4, turn: 0.16, size: 0.93, up: 0.03 },
   // Over a roof.
-  above: { high: [4.2, 2], low: [-7.4, -8], small: [-11.4, -12], twin: [-10.4, -17], eye: 17, turn: -0.12, size: 0.86, up: 0.12 },
+  above: { high: [4.2, 2], low: [-7.4, -8], small: [-11.4, -12], twin: [-10.4, -17], eye: 11.5, turn: -0.12, size: 0.86, up: 0.12 },
   // Round a corner, the lantern of a gate overhead.
   corner: { high: [4.8, -2], low: [-6.4, 0], small: [-7.6, -15], twin: [-6.8, -20], eye: 6.2, turn: 0.34, size: 0.93, up: 0.01 },
   // Among what grows in the water.

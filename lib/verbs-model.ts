@@ -82,7 +82,7 @@ export const varies = (last: string, tail: string): boolean => last === "る" &&
 export const tagOf = (f: FormId): string => (f === "vol" ? "…吧" : ["pot", "pass", "caus", "imp", "dic"].includes(f) ? FORMS[f].zh : "");
 export function askedTag(a: Ask): string {
   const on = plain(a.after);
-  return a.form !== "vol" ? tagOf(a.form) : /^とし|^とす/.test(on) ? "正想" : /^と/.test(on) ? "想要" : /吧/.test(a.zh) ? "…吧" : "要";
+  return a.form !== "vol" ? tagOf(a.form) : /^とし|^とす/.test(on) ? "正想" : /^と/.test(on) ? "想要" : "…吧";
 }
 
 // ---- A verb ----

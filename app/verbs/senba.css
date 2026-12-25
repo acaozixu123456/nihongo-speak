@@ -108,10 +108,10 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 /* The first few times the verb is there itself, and goes out into the ？ */
 .fw-verb.ghost { position: relative; }
 .fw-ghost { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink); animation: fw-ghost 2s ease-in-out both; }
-@keyframes fw-ghost { 0% { opacity: 0; transform: translateY(6px); } 14%, 55% { opacity: 0.62; filter: none; transform: none; } 100% { opacity: 0; filter: blur(7px); transform: scale(1.16); } }
+@keyframes fw-ghost { 0% { opacity: 0; transform: translateY(6px); } 12%, 52% { opacity: 0.72; filter: none; transform: none; } 70%, 100% { opacity: 0; filter: blur(7px); transform: scale(1.16); } }
 .fw-verb.ghost > :not(.fw-ghost) { animation: fw-unghost 2s ease-in-out both; }
 .fw-verb.ghost > .fw-box { animation: fw-unghost 2s ease-in-out both, fw-box 1.5s 2s ease-out infinite; }
-@keyframes fw-unghost { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes fw-unghost { 0%, 72% { opacity: 0; } 100% { opacity: 1; } }
 .fw-open { display: inline-block; font-family: var(--sans); font-size: 0.66em; font-weight: 600; line-height: 1.7; padding: 0 0.7em; margin-left: 0.15em; text-align: center; color: var(--sub); border: 2px dashed rgba(125, 114, 101, 0.6); border-radius: 0.4em; vertical-align: 0.1em; }
 /* What the last step has made stays green for a moment. */
 .fw-done { animation: fw-done 1.3s ease-in both; }

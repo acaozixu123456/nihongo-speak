@@ -544,62 +544,59 @@ const KINDS: Record<NearId, Kind> = {
   // The bands of golden cloud between which the old screens show their towns.
   clouds: {
     half: 3.8, off: [5, 12], pin: ["top", 8, 0], come: true, wave: 0.05,
-    build: ({ m, D, free, at, row, wide }) => {
-      // Banks of gold leaf with a scalloped edge, one before the other, as on a painted screen.
-      type Lobe = [x: number, y: number, r: number];
-      const T = 8, F = row(1, 0), roof = row(0, 0.2) + 0.5, r = rng(77), LEAF = 0.42;
-      // hang: -1 it comes down from above, 1 it rises from below.
-      const bank = (hang: 1 | -1, s: 1 | -1, base: number, deep: number, long: number, z: number, tone: RGB, glow: number) => {
-        const L: Lobe[] = [];
-        for (let t = wide && s < 0 ? -6.9 : -0.3; t < long; ) {
-          const q = clamp(t / long, 0, 1), R = (L.length % 3 === 1 ? 0.52 : L.length % 3 ? 0.36 : 0.25) + r() * 0.1 - q * 0.06;
-          let y = base + hang * (deep * (1 - q ** 1.7) - R + (r() - 0.5) * 0.12), ok = false;
-          // Back towards where it comes from, until it leaves the windows alone.
-          for (let i = 0; i < 40 && !ok; i++) (ok = [-1, -0.5, 0, 0.5, 1].every((a) => free(s * (4 - t) + a * R, y, z, R + 0.06))) || (y -= hang * 0.08);
-          if (ok) L.push([t, y, R]);
-          t += R * (L.length % 3 === 1 ? 1.62 : 1.42);
-        }
-        if (!L.length) return;
-        at(s * 4, 0, z);
+    build: ({ m, D, c, free, at, row, wide }) => {
+      // Mist as the old painters drew it: long level bars with round ends, cut out of paper and laid one on the other, strewn with
+      // scraps of leaf that grow fewer towards the ends.
+      const T = 8, F = row(1, 0), r = rng(77), dawn = c === "asa", gold = rgb(dawn ? 0xf4dfb4 : 0xf6cf86), pale = rgb(0xfbeedd), far = lighter(D.red, dawn ? 0.68 : 0.3);
+      // From t0 to t1 in from the side of the page (from outside it, if t0 is left out), R to each side of y.
+      const bar = (s: 1 | -1, y: number, R: number, t1: number, z: number, tone: RGB, leaf: number, t0?: number) => {
+        const from = t0 ?? (wide && s < 0 ? -7 : -1.6), room = (t: number) => free(s * (4 - t), y, z, R + 0.05);
+        // As long as the windows leave it.
+        for (let t = Math.max(from, 0); t < t1; t += 0.1) if (!room(t)) t1 = Math.max(from, t - 0.15);
+        if (t1 - from < R * 2.4 || (t0 === undefined && t1 < 0.5)) return;
+        at(s * 4, y, z);
         m.foot = 0;
         m.sway = 0.1;
         m.jitter = 0;
-        // Where the edge is, x in from the side of the page, drawn in by g.
-        const edge = (x: number, g: number) => L.reduce((e, [a, y, q]) => (Math.abs(x - a) < q - g ? Math.max(e, hang * y + Math.sqrt((q - g) ** 2 - (x - a) ** 2)) : e), -1e9);
-        const ends = Math.max(...L.map(([a, , q]) => a + q)) + 0.05, far = hang * (hang > 0 ? F - 1 : Math.max(T + 1, roof)), from = wide && s < 0 ? -7 : -1.4, n = Math.ceil((ends - from) / 0.075);
-        const strip = (a: number, b: number, lo: (x: number) => number, hi: (x: number) => number, dz: number) => {
-          const p = lo(a), q = lo(b), u = hi(a), v = hi(b);
-          if (p < -1e8 || q < -1e8 || u < -1e8 || v < -1e8) return;
-          m.quad([-s * a, hang * p, dz], [-s * b, hang * q, dz], [-s * b, hang * v, dz], [-s * a, hang * u, dz], undefined, [0, 0, 1]);
+        const N = 9, a = from + (t0 === undefined ? 0 : R), b = t1 - R;
+        const shape = (q: number, dz: number, lo: number, hi: number) => {
+          const at = (x: number, h: number): P3 => [-s * x, h, dz], tone = (h: number) => lo + ((hi - lo) * (h / q + 1)) / 2, n = Math.max(1, Math.round((b - a) / 0.6));
+          for (let i = 0; i < n; i++) for (const [h0, h1] of [[-q, 0], [0, q]]) m.quad(at(a + ((b - a) * i) / n, h0), at(a + ((b - a) * (i + 1)) / n, h0), at(a + ((b - a) * (i + 1)) / n, h1), at(a + ((b - a) * i) / n, h1), [tone(h0), tone(h0), tone(h1), tone(h1)], [0, 0, 1]);
+          for (const [x, d] of t0 === undefined ? [[b, 1]] : [[b, 1], [a, -1]])
+            for (let i = 0; i < N; i++) {
+              const [u, v] = [(i / N - 0.5) * Math.PI, ((i + 1) / N - 0.5) * Math.PI], P = at(x + d * Math.cos(u) * q, Math.sin(u) * q), Q = at(x + d * Math.cos(v) * q, Math.sin(v) * q);
+              m.quad(at(x, 0), P, Q, at(x, 0), [tone(0), tone(P[1]), tone(Q[1]), tone(0)], [0, 0, 1]);
+            }
         };
-        for (let i = 0; i < n; i++) {
-          const a = from + i * 0.075, b = a + 0.076, A = edge(a, 0), B = edge(b, 0), mid = (a + b) / 2;
-          m.color(mix(darker(tone, 0.62), rgb(0x3a1c10), 0.35), glow * 0.12);
-          strip(a, b, () => far, (x) => edge(x, -0.045), -0.03);
-          if (A < -1e8 || B < -1e8) continue;
-          // In square leaves: one sees where they lie on each other, and each takes the light in its own way.
-          const top = Math.max(A, B), col = Math.floor(mid / LEAF);
-          for (let y = Math.floor(far / LEAF) * LEAF; y < top; y += LEAF) {
-            const h = Math.abs(Math.sin(col * 12.9898 + Math.round(y / LEAF) * 78.233 + z * 37.7) * 43758.5453) % 1, seam = mid / LEAF - col < 0.07 ? 0.1 : 0;
-            const sheen = 0.5 * Math.exp(-((((mid * 0.55 + y * 0.9 + z * 2 + 40) % 2.6) - 1.3) ** 2) / 0.12), k = 0.86 + h * 0.2 + sheen - seam;
-            m.color([tone[0] * k, tone[1] * (k - 0.02 + sheen * 0.1), tone[2] * (k - 0.05 + sheen * 0.5)], glow * (0.7 + sheen));
-            strip(a, b, () => y, (x) => Math.min(edge(x, 0), y + LEAF), 0);
-          }
-          // The raised line that follows the edge.
-          m.color(lighter(tone, 0.45), glow * 1.7);
-          strip(a, b, (x) => edge(x, 0.105), (x) => edge(x, 0.075), 0.012);
+        m.color(lighter(tone, 0.55), 0.2);
+        shape(R + 0.022, -0.015, 0.9, 1.08);
+        m.color(tone, tone === gold && !dawn ? 0.34 : 0.13);
+        shape(R, 0, 0.74, 1.03);
+        // The leaf.
+        for (let i = 0, n = leaf * (b - Math.max(a, 0)) * R * 60; i < n; i++) {
+          const t = 1 - Math.sqrt(r()), x = Math.max(a, 0) + (b - Math.max(a, 0)) * t, h = (r() * 2 - 1) * R * 0.86, q = 0.012 + r() * r() * 0.05, w = r() * 3.14, [e, f] = [Math.cos(w) * q, Math.sin(w) * q], v = 0.8 + r() * 0.4;
+          m.color([v, 0.76 * v, 0.36 * v], 0.2 + r() * 0.35);
+          m.quad([-s * x - e, h - f, 0.012], [-s * x + f, h - e, 0.012], [-s * x + e, h + f, 0.012], [-s * x - f, h + e, 0.012], undefined, [0, 0, 1]);
         }
       };
-      const gold = rgb(0xe8ae50), old = rgb(0xbf8a3c), pale = mix(rgb(0xeed6b4), lighter(D.red, 0.4), 0.45);
-      bank(-1, -1, T, 1.55, 4.3, -0.7, pale, 0.1);
-      bank(-1, -1, T, 1.0, 3.3, -0.3, old, 0.1);
-      bank(-1, -1, T, 0.52, 2.5, 0.1, gold, 0.16);
-      bank(-1, 1, T, 1.9, 2.4, -0.6, old, 0.1);
-      bank(-1, 1, T, 1.1, 2.9, -0.1, gold, 0.16);
-      bank(1, 1, F, 1.5, 4.0, -0.5, pale, 0.1);
-      bank(1, 1, F, 0.95, 3.0, 0, gold, 0.16);
-      bank(1, -1, F, 1.05, 3.6, -0.2, old, 0.1);
-      bank(1, -1, F, 0.55, 2.8, 0.3, gold, 0.16);
+      // Above the lower tower, and over the shoulder of the higher one.
+      bar(-1, T + 0.98, 0.34, 2.2, -0.6, pale, 0.4);
+      bar(-1, T + 0.42, 0.34, 3.3, -0.5, far, 0.3);
+      bar(-1, T - 0.95, 0.24, 2.7, -0.45, far, 0.4);
+      bar(-1, T - 0.12, 0.3, 3.9, -0.3, pale, 0.7);
+      bar(-1, T - 0.58, 0.27, 2.5, -0.15, gold, 0.5);
+      bar(-1, T - 1.42, 0.13, 2.2, -0.35, pale, 0.6, 0.9);
+      bar(1, T + 0.92, 0.34, 1.1, -0.6, pale, 0.4);
+      bar(1, T + 0.36, 0.34, 1.9, -0.5, far, 0.3);
+      bar(1, T - 0.1, 0.28, 1.35, -0.3, pale, 0.7);
+      bar(1, T - 0.52, 0.22, 0.85, -0.15, gold, 0.5);
+      // At the foot, with the water left free between them.
+      bar(1, F + 0.98, 0.2, 1.3, -0.4, far, 0.4);
+      bar(1, F + 0.62, 0.26, 2.3, -0.25, pale, 0.7);
+      bar(1, F + 0.16, 0.32, 3.1, -0.1, gold, 0.5);
+      bar(-1, F + 0.9, 0.18, 1.5, -0.4, far, 0.4);
+      bar(-1, F + 0.56, 0.25, 1.9, -0.25, pale, 0.7);
+      bar(-1, F + 0.12, 0.3, 2.7, -0.1, gold, 0.5);
       m.lamp([0, T - 4, 1.5], 0.9, 8, [1, 0.72, 0.42], 0);
     },
   },
@@ -677,11 +674,12 @@ const SIGN_FRAG = /* glsl */ `in vec2 vQ; in vec3 vW; out vec4 o; uniform sample
 type Kept = { geo: THREE.BufferGeometry; signs: Sign[]; clear: boolean };
 const KEPT = new Map<string, Kept>();
 // How far off it stands for a page like this, and how far it is raised.
-function put(k: Kind, v: View, nearer: number): { d: number; up: number } {
+function put(k: Kind, v: View, nearer: number, down: number): { d: number; up: number } {
   const half = Math.min(v.mid, v.W - v.mid) * (k.edge ?? 1), d = clamp((k.half * v.k) / half, ...k.off) * nearer, [where, y, by, z = 0] = k.pin;
-  const row = where === "top" ? v.top + by * v.H : v.H - by * v.H;
+  const row = where === "top" ? v.top + (by + down) * v.H : v.H - by * v.H;
   return { d, up: v.eye + ((v.hor - row) * (d - z)) / v.k - y };
 }
+const LOWER = [0.045, 0.025, 0.012]; // of the page's height
 // Whether any of it stands before a window on the page.
 function covers(geo: THREE.BufferGeometry, v: View, d: number, up: number) {
   const P = geo.getAttribute("position").array, V = geo.getAttribute("piv").array, I = geo.index!.array, n = P.length / 3, X = new Float32Array(n), Y = new Float32Array(n), gap = 2;
@@ -729,6 +727,9 @@ export class Near {
   private hung: Sign | null = null;
   private letter = "";
   private away = false;
+  private off3 = { d: 0, up: 0 };
+  // It comes along with the glass until that has arrived, and stays there.
+  rides = false;
   private wait = 0;
   constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
@@ -746,7 +747,8 @@ export class Near {
     this.is = { id, c, side: flip ? -1 : 1, across };
     this.stands = !this.kind.come;
     this.up = 0;
-    this.wait = this.kind.come ? 0 : 0.5;
+    this.wait = this.kind.come ? 0.25 : 0.05;
+    this.rides = !!this.kind.come;
     this.front.value = -1e9;
     this.group.visible = true;
     this.mesh.visible = this.sign.visible = false;
@@ -760,10 +762,12 @@ export class Near {
     if (!k || !own) return;
     const { id, c, side } = own, wide = v.W > v.H;
     let g: Kept | undefined, d = 0, up = 0;
-    // The closer it is, the further out its sides are; further off all of it is smaller. Where there is no room for it at all it stays away.
-    for (const by of [1, 0.88, 1.16, 0.77, 1.35, 0.68, 1.55]) {
+    // As far down from under the sheet as the windows leave room for, that it may be seen. The closer it is, the further out its
+    // sides are; further off all of it is smaller. Where there is no room for it at all it stays away.
+    const low = k.pin[0] === "top" ? LOWER.map((q) => [1, q]) : [];
+    for (const [by, down] of [...low, [1, 0], [0.88, 0], [1.16, 0], [0.77, 0], [1.35, 0], [0.68, 0], [1.55, 0]]) {
       if (g?.clear) break;
-      ({ d, up } = put(k, v, by));
+      ({ d, up } = put(k, v, by, down));
       const key = [id, c, side, d.toFixed(2), up.toFixed(1), Math.round(v.hor / 8), v.H, ...v.holes.map((h) => `${Math.round(h.x / 8)},${Math.round(h.y / 8)}`)].join("/");
       g = KEPT.get(key);
       if (g) KEPT.delete(key);
@@ -782,7 +786,7 @@ export class Near {
       KEPT.set(key, g);
     }
     if (!g) return;
-    while (KEPT.size > 14) {
+    while (KEPT.size > 24) {
       const [old, was] = KEPT.entries().next().value!;
       was.geo.dispose();
       KEPT.delete(old);
@@ -790,6 +794,7 @@ export class Near {
     this.away = !g.clear;
     this.mesh.geometry = g.geo;
     this.to = { s: v.s0 + d, x: v.x0 - v.slope * d, slope: v.slope, up };
+    this.off3 = { d, up: up - v.eye };
     const S = g.signs[0] ?? null;
     if (S && this.letter !== S.t) {
       const q = this.cv.getContext("2d")!;
@@ -822,30 +827,41 @@ export class Near {
     }
     p.needsUpdate = true;
   }
-  // What came in from the sides waits for the glass to be there. on: it is.
-  step(at: number, dt: number, on: boolean) {
+  step(at: number, dt: number) {
     if (!this.group.visible) return;
-    if (this.s < at - 3 || this.s > at + 400) return void (this.group.visible = false);
+    if (!this.rides && (this.s < at - 3 || this.s > at + 400)) return void (this.group.visible = false);
     const n = this.now, t = this.to;
-    if (n.s !== t.s || n.x !== t.x || n.up !== t.up) {
+    if (!this.rides && (n.s !== t.s || n.x !== t.x || n.up !== t.up)) {
       const f = this.up > 0 && Math.abs(n.s - t.s) + Math.abs(n.up - t.up) > 0.004 ? 1 - Math.exp(-4 * dt) : 1;
       for (const k of ["s", "x", "slope", "up"] as const) n[k] += (t[k] - n[k]) * f;
       this.place();
     }
     if ((this.wait -= dt) > 0) return;
     if (this.kind?.come) {
-      if (on || this.up > 0) this.up = Math.min(1, this.up + dt / 0.9);
+      this.up = Math.min(1, this.up + dt / 0.8);
       this.mesh.visible = this.up > 0;
       this.come.value.x = 7 * (1 - this.up) ** 3;
       this.front.value = 1e9;
     } else {
       this.mesh.visible = true;
-      this.up = Math.min(1, this.up + dt / 1.5);
+      this.up = Math.min(1, this.up + dt / 0.95);
       this.front.value = this.s + this.up * this.e.u.uSpan.value * 2.05;
     }
     if (this.away) this.mesh.visible = false;
     this.sign.visible = !!this.hung && this.mesh.visible;
     this.sign.material.uniforms.uUp.value = clamp((this.up - 0.8) * 5, 0, 1);
+  }
+  // Where the glass is, how high, and which way it looks.
+  ride(x: number, y: number, s: number, slope: number) {
+    if (!this.rides || !this.group.visible) return;
+    const { d, up } = this.off3;
+    this.now = { s: s + d, x: x - slope * d, slope, up: y + up };
+    this.place();
+  }
+  // It has arrived, or has been answered before that: then it stays where it is.
+  alight(stay: boolean) {
+    if (this.rides && stay) this.to = { ...this.now };
+    this.rides = false;
   }
   hide() {
     this.group.visible = false;
