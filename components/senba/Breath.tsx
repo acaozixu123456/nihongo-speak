@@ -49,6 +49,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
   const [bad, setBad] = useState<{ key: Key; hit: string; tail: string } | null>(null);
   const [quick, setQuick] = useState(false);
   const now = useRef(phase);
+  const soon = useRef<Key | null>(null); // a window touched in the moment before the sheet asks for it
   const sheet = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   const from = useRef(Infinity);
@@ -94,7 +95,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
     const look = () => {
       if (!flight.legible) return void (raf = requestAnimationFrame(look));
       setK((n) => n + 1);
-      to("ask");
+      setPhase("ask");
     };
     raf = requestAnimationFrame(look);
     return () => cancelAnimationFrame(raf);
@@ -103,10 +104,16 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
   useEffect(() => {
     if (phase !== "ask") return;
     let raf = 0;
+    // Answers count from here on, not a moment earlier: they would be held against the question before.
+    now.current = "ask";
+    const early = soon.current;
+    soon.current = null;
+    if (early) queueMicrotask(() => hand.current?.(early));
     from.current = Infinity;
     const look = () => (flight.legible ? void (from.current = performance.now()) : void (raf = requestAnimationFrame(look)));
     look();
     return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, k, flight]);
 
   const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, l.cell!.fam, ms));
@@ -122,6 +129,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
   }
   function press(w: Pane | null) {
     if (now.current === "fly" || now.current === "told") return void (flight.hurry = 4);
+    if (w && !isOther(w) && now.current === "made" && flight.legible) return void (soon.current = w);
     if (!w || isOther(w) || (now.current !== "ask" && now.current !== "slip") || !flight.legible) return;
     void flight.sound();
     if (putIn(l, w).ja !== l.ja) return now.current === "slip" ? flight.snag(w, [l.key], false) : slip(w);
