@@ -268,6 +268,7 @@ export class Flight {
   protected foot = 600; // where on the page they stand
   // How far down the page the sheet with the question reaches: the drums keep clear of it.
   sheet = 0;
+  protected tall = 0; // the longest there has been
   hangs = 0; // and as it is now, with what an answer adds to it
   beside = 0; // how far across it reaches, on a wide page, where it is at the left
   hung(el: HTMLElement | null) {
@@ -639,8 +640,13 @@ export class Flight {
     next.place(this.staged, flip, o.keys, Math.random() < 0.5);
     this.rack = next;
     this.frame();
+    // The next sheet may have more lines on it than this one: then the glass waits further off than it would now.
+    const kept = this.sheet;
+    this.sheet = this.tall = Math.max(this.tall, kept, 0.25 * this.H);
+    const furthest = this.framing(next).hold;
+    this.sheet = kept;
     // One after another they stand just so far apart that the glass, waiting for the answer, has left the last one behind it.
-    const stop = this.hold - this.ahead, near = Math.max(this.s + stop + 4, was + this.hold + 9), least = this.brisk ? Math.max(near, this.s + stop + 14) : this.s + stop + 30;
+    const stop = this.hold - this.ahead, near = Math.max(this.s + stop + 4, was + furthest + 9), least = this.brisk ? Math.max(near, this.s + stop + 14) : this.s + stop + 30;
     // Asked on the way down from the clouds, they stand just beyond where it comes to the river.
     const at = up ? Math.max(this.steps!.s, least) : this.landing ? this.snap(Math.max(least, this.nodes[this.nodes.length - 1].s + stop + 8)) : this.snap(o.quick ? near : clamp(this.nextS, least, this.s + stop + 84));
     this.rack.set(at, labels, o.keys, o.blank, { c: this.staging ?? this.countryAt(Math.floor(at / LONG)), quick: o.quick || this.brisk, high: up });
@@ -787,9 +793,15 @@ export class Flight {
     const n = this.nears.at(this.racks.indexOf(this.rack));
     if (n?.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
     // Nor is anything asked through the back door of the storey one comes out of.
-    if (this.brisk && this.s - this.behind < this.leaving.s + 3) return false;
+    if (this.brisk && this.mode === "seek" && this.s - this.behind < this.leaving.s + 3) return false;
     if (this.tucked) return false;
     return this.mode === "hang" || (this.rack.up > 0.9 && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
+  }
+  // Soon it will be: time for the sheet to come down.
+  get nearly() {
+    if (this.legible) return true;
+    if (this.senmon || this.breath || this.steps || !this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.hall && !this.quickly)) return false;
+    return this.brisk || this.mode === "hang" || (this.mode === "seek" && this.hold / (this.rack.s - this.s + this.behind) > 0.42);
   }
   // Which question the towers ahead are for.
   posed = "";
@@ -3020,11 +3032,12 @@ export class Flight {
     this.racks.forEach((r, i) => {
       r.update(dt);
       this.boughs[i]?.step(this.s - this.behind, dt);
+      if (r === this.rack && this.nears[i]) this.nears[i].left = Math.max(r.s - this.hold - this.s + this.behind, Math.abs(this.camP.y - r.eye) * 3, (1 - this.framed) * 40);
       this.nears[i]?.step(-this.camP.z, dt);
       // What spans the way, or stands where a tower comes up, folds down to make room for it.
       const c = u.uClear.value[i], from = i ? null : this.senmon?.aside;
       if (from) return void (c.set(this.s - 1, this.s + 1, -1e9, 1), u.uSight.value[0].set(...from));
-      c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
+      c.w = r.live ? Math.min(1, c.w + dt * (this.brisk ? 6 : 2.4)) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
       if (i < 4 && (!r.live || this.clouds.mesh.visible)) this.sights(i, r.live);
     });
     if (this.opening) u.uOpen.value = Math.min(1, u.uOpen.value + dt * 3.2);

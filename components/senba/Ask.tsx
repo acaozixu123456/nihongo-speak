@@ -105,16 +105,19 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     if (flight.posed !== id) pose(flight, card, voice, id);
     const warm = setTimeout(() => (flight.kitted(), void warmSay([best.ja])), 600);
     goAt.current = Infinity;
-    // The sheet and the towers are there together, and only then the time begins.
+    // First the sheet, and then the towers; only when both are there the time begins.
     let raf = 0, t: ReturnType<typeof setTimeout> | undefined;
     const t0 = performance.now(), look = () => {
-      if (!flight.legible && performance.now() - t0 < 3500) return void (raf = requestAnimationFrame(look));
+      const now = performance.now(), late = now - t0 > 3500;
+      if (!upAt.current && (late || flight.nearly)) (setUp(true), (upAt.current = now));
+      if (!flight.legible && !late) return void (raf = requestAnimationFrame(look));
       const read = ghost ? Math.max(readMs(card) + 1300, 2000) : readMs(card);
       if (ghost) hidOnce();
-      upAt.current = performance.now();
-      goAt.current = upAt.current + read;
+      // Whoever knows it is as quick as the towers let one be.
+      upAt.current = Math.max(upAt.current, now - 700);
+      goAt.current = Math.max(now, upAt.current + read);
       setUp(true);
-      t = setTimeout(() => setRun(true), read);
+      t = setTimeout(() => setRun(true), goAt.current - now);
     };
     look();
     return () => {
@@ -234,8 +237,9 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   // Through the window; then the verb flies behind the crane on kites while the sentence is read out, and they fold into one
   // more crane. The towers after it rise while its last words are said. A tap anywhere goes straight on.
   // At once: then no time is lost on it, and the next towers stand close behind; every fifth of them has it all the same.
+  // Soon after: the sentence is heard, and its last word while the next sheet is coming down.
   async function through(key: Key, o: { grade: Grade; fixed?: boolean }, said?: Promise<void>) {
-    const on = !said && !o.fixed && o.grade !== "ok" && (streak + 1) % 5 ? peek() : null;
+    const on = !said && !o.fixed && o.grade === "fast" && (streak + 1) % 5 ? peek() : null;
     if (on) {
       const t = flight.right(key, { ...o, swift: true, secs: 0.6 });
       void wait(140).then(() => (gone.current ? undefined : sayText(playKey(v, ask.tail, key).src)));
@@ -248,7 +252,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       if (!gone.current) cb.current.onNext(true);
       return;
     }
-    const text = spoken(ask), grand = (streak + 1) % 5 === 0, least = grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
+    const text = spoken(ask), grand = (streak + 1) % 5 === 0, runs = !grand && !said && !o.fixed && o.grade === "fine", least = runs ? 900 : grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
     const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length;
     flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);
     const t = flight.right(key, { ...o, secs: secsOf });
@@ -265,16 +269,16 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       await wait(40);
       if (gone.current) return;
       const spent = performance.now() - t0, a = soundAt(), left = over ? 0 : a.at > 0 && a.of ? a.of - a.at : 9;
-      const go = (hurry.current && spent > 350) || ((over || left < 0.35) && spent > least);
+      const go = (hurry.current && spent > 350) || ((over || left < (runs ? 0.9 : 0.35)) && spent > least);
       // The next towers come up while the last words are said, except when there is something to see.
-      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1 : spent > Math.max(560, least - 1000) && left < 1.5))) {
+      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1  : runs ? spent > 350 && left < 2 : spent > Math.max(560, least - 1000) && left < 1.5))) {
         posed = true;
         const n = peek();
         if (n) pose(flight, n.card, voice, n.id);
       }
       if (go) break;
     }
-    cb.current.onNext();
+    cb.current.onNext(runs);
   }
   function finish(s: Shape, t: number | null, said?: Promise<void>) {
     if (t !== null) t = Math.round(t);
@@ -352,7 +356,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       if (phaseNow.current === "right") hurry.current = true;
       return;
     }
-    if (!up) return;
+    if (!up || goAt.current === Infinity) return;
     void flight.sound();
     const hit = rightShapes(ask, !card.tail).find((s) => s.key === k);
     if (hit && phaseNow.current !== "judge" && phaseNow.current !== "right") {

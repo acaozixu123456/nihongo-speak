@@ -730,6 +730,8 @@ export class Near {
   private off3 = { d: 0, up: 0 };
   // It comes along with the glass until that has arrived, and stays there.
   rides = false;
+  // How far the glass has still to go. What slides in does so when it is all but there: further off the windows are elsewhere on the page.
+  left = 0;
   private wait = 0;
   constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
@@ -836,7 +838,7 @@ export class Near {
       for (const k of ["s", "x", "slope", "up"] as const) n[k] += (t[k] - n[k]) * f;
       this.place();
     }
-    if ((this.wait -= dt) > 0) return;
+    if ((this.wait -= dt) > 0 || (this.kind?.come && !this.up && this.left > 2.4 && this.wait > -2.5)) return;
     if (this.kind?.come) {
       this.up = Math.min(1, this.up + dt / 0.8);
       this.mesh.visible = this.up > 0;
