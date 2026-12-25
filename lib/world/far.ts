@@ -14,7 +14,7 @@ export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: numb
   const crest = (i: number) => {
     const u = i / n, a = Math.abs(u - 0.5) * 2;
     const v = f(u * 100, 3, 9, 1000) * 0.62 + f(u * 100 + 50, 3, 3.1, 1000) * 0.28 + f(u * 100 + 90, 3, 1.2, 1000) * 0.12;
-    return o.h * v * (1 - (o.gap ?? 0.55) * (1 - smooth(0.02, 0.5, a)));
+    return o.h * v * (1 - (o.gap ?? 0.55) * (1 - smooth(0.02, 0.5, a))) * (1 - smooth(1.02, 1.36, a));
   };
   const at = (i: number, y: number, dr: number): P3 => {
     const a = (i / n - 0.5) * span;
@@ -27,7 +27,9 @@ export function ridges(seed: number, c: RGB, o: { r: number; h: number; n?: numb
     const y = foot + (h - foot) * (1 - t) ** (1.1 + v * 0.9) + (v - 0.5) * o.h * 0.16 * e;
     return at(i + (j % 2 ? 0.5 : 0) + (v - 0.5) * 0.8 * e, y, -o.h * (0.95 * t + (v - 0.5) * 0.9 * e));
   };
-  for (let i = 0; i < n; i++)
+  // Beyond what is seen from the way they run on, and out into the water.
+  const more = Math.round(n * 0.18);
+  for (let i = -more; i < n + more; i++)
     for (let j = 0; j < J; j++) {
       const A = pt(i, j), B = pt(i + 1, j), C = pt(i + 1, j + 1), D = pt(i, j + 1), w = o.snow && A[1] > o.h * 0.3;
       const k = 1.04 - 0.05 * j;

@@ -75,6 +75,10 @@ export function askedTail(tail: string): string {
   const f = formOf(tail), t = flat(tail);
   return f === "dic" || f === "imp" || f === "pot" ? t.slice(1) : t;
 }
+// What comes in between where a る is only dropped: 食べ(ら)れる, 食べ(さ)せる. Whether it does is what has to be known, so it
+// is written like that, in brackets, for every verb in る: 断る(ら)れる.
+const MAYBE: Partial<Record<FormId, string>> = { pass: "ら", caus: "さ", vol: "よ", pot: "られ" };
+export const maybeOf = (last: string, tail: string): string => (last === "る" && !/^され/.test(tail) ? (MAYBE[formOf(tail)] ?? "") : "");
 export const tagOf = (f: FormId): string => (["pot", "pass", "caus", "vol", "imp", "dic"].includes(f) ? FORMS[f].zh : "");
 
 // ---- A verb ----

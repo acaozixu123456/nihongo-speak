@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
 import { askedAs, cutsBack, cutsOf, endsOf, putIn, towersOf, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
-import { BLACK, isOther, type Key, type Pane } from "@/lib/verbs-model";
+import { BLACK, isOther, maybeOf, type Key, type Pane } from "@/lib/verbs-model";
 import { countCell, cutOnce, grewUp, learnt, readTaught, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import Finger, { CutHand } from "./Finger";
-import { Tiles, Why } from "./bits";
+import { Maybe, Tiles, Why } from "./bits";
 import { kanaOf, useTell } from "./tell";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -327,7 +327,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
 
   const clean = good.length === of && good.every(Boolean), done = phase === "right";
   // As large as all of it has room, before and after.
-  const long = Math.max([...plain(l.base)].length + 1.9 + askedAs(l).length, [...l.ja].length + 0.6);
+  const long = Math.max([...plain(l.base)].length + 1.9 + askedAs(l).length + (l.cls === "i" ? 0 : maybeOf(l.last, l.add).length), [...l.ja].length + 0.6);
   return (
     <>
       {phase === "over" ? (
@@ -403,7 +403,7 @@ export function Grow({ l, s, look, late, box }: { l: Link; s: Put | null; look: 
         {!s ? l.last : s.hit || <s>{l.last}</s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      <span className="fw-tail" key={l.ja}>{s ? s.tail : askedAs(l)}</span>
+      <span className="fw-tail" key={l.ja}>{s ? s.tail : <><Maybe text={l.cls === "i" ? "" : maybeOf(l.last, l.add)} />{askedAs(l)}</>}</span>
     </span>
   );
 }

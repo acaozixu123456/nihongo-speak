@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef } from "react";
 import { rich, type Src } from "@/lib/kintsugi-model";
-import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, rightKey, shape, stemOf, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
+import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, maybeOf, rightKey, shape, stemOf, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
 import { isFast, plainTail } from "@/lib/client/verbs";
 import { seedOf, washi } from "@/lib/world/washi";
 import { Bits } from "@/components/kintsugi/Ja";
@@ -54,10 +54,12 @@ export function Word({ v, tail, s, look = "ask", known = true, given = true, lat
         {ask ? (known ? <Tiles src={lastOf(v)} /> : "？") : s.hit ? (kuru ? <Tiles src={`来{${s.hit}}`} /> : s.hit) : <s><Tiles src={lastOf(v)} /></s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      {ask ? (given ? <span className="fw-tail">{askedTail(tail)}</span> : <span className="fw-open" lang="zh-Hans">词尾</span>) : <span className="fw-tail">{s.tail}</span>}
+      {ask ? (given ? <span className="fw-tail"><Maybe text={v.cls === "5" || v.cls === "1" ? maybeOf(v.id.at(-1)!, tail) : ""} />{askedTail(tail)}</span> : <span className="fw-open" lang="zh-Hans">词尾</span>) : <span className="fw-tail">{s.tail}</span>}
     </span>
   );
 }
+
+export const Maybe = ({ text }: { text: string }) => (text ? <small className="fw-maybe">({text})</small> : null);
 
 // 可能 〜える, or just 〜ない.
 export const Label = ({ text }: { text: string }) => {

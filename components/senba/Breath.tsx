@@ -16,10 +16,11 @@ import { kanaOf, useTell } from "./tell";
 
 // 一气呵成: on the sheet a verb and what is to be said with it, 行く and 当时不想去. Three towers stand one behind the other on a
 // lake: き in the first, く in the second, かっ in the third, a tap each, and a line of light goes through them, the glass
-// after it. Then all of the line is seen from above, and the crane flies it in one breath: 行きたくなかった. Three words.
+// after it, and the crane flies after them in one breath: 行きたくなかった. Three words; before the last of them flies, all
+// of the line is seen from above. Whoever has seen enough taps, and it is over at once.
 const TITLE = 1900;
 const QUICK = 1500; // for each window
-type Phase = "title" | "ask" | "slip" | "fly" | "told";
+type Phase = "title" | "ask" | "made" | "slip" | "fly" | "told";
 
 export default function Breath({ deck, shop, flight, hand, onDone }: { deck: Chain[]; shop: Shop; flight: Flight; hand: Hand; onDone: () => void }) {
   const [n, setN] = useState(0);
@@ -56,6 +57,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
   const here = useRef(false); // slipped at this window
   const cb = useRef(onDone);
   cb.current = onDone;
+  const gone = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
   const { tell, still } = useTell(chain, flight);
@@ -66,12 +68,15 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
   };
   useEffect(() => {
     const t = timers.current;
+    gone.current = false;
     flight.kitted();
     // First the lake; its towers come up while the name of it is read.
     later(n ? 0 : 900, () => flight.row(links.map((x) => towersOf(x)), `breath${n}`));
     if (!n) later(TITLE, () => to("ask"));
     return () => {
       t.forEach(clearTimeout);
+      gone.current = true;
+      flight.hurry = 1;
       still();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,6 +87,18 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
     flight.hung(el);
     flight.sheet = flight.hangs;
   });
+  // What was just made is there until the next windows can be read.
+  useEffect(() => {
+    if (phase !== "made") return;
+    let raf = 0;
+    const look = () => {
+      if (!flight.legible) return void (raf = requestAnimationFrame(look));
+      setK((n) => n + 1);
+      to("ask");
+    };
+    raf = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, flight]);
   // The time runs from when the windows can be read.
   useEffect(() => {
     if (phase !== "ask") return;
@@ -104,6 +121,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
     to("slip");
   }
   function press(w: Pane | null) {
+    if (now.current === "fly" || now.current === "told") return void (flight.hurry = 4);
     if (!w || isOther(w) || (now.current !== "ask" && now.current !== "slip") || !flight.legible) return;
     void flight.sound();
     if (putIn(l, w).ja !== l.ja) return now.current === "slip" ? flight.snag(w, [l.key], false) : slip(w);
@@ -116,43 +134,40 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
     setBad(null);
     flight.pass(w);
     buzz();
-    if (k + 1 < end) {
-      setK(k + 1);
-      return to("ask");
-    }
-    // All of it: up, and through.
+    if (k + 1 < end) return to("made");
+    // All of it: through, and before the last of them up, to see it.
     const clean = !slips.current, fast = clean && took.current < QUICK * end;
     verdict("right", true);
     breathed(chain, clean);
-    const word = kanaOf(chain, end), at = flight.breathe(word, [...plain(goal.base)].length, { grade: fast ? "fast" : clean ? "fine" : "ok", fixed: !clean, secs: 3 });
-    const last = at[at.length - 1] * 1000;
+    const last = n + 1 === of, at = flight.breathe(kanaOf(chain, end), [...plain(goal.base)].length, { grade: fast ? "fast" : clean ? "fine" : "ok", fixed: !clean, secs: last ? 3 : 1.6 }, !last), through = at[at.length - 1];
+    const then = (secs: number, f: () => void) => flight.then(secs, () => gone.current || f());
     setQuick(fast);
     setK(end);
-    to("fly");
-    later(last + 520, () => void tell(end));
-    later(last + 700, () => to("told"));
-    later(last + (n + 1 < of ? 3000 : 3400), () => cb.current());
+    to(last ? "fly" : "told");
+    then(last ? through + 0.4 : 0.25, () => void tell(end));
+    if (last) then(through + 0.6, () => to("told"));
+    then(through + (last ? 2.9 : 1.35), () => cb.current());
   }
   useEffect(() => {
     hand.current = press;
   });
 
   const long = Math.max(...links.map((x) => Math.max([...plain(x.base)].length + 1.9 + x.add.length, [...x.ja].length + 0.6)));
-  const told = phase === "told";
+  const told = phase === "told", made = phase === "made";
   return (
     <>
-      <div ref={sheet} className={`fw-card volley climb breath ${phase}`} aria-live="polite">
+      <div ref={sheet} className={`fw-card volley climb breath ${phase}${n + 1 === of ? " late" : ""}`} aria-live="polite">
         {phase === "title" ? <h2 className="fw-shout">一气呵成</h2> : phase === "fly" ? null : (
           <>
             <p className="fw-mean" lang="zh-Hans"><b>{goal.zh}</b>{told && <em><Tick /></em>}</p>
             <p className="kg-ja fw-grow" lang="ja" style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
-              <Grow l={l} s={told ? goal : bad} look={told ? "good" : bad ? "bad" : phase === "slip" ? "wait" : "ask"} late={false} box={box} />
+              <Grow l={l} s={told ? goal : made ? l : bad} look={told || made ? "good" : bad ? "bad" : phase === "slip" ? "wait" : "ask"} late={false} box={box} />
             </p>
             {phase === "slip" ? <p className="fw-why" lang="zh-Hans"><Why text={whyLink(l)} /></p> : (
               <ol className="fw-steps" aria-label={`${Math.min(k, end)} / ${end}`}>
                 {links.map((x, i) => (
-                  <li key={i} className={i < k ? "done" : i === k ? "now" : ""}>
-                    <span lang="ja" style={{ fontSize: `min(18px, ${(76 / end / ((x.join?.length ?? 0) + x.add.length + 2.1)).toFixed(2)}vw)` }}>{x.join}<i>＋</i>{x.add}</span>{i < k && <Tick />}
+                  <li key={i} className={i < k + +made ? "done" : i === k ? "now" : ""}>
+                    <span lang="ja" style={{ fontSize: `min(18px, ${(76 / end / ((x.join?.length ?? 0) + x.add.length + 2.1)).toFixed(2)}vw)` }}>{x.join}<i>＋</i>{x.add}</span>{i < k + +made && <Tick />}
                   </li>
                 ))}
               </ol>
@@ -161,8 +176,30 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
           </>
         )}
       </div>
+      {phase === "fly" && <Overs flight={flight} said={links.map((x) => x.hit || x.tail[0])} />}
       {phase === "slip" && <Finger key={k} flight={flight} at={l.key} after={bad ? 3 : 0.7} />}
       <div className="fw-low">{phase === "ask" && <button className="fw-text" onClick={() => slip(null)}>想不出</button>}</div>
     </>
   );
+}
+
+// Over each window what it said, as the light comes by.
+function Overs({ flight, said }: { flight: Flight; said: string[] }) {
+  const els = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    let raf = 0;
+    const look = () => {
+      const at = flight.overs;
+      els.current.forEach((el, i) => {
+        const o = at[i];
+        if (!el) return;
+        el.style.opacity = o ? o.a.toFixed(2) : "0";
+        if (o) el.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -50%) scale(${(1 + 0.7 * Math.exp(-7 * o.age) * Math.cos(16 * o.age)).toFixed(3)})`;
+      });
+      raf = requestAnimationFrame(look);
+    };
+    look();
+    return () => cancelAnimationFrame(raf);
+  }, [flight]);
+  return <div className="fw-overs" lang="ja" aria-hidden>{said.map((x, i) => <span key={i} ref={(el) => void (els.current[i] = el)}>{x}</span>)}</div>;
 }

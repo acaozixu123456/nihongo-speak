@@ -98,6 +98,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-box { position: relative; display: inline-block; min-width: 1.36em; line-height: 1.3; padding: 0.02em 0.14em 0.06em; margin: 0 0.1em; border-radius: 0.26em; text-align: center; color: var(--shu); background: #fff; box-shadow: 0 0 0 2.5px var(--shu), 0 0 0 0 rgba(197, 65, 42, 0.45); animation: fw-box 1.5s ease-out infinite; }
 @keyframes fw-box { 70%, 100% { box-shadow: 0 0 0 2.5px var(--shu), 0 0 0 11px rgba(197, 65, 42, 0); } }
 .fw-tail { color: #26356b; }
+.fw-maybe { font-size: 0.72em; opacity: 0.5; margin: 0 0.04em; }
 .fw-hid { display: inline-block; font-family: var(--sans); font-size: 0.72em; font-weight: 600; line-height: 1.5; padding: 0 0.5em; margin-right: 0.15em; border-radius: 0.3em; color: var(--sub); background: rgba(125, 114, 101, 0.16); vertical-align: 0.1em; }
 /* The first few times the verb is there itself, and goes out into the ？ */
 .fw-verb.ghost { position: relative; }
@@ -289,11 +290,13 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-mean.no { animation: fw-no 0.38s ease-in-out both; }
 .fw-card.climb.cut .fw-seal { top: 50%; bottom: auto; margin-top: -19px; }
 /* 一气呵成: what it is to mean, over the word that grows. While all of it is looked at and flown there is no sheet. */
+.fw-overs { position: absolute; inset: 0; pointer-events: none; }
+.fw-overs span { position: absolute; left: 0; top: 0; opacity: 0; font: 800 46px/1 var(--min); color: #fff6df; text-shadow: 0 0 3px #1a0c05, 0 0 12px #3a1606, 0 0 26px rgba(255, 170, 60, 0.95); will-change: transform; }
 .fw .breath .fw-mean { font-size: 21px; min-height: 30px; }
 .fw .breath .fw-grow { line-height: 46px; height: 46px; }
 .fw .fw-card.breath { transition: opacity 0.22s; }
 .fw .fw-card.breath.fly { opacity: 0; }
-.fw .fw-card.breath.told { animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fw .fw-card.breath.told.late { animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .fw .breath .fw-seal { top: 12px; bottom: auto; }
 /* The kana that the last kite may have: papers to be tapped */
 .fw-ends { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; justify-content: center; gap: 20px; pointer-events: none; }
