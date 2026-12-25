@@ -228,7 +228,7 @@ in vec4 iAt; in vec3 iHow; uniform float uReach; uniform vec2 uEnds; uniform flo
 void main(){ vG=iHow.z*smoothstep(uGold,uGold-14.,iHow.x); int i=-iAt.y>uDoor?${PAL_N}:0; float side=SUN(i).x>0.?1.:-1.; vO=smoothstep(${(COMES * 0.7).toFixed(1)},${COMES.toFixed(1)},uReach-iHow.x)*step(uEnds.x,iHow.x)*step(iHow.x,uEnds.y); vec3 l=vec3(position.x*7.1,.05,-(position.y*.62+.19)*${STEP.toFixed(2)}+position.x*side*1.5); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2(position.x*side,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const BARS_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in float vO; in float vG; out vec4 o; uniform float uClip;
-void main(){ if(uClip>.5) discard; int i=-vW.z>uDoor?${PAL_N}:0; float w1=vn(vec2(vW.x*1.1+uT*.3,vW.z*2.9-uT*.5)), w2=vn(vec2(vW.x*2.3-uT*.4,vW.z*6.5+uT*.7))*.6+vn(vec2(vW.x*4.7+uT*.5,vW.z*13.-uT*.9))*.4; float y=vQ.y+(w1-.5)*.8+(w2-.5)*.6, r=.5+.5*vQ.x;
+void main(){ if(uClip>.5) discard; int i=side(vW); float w1=vn(vec2(vW.x*1.1+uT*.3,vW.z*2.9-uT*.5)), w2=vn(vec2(vW.x*2.3-uT*.4,vW.z*6.5+uT*.7))*.6+vn(vec2(vW.x*4.7+uT*.5,vW.z*13.-uT*.9))*.4; float y=vQ.y+(w1-.5)*.8+(w2-.5)*.6, r=.5+.5*vQ.x;
   float e=smoothstep(0.,.34,y)*smoothstep(1.,.66,y)*smoothstep(0.,.1,vQ.y)*smoothstep(1.,.9,vQ.y); float glint=smoothstep(.46,.74,w2)*.85+.15;
   float a=e*glint*mix(.12,1.,r*r)*vO; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d); vec3 c=KEY(i).rgb*.55+GLOW(i).rgb*.5+vec3(.16,.06,.02); c*=min(1.,.42/max(c.r,max(c.g,c.b))); c=mix(c,vec3(1.1,.46,.12),vG); o=vec4(c*a*.62,0.); }`;
 // The words on the backs of the posts, cut into them and black; said, they are gold.
@@ -237,7 +237,7 @@ in vec4 iAt; in vec4 iVerse; out vec2 vQ; out vec3 vW; flat out vec2 vH;
 void main(){ float a=position.x*.98-iVerse.y*.5; vec3 l=vec3(iVerse.y*${HALF.toFixed(2)}+sin(a)*${(POST * 1.075).toFixed(3)},iVerse.z+position.y*11.,-cos(a)*${(POST * 1.075).toFixed(3)}); l.xz=mat2(iAt.z,-iAt.w,iAt.w,iAt.z)*l.xz; vW=vec3(iAt.x,0.,iAt.y)+l; vQ=vec2((iVerse.x+.5-position.x*.5)/4.,1.-position.y); vH=vec2(iVerse.w,iVerse.x); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const VERSE_FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; flat in vec2 vH; out vec4 o; uniform sampler2D uVerse; uniform float uClip;
-void main(){ if((uClip>.5&&vW.y<0.)||vH.x<0.) discard; float a=texture(uVerse,vQ).r; if(a<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam); vec3 c=mix(vec3(.018,.010,.014),vec3(2.1,1.35,.42),clamp(vH.x,0.,1.))+vec3(1.6,1.3,.8)*max(vH.x-1.,0.);
+void main(){ if((uClip>.5&&vW.y<0.)||vH.x<0.) discard; float a=texture(uVerse,vQ).r; if(a<.02) discard; int i=side(vW); float d=distance(vW,uCam); vec3 c=mix(vec3(.018,.010,.014),vec3(2.1,1.35,.42),clamp(vH.x,0.,1.))+vec3(1.6,1.3,.8)*max(vH.x-1.,0.);
   c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)*.7); o=vec4(c*a,a); }`;
 
 const MANY = 460, SEEN = 92, VERSES = 4;

@@ -20,7 +20,7 @@ const turned = (a: number, to: number, k: number, dt: number) => a + Math.atan2(
 export const COLUMN = FIVE.map((s) => s.key).reverse(); // from the top down
 const EYE = 7; // how high the glass is over the water
 const FAR = [1, 1.6, 2.5, 3.6]; // how far off, the first being one
-const LOOKS = [1.04, 0.92, 0.8, 0.7]; // and how large in the picture
+const LOOKS = [1.04, 0.94, 0.86, 0.74]; // and how large in the picture
 const BENT = [-0.1, 0.24, 0.36, 0.42]; // which way the halls run, to the right of straight on: as the line comes to them
 const SLIM = 0.72; // three in a row have to be slender
 const TOP = FIVE[4].y0 + SILL + PANE + 0.3; // the highest window, in metres of the first of them

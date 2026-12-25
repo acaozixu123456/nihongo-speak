@@ -7,6 +7,7 @@ import {
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
 import { breathDeck, chainDeck, foldDeck, openForms, readFolded, quickKey, sitting, volleyDeck, writeFolded } from "../lib/client/verbs";
+import { DENIED, OMENS, omenOf, type Omen } from "../lib/verbs-omen";
 import { FLICKS, FOLDS, WAYS, cutsBack, cutsOf, endsOf, flickOf, foldsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
@@ -224,6 +225,8 @@ for (let i = 0; i < 60; i++) {
     if (b.some((x) => x.links.some((l) => l.cell && !may.includes(l.cell.form)))) fail("一指成词, not open yet");
     if (i % 2) writeFolded({ n: i, last: [...readFolded().last.filter((w) => !b.some((x) => x.way === w)), ...b.map((x) => x.way)] });
   }
+  // 画龙 before 〜て was ever right: it isn't asked for there.
+  { const few = { ...emptyVerbs(), c: Object.fromEntries(VERB_LIST.map((v) => [cellKey("nai", v.fam), playedCell(undefined, true, 1500, 1)])) }, q = volleyDeck(few, "te"); if (!q.length || q.some((x) => x.form !== "nai")) fail(`画龙, never right yet: ${[...new Set(q.map((x) => x.form))].join(" ")}`); }
   if (volleyDeck(all, "tai").some((x) => x.form === "tai" && ["遅れる", "悩む"].includes(x.v.id))) fail("画龙: 遅れたい");
   // 画龙: that ending and two more, and never the same window twice running.
   const d = volleyDeck(known, "te");
@@ -231,6 +234,23 @@ for (let i = 0; i < 60; i++) {
   const twice = d.filter((x, n) => n && (x.v === d[n - 1].v || quickKey(x) === quickKey(d[n - 1]))).length;
   if (twice > 1) fail(`画龙: the same twice running, ${twice} times`);
 }
+
+// What the whole ending means, by hand; and in the sentences: where the word itself is denied, nothing of it comes about.
+const SAYS: Record<string, Omen> = {
+  "て いいます": "te", "ています 。": "te", "ても いいですか": "te", "ていません 。": "mada", "ていませんでした 」": "mada", "て いませんでした。": "mada", "てしまいました 。": "oops", "て しまいました。痛い！": "oops", "て ください": "please", "で ください。": "please", "でいます 。": "te",
+  "た 。": "ta", "た ことがあります": "ta", "たら 、終わりです。": "ba", "だら 、雨が止みました。": "ba", "ました 。": "ta", "ませんでした 。": "never", "なかった 。": "never", "ない 。": "nai", "ません 。": "nai", "ない と決めました。": "nai", "ないで ください": "nai", "なければ なりません": "must", "なければ よかった。": "ba", "ないと 、ホテルがなくなります。": "must",
+  "なくても いいです": "spare", "たい です": "tai", "たく なりました。": "tai", "たくない です。": "loath", "れたくない です。": "loath", "れたい です。": "tai", "ます 。": "masu", "えます 。": "pot", "えません 。": "unable", "えません でした。": "unable", "えない 気がします。": "unable", "すぎました 。": "much", "ながら 、…": "ren", "に 行きます": "te", "なさい 」と母。": "imp",
+  "る つもりです": "dic", "う 。": "vol", "う としたら、駅に着きました。": "vol", "ば 、大丈夫です。": "ba", "れました 。": "pass", "せました 。": "caus", "ろ ！": "imp",
+};
+for (const [k, o] of Object.entries(SAYS)) is(omenOf(k.split(" ")[0], k.split(" ")[1]), o, `言灵 ${k}`);
+const seen: Partial<Record<Omen, number>> = {};
+for (const a of VERB_LIST.flatMap((v) => [...v.story.map((_, i) => lineAsk(v, i)), ...v.frames.map((f) => frameAsk(v, f.id))])) {
+  const o = omenOf(a.tail, a.after);
+  seen[o] = (seen[o] ?? 0) + 1;
+  if (/^(て|で)?い?(えま|ま|えな|な|たくな|れたくな)(せん|い$|かった|い)/.test(a.tail) && !/^(ないと|なさい)/.test(a.tail) && !DENIED.includes(o)) fail(`言灵: ${a.tail}${plain(a.after)} is ${o}`);
+}
+for (const o of OMENS) if (!seen[o]) fail(`言灵: nothing ever means ${o}`);
+if (process.argv[2] === "omens") console.log(Object.entries(seen).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join("  "));
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
 console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms, ${grown} steps of 连变: ${bad ? `${bad} problems` : "all good"}`);

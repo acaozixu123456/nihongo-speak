@@ -1,7 +1,7 @@
 // The pages of 一指成词: from where each country is at its best, and what paper it is printed on.
 import type { Dye } from "./folio";
 import type { RGB } from "./kit";
-import type { Country } from "./land";
+import type { Country, Lived } from "./land";
 import type { Season } from "./light";
 
 // kind: which of a country's three pieces of land; at: how far into it; y, turn, pitch: how high the glass is, and where it looks;
@@ -32,7 +32,7 @@ export function pageAfter(done: Country[], has: (c: Country) => boolean, seed = 
 
 const hex = (x: number): RGB => [(x >> 16) / 255, ((x >> 8) & 255) / 255, (x & 255) / 255];
 const dye = (c: number, line: number, kind: 0 | 1 | 2): Dye => ({ c: hex(c), line: hex(line), kind });
-export const DYES: Record<Country, Dye> = {
+export const DYES: Record<Lived, Dye> = {
   haru: dye(0xb5476c, 0xf5c9d2, 2), natsu: dye(0x1d6a5e, 0xa6dcc2, 1), aki: dye(0xb4561f, 0xf7ca88, 0), fuyu: dye(0x2a5a9c, 0xcfe5f7, 0),
   ten: dye(0x3a3482, 0xc9c1f5, 1), asa: dye(0xcf7a4c, 0xffe9c6, 2), mizu: dye(0x2c4f8c, 0xc5dcf5, 0),
 };

@@ -266,8 +266,8 @@ export class Rack {
       g.clip();
       g.translate(x, y);
       // What goes is written pale, and struck through in red, which is the second colour of the picture.
-      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = (two ? 122 : 226) * (this.slim < 1 ? 0.88 : 1);
-      g.scale(1 / Math.max(0.8, this.slim), -1); // the picture is laid in bottom up; two kana are smaller, side by side, and not squeezed
+      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = (two ? 156 : 226) * (this.slim < 1 ? 0.88 : 1);
+      g.scale((two ? 0.8 : 1) / Math.max(0.8, this.slim), -1); // the picture is laid in bottom up; two kana stand side by side, a little narrower
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
       g.fillStyle = cut ? "#e40000" : "#f00";
       g.fillText(w1, 0, fs * 0.04);

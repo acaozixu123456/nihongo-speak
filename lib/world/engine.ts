@@ -34,9 +34,10 @@ export class Engine {
     uPeak: { value: new THREE.Vector4(0, 1, 1, 0) }, // where a mountain comes up: along, its reach to the sides and along, how much
     uWay: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uVoid: { value: new THREE.Vector2(-1e9, -1e9) }, uBow: { value: new THREE.Vector4() }, // the line that is flown to a window and out behind it, and how far what stands on it has folded away
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uHush: { value: 0 }, // how far the sky steps back behind the towers
-    uOther: { value: 0 }, uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
+    uIf: { value: new THREE.Vector4(0, 0, 0, 0) }, uIfC: { value: new THREE.Vector3() }, uIfL: { value: new THREE.Vector4(0, 0, 0, 0) }, // 〜ば: where on the water the other country begins (x, z), how far it reaches, how bright its rim is; the glass below the water while the mirror is drawn; and the colour of its leaves
+    uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
-  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0, other: 0 }; // moon: how near sun or moon has been drawn, 0 to 1; other: how far the water shows the second light instead of the first
+  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0 }; // moon: how near sun or moon has been drawn, 0 to 1, or how far it has turned away, down to -1
   scale = 1; // of the full resolution
   private main!: THREE.WebGLRenderTarget;
   private mirror!: THREE.WebGLRenderTarget;
@@ -279,8 +280,15 @@ export class Engine {
   // Too far off to be missed in the water.
   notMirrored: THREE.Object3D[] = [];
   render() {
-    if (this.lens.moon <= 0) return this.make();
-    // Drawn near: larger, further to the middle, and not so sharp a light any more.
+    if (!this.lens.moon) return this.make();
+    // Drawn near: larger, further to the middle, and not so sharp a light any more. Not wanted: it goes off to the side and is small.
+    if (this.lens.moon < 0) {
+      const P = this.u.P.value, k = -this.lens.moon, was = P.slice(16, 24), a = Math.atan2(P[16], -P[18]) + (P[16] < 0 ? -1 : 1) * 0.42 * k, el = Math.asin(P[17]) * (1 - 0.35 * k);
+      P.set([Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el), P[19] * (1 - 0.62 * k)], 16);
+      for (let i = 20; i < 23; i++) P[i] *= 1 - 0.55 * k;
+      this.make();
+      return void P.set(was, 16);
+    }
     const P = this.u.P.value, k = this.lens.moon, was = P.slice(16, 24), full = P[23] > 0.5, r = Math.max(P[19] * 1.25, full ? 0.25 : 0.1), x = P[16] * (1 - 0.75 * k), y = P[17] + ((full ? 0.3 : 0.17) - P[17]) * k * 0.8, top = Math.max(P[20], P[21], P[22]);
     P[16] = x;
     P[17] = y;
@@ -305,7 +313,6 @@ export class Engine {
       m.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
       m.matrixWorld.multiplyMatrices(this.R, cam.matrixWorld);
       m.matrixWorldInverse.copy(m.matrixWorld).invert();
-      u.uOther.value = this.lens.other;
       const y = u.uCam.value.y;
       u.uClip.value = 1;
       u.uCam.value.y = -y;
@@ -320,12 +327,9 @@ export class Engine {
       gl.setRenderTarget(this.mirror);
       gl.clear();
       this.onMirror?.(true);
-      const P = u.P.value, k = this.lens.other, n = PAL_N * 4, was = k > 0 ? P.slice(0, n) : null, sky = u.uSkyA.value;
-      if (k > 0) for (let i = 0; i < n; i++) P[i] += (P[n + i] - P[i]) * k;
-      if (k > 0.5) u.uSkyA.value = this.skies[1].texture;
+      if (u.uIf.value.z > 0) u.uIfC.value.copy(u.uCam.value);
       gl.render(this.scene, m);
-      if (was) P.set(was, 0);
-      u.uSkyA.value = sky;
+      u.uIfC.value.set(0, 0, 0);
       this.onMirror?.(false);
       this.water.visible = true;
       this.drift.visible = d;

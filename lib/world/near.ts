@@ -7,7 +7,7 @@ import type { Engine } from "./engine";
 import { toGeo } from "./geo";
 import { COMMON, HAZE } from "./glsl";
 import { GROW, Mesher, STILL, mix, rgb, rng, type Fold, type P3, type RGB, type Rnd } from "./kit";
-import type { Country } from "./land";
+import { lived, type Country, type Lived } from "./land";
 import { chochin } from "./things";
 import type { StageId } from "./tower";
 
@@ -20,7 +20,7 @@ export type View = { s0: number; x0: number; slope: number; k: number; eye: numb
 
 type Dress = { red: RGB; wood: RGB; dark: RGB; tile: RGB; gold: RGB; snow: number; sign: string; cat: [RGB, RGB, RGB] };
 const WHITE: RGB = [1, 1, 1], BLACK: RGB = [0, 0, 0], SNOW = rgb(0xeef4ff), STRAW = rgb(0xd8b878), LACQUER = rgb(0x1c1418);
-const DRESS: Record<Country, Dress> = {
+const DRESS: Record<Lived, Dress> = {
   haru: { red: rgb(0xd8452c), wood: rgb(0x5a3428), dark: rgb(0x2e1a1e), tile: rgb(0x3c4470), gold: rgb(0xf0b850), snow: 0, sign: "春", cat: [rgb(0xf6efe6), rgb(0xd8803c), rgb(0x2e2626)] },
   natsu: { red: rgb(0xe04a30), wood: rgb(0x4a3a2a), dark: rgb(0x1e211e), tile: rgb(0x2c5250), gold: rgb(0xe8a84a), snow: 0, sign: "夏", cat: [rgb(0x2a282c), rgb(0x343238), rgb(0x232126)] },
   aki: { red: rgb(0xc83c26), wood: rgb(0x5a3626), dark: rgb(0x281a1a), tile: rgb(0x40384e), gold: rgb(0xf0b04a), snow: 0, sign: "秋", cat: [rgb(0xd88a44), rgb(0xb8662c), rgb(0xf0c890)] },
@@ -658,7 +658,7 @@ function chime(m: Mesher, free: Build["free"], T: number) {
 }
 
 // Where the glass waits before the towers of each country, and what is close by there. Never the same twice running.
-export const VIEWS: Record<Country, { stage: StageId; near: NearId | "trees" }[]> = {
+export const VIEWS: Record<Lived, { stage: StageId; near: NearId | "trees" }[]> = {
   haru: [{ stage: "front", near: "trees" }, { stage: "under", near: "bridge" }, { stage: "above", near: "ridge" }, { stage: "corner", near: "gate" }, { stage: "aboard", near: "boat" }],
   natsu: [{ stage: "front", near: "trees" }, { stage: "shallows", near: "reeds" }, { stage: "aboard", near: "boat" }, { stage: "through", near: "torii" }, { stage: "corner", near: "carp" }],
   aki: [{ stage: "front", near: "trees" }, { stage: "shallows", near: "reeds" }, { stage: "above", near: "ridge" }, { stage: "through", near: "torii" }, { stage: "corner", near: "gate" }],
@@ -669,7 +669,7 @@ export const VIEWS: Record<Country, { stage: StageId; near: NearId | "trees" }[]
 };
 
 const SIGN_VERT = /* glsl */ `out vec2 vQ; out vec3 vW; void main(){ vQ=uv; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
-const SIGN_FRAG = /* glsl */ `in vec2 vQ; in vec3 vW; out vec4 o; uniform sampler2D uSign; uniform float uUp, uClip; void main(){ if(uClip>.5) discard; float a=texture(uSign,vQ).r*uUp; int i=-vW.z>uDoor?15:0; o=vec4(hazeOf(i,normalize(vW-uCam))*.03*a+vec3(.012,.004,.006)*a,a*.94); }`;
+const SIGN_FRAG = /* glsl */ `in vec2 vQ; in vec3 vW; out vec4 o; uniform sampler2D uSign; uniform float uUp, uClip; void main(){ if(uClip>.5) discard; float a=texture(uSign,vQ).r*uUp*(1.-gone(-vW.z)); int i=-vW.z>uDoor?15:0; o=vec4(hazeOf(i,normalize(vW-uCam))*.03*a+vec3(.012,.004,.006)*a,a*.94); }`;
 
 type Kept = { geo: THREE.BufferGeometry; signs: Sign[]; clear: boolean };
 const KEPT = new Map<string, Kept>();
@@ -752,6 +752,7 @@ export class Near {
     this.wait = this.kind.come ? 0.25 : 0.05;
     this.rides = !!this.kind.come;
     this.front.value = -1e9;
+    this.come.value.x = this.kind.come ? 7 : 0; // what was here before may have been left on its way in
     this.group.visible = true;
     this.mesh.visible = this.sign.visible = false;
     this.fit(v);
@@ -781,7 +782,7 @@ export class Near {
           return !v.holes.some((h) => Math.abs(X - h.x) < h.w + q && Math.abs(Y - h.y) < h.h + q);
         };
         const at: Build["at"] = (x, y, z, ry = 0) => m.obj(side * x, y, z, 0, fold).turn(0, 0, 0, ry, 0, 0, side, 1, 1);
-        k.build({ m, R: m.rnd, D: DRESS[c], c, side, at, wide, sign: (s) => signs.push(s), free: (x, y, z, r) => free(side * x, y, z, r), row: (q, z) => v.eye - ((q * v.H - v.hor) * (d - z)) / v.k - up });
+        k.build({ m, R: m.rnd, D: DRESS[lived(c)], c, side, at, wide, sign: (s) => signs.push(s), free: (x, y, z, r) => free(side * x, y, z, r), row: (q, z) => v.eye - ((q * v.H - v.hor) * (d - z)) / v.k - up });
         const geo = toGeo(m.raw());
         g = { geo, signs, clear: !covers(geo, v, d, up) };
       }

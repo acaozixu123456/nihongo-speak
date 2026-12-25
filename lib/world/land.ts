@@ -82,7 +82,7 @@ const low = (g: Ground, x: number, z: number, r: number) => Math.min(g(x, z), g(
 
 // Where in a page something already spans the river, so nothing else is put there.
 export const SPANS: Record<string, [number, number][][]> = {
-  haru: [[[40, 56]], [], []], natsu: [[], [], []], aki: [[[50, 62]], [], []], fuyu: [[[44, 56]], [], [[40, 52]]], ten: [[], [], []], asa: [[], [], []], mizu: [[], [], []],
+  haru: [[[40, 56]], [], []], natsu: [[], [], []], aki: [[[50, 62]], [], []], fuyu: [[[44, 56]], [], [[40, 52]]], ten: [[], [], []], asa: [[], [], []], mizu: [[], [], []], umi: [[], [], []],
 };
 
 // ---- Spring: a town on the water ----
@@ -588,10 +588,48 @@ export function mizu(seed: number, no: number): Mesher {
   return m;
 }
 
-export type Country = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "mizu";
+// ---- The open lake at sunrise, where the words of a flight stand (isles.ts): nothing else close by, and small islands far out ----
+export function umi(seed: number, kind: number): Mesher {
+  const m = new Mesher(rng(seed)), R = m.rnd, P = plot(), moss = [rgb(0x7f9a74), rgb(0x93ab7c), rgb(0x6d8c70)], stone = [rgb(0x7c7488), rgb(0x8c8494)];
+  for (let i = 0; i < 6; i++) {
+    const s = i % 2 ? 1 : -1, r = 3 + R() * 4, at = P.find(r + 3, () => [s * (36 + R() * 56), -8 - i * 14 - R() * 12], 24);
+    if (!at) continue;
+    const n = 9, k = Array.from({ length: n }, () => 0.8 + R() * 0.34), rows: [number, number][] = [[1.1, -0.9], [1, 0.1], [0.6, r * 0.16], [0, r * 0.22]];
+    const p = (a: number, j: number): P3 => [Math.cos((a / n) * 6.283) * rows[j][0] * r * k[a % n], rows[j][1], Math.sin((a / n) * 6.283) * rows[j][0] * r * k[a % n]];
+    m.obj(at[0], 0, at[1], 0, LAND);
+    m.foot = 0;
+    for (let j = 0; j < 3; j++) for (let a = 0; a < n; a++) m.color(pick(R, j ? moss : stone)).quad(p(a + 1, j), p(a, j), p(a, j + 1), p(a + 1, j + 1));
+    m.obj(at[0], r * 0.18, at[1], R() * 6, GROW);
+    if (i % 3) T.crownTree(m, 5 + R() * 3, rgb(0x5a3a40), [rgb(0xffc9d6), rgb(0xffb0c4), rgb(0xffdfe6), rgb(0xffeef2)], rgb(0xe88aa6), 5, 70, 0.55);
+    else T.cedar(m, 7 + R() * 3, 2.1, rgb(0x4a7a66), { tiers: 6, from: 0.14 });
+  }
+  if (kind === 1) {
+    m.obj(-52, 0, -52, 0.5, HINGE);
+    T.torii(m, 10, 12, 0.55, { plaque: true });
+  }
+  // The lamps of the night, drifting out, and lotus that has just opened.
+  for (let i = 0; i < 18; i++) {
+    const s = i % 2 ? 1 : -1, at = P.find(0.9, () => [s * (i < 6 ? 0.6 + R() * 2.4 : 24 + R() * 34), -3 - (i % 9) * 10 - R() * 7]);
+    if (!at) continue;
+    m.obj(at[0], 0, at[1], R() * 6, GROW);
+    T.floatLamp(m, 0.8 + R() * 0.5, pick(R, [rgb(0xffb060), rgb(0xffc98a), rgb(0xff8f6a)]));
+  }
+  for (let i = 0; i < 16; i++) {
+    const s = i % 2 ? 1 : -1, at = P.find(2, () => [s * (i < 5 ? 1.5 + R() * 1.6 : 22 + R() * 24), -4 - (i % 8) * 11 - R() * 7]);
+    if (!at) continue;
+    m.obj(at[0], 0, at[1], R() * 6, GROW);
+    T.lotus(m, 5 + Math.floor(R() * 4), R() < 0.7);
+  }
+  return m;
+}
+
+export type Country = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "mizu" | "umi";
+// Nobody lives out on the open lake: whatever is asked for there is as on the other.
+export type Lived = Exclude<Country, "umi">;
+export const lived = (c: Country): Lived => (c === "umi" ? "mizu" : c);
 export const KINDS = 3;
 export function page(c: Country, kind: number): Mesher {
-  const seed = { haru: 100, natsu: 200, aki: 300, fuyu: 400, ten: 500, asa: 600, mizu: 700 }[c] + kind;
+  const seed = { haru: 100, natsu: 200, aki: 300, fuyu: 400, ten: 500, asa: 600, mizu: 700, umi: 800 }[c] + kind;
   if (c === "ten" || c === "asa") return peaks(seed, kind, c === "asa");
-  return { haru, natsu, aki, fuyu, mizu }[c](seed, kind);
+  return { haru, natsu, aki, fuyu, mizu, umi }[c](seed, kind);
 }

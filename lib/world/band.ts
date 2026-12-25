@@ -59,6 +59,7 @@ export class Band {
   private bus: Record<string, GainNode> = {};
   private tone: BiquadFilterNode;
   private duckG: GainNode;
+  private restG: GainNode;
   private hushG: GainNode;
   private musicG: GainNode;
   private song: Song | null = null;
@@ -90,11 +91,12 @@ export class Band {
     this.musicG = ctx.createGain();
     this.hushG = ctx.createGain();
     this.duckG = ctx.createGain();
+    this.restG = ctx.createGain();
     this.tone = ctx.createBiquadFilter();
     this.tone.type = "lowpass";
     this.tone.frequency.value = 15000;
     this.tone.Q.value = 0.3;
-    this.tone.connect(this.duckG).connect(this.hushG).connect(this.musicG).connect(comp);
+    this.tone.connect(this.duckG).connect(this.restG).connect(this.hushG).connect(this.musicG).connect(comp);
     // The open air over a river: a short tail made on the spot.
     const room = ctx.createConvolver();
     const len = Math.floor(ctx.sampleRate * 1.9);
@@ -217,6 +219,13 @@ export class Band {
   // Under a voice; and silent while the microphone listens.
   duck(on: boolean) {
     this.duckG.gain.setTargetAtTime(on ? 0.42 : 1, this.ctx.currentTime, on ? 0.06 : 0.22);
+  }
+  // Not a sound for so long.
+  rest(secs: number, at = this.ctx.currentTime) {
+    const g = this.restG.gain;
+    g.cancelScheduledValues(at);
+    g.setTargetAtTime(0, at, 0.025);
+    g.setTargetAtTime(1, at + secs, 0.02);
   }
   hush(on: boolean) {
     this.hushG.gain.cancelScheduledValues(0);
