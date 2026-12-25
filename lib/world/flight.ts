@@ -1409,6 +1409,7 @@ export class Flight {
       const c = u.uClear.value[i];
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
     });
+    u.uHush.value = near(u.uHush.value, this.racks.some((r, i) => r.live && u.uClear.value[i].w > 0.4 && r.s > this.s) ? 1 : 0, 2.2, dt);
     this.catching(dt);
     this.gifting(dt);
     this.flocking(dt);

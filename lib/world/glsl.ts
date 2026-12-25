@@ -112,7 +112,7 @@ void main(){
 export const SKY_VERT = /* glsl */ `out vec3 vD; uniform mat4 uInv; void main(){ gl_Position=vec4(position.xy,.99999,1.); vec4 a=uInv*vec4(position.xy,1.,1.); vec4 b=uInv*vec4(position.xy,-1.,1.); vD=a.xyz/a.w-b.xyz/b.w; }`;
 export const SKY_FRAG = /* glsl */ `
 in vec3 vD; out vec4 o;
-uniform sampler2D uSkyA, uSkyB;
+uniform sampler2D uSkyA, uSkyB; uniform float uHush;
 float disc(vec3 d, int i, inout vec3 c){
   float r=SUN(i).a; if(r<=0.) return 0.;
   vec3 s=SUN(i).xyz; float a=acos(clamp(dot(d,s),-1.,1.))/r;
@@ -148,7 +148,9 @@ void main(){
   vec3 c=i==0?textureLod(uSkyA,uv,0.).rgb:textureLod(uSkyB,uv,0.).rgb;
   float lum=dot(c,vec3(.3,.5,.2));
   c+=vec3(.86,.93,1.1)*stars(e,ZEN(i).a)*exp(-lum*7.);
-  disc(e,i,c);
+  // While towers stand, what shines behind them steps back: their windows are the brightest thing there is.
+  vec3 was=c; disc(e,i,c); float by=max(dot(e,SUN(i).xyz),0.);
+  c=was*(1.-uHush*.34*pow(by,9.))+(c-was)*(1.-uHush*.62);
   o=vec4(c,1.);
 }`;
 
@@ -403,7 +405,9 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   // Far out to the sides they pile up into towers.
   float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1);
   // They bank up softly against the foot of a tower, so that it goes down into them and is not cut off.
-  for(int n=0;n<2;n++){ vec4 c=uClear[n]; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side)); }
+  for(int n=0;n<2;n++){ vec4 c=uClear[n]; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
+    // But never up to the lowest windows, and with one whole row before the foot and none that cuts through it.
+    float lid=.15+a*.08+b*.05; top=mix(top,min(top,lid),c.w*smoothstep(-40.,-26.,ds)*smoothstep(3.,.5,ds)*smoothstep(20.,14.,side)); float by=c.w*smoothstep(20.,14.,side); top=mix(top,lid+.1,by*smoothstep(-18.,-12.6,ds)*step(ds,-7.2)); top=mix(top,-4.5,by*step(-7.2,ds)*smoothstep(7.,5.,ds)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
   float foot=-9.5; vec3 p=vec3(x,mix(foot,top,position.y),z-position.y*.5); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
@@ -470,7 +474,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v
   vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.5+vT.rgb*.12*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
   float fr=pow(max(1.-abs(dot(n,v)),0.),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
   // Against the first sun white paper is lost, so there it is seen from its shaded side.
-  c*=mix(vec3(1.),vec3(.74,.50,.58),smoothstep(.8,1.05,KEY(i).r));
+  c*=mix(vec3(1.),vec3(.60,.25,.36),smoothstep(.8,1.05,KEY(i).r));
   float sg=step(1.5,vT.w); c=mix(c,(vec3(1.,.93,.80)*(.85+.5*abs(dot(n,v)))+pat*.2)*1.6,sg*.85); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*(1.-sg)); o=vec4(c,1.); }`;
 
 // ---- Paper in pieces, light in drops ----

@@ -35,7 +35,7 @@ export const LIGHTS: Record<Season, Light> = {
   // Autumn under the harvest moon: indigo air, gold light, red leaves.
   aki: {
     zen: [0x10143f, 0.9], stars: 0.55, mid: [0x3a2f6e, 0.85], milky: 0.2, low: [0xd98a5a, 0.60], clouds: 0.5, glow: [0xffa04e, 0.30], tight: 16,
-    sun: dir(-6, 15), r: 0.098, disc: [0xffcf86, 1.55], moon: true, cLit: [0xf0a56c, 0.75], cOp: 0.85, cDrk: [0x2c2458, 0.7], cSize: 0.9,
+    sun: dir(-6, 15), r: 0.098, disc: [0xffd08c, 1.2], moon: true, cLit: [0xf0a56c, 0.75], cOp: 0.85, cDrk: [0x2c2458, 0.7], cSize: 0.9,
     sky: [0x6f6cc0, 0.42], haze: 0.0042, gnd: [0x5a3326, 0.36], key: [0xffc27a, 0.78], rim: 1.0, deep: [0x0d1030, 0.6], mirror: 0.3, lamp: [0xff8c3a, 1.25],
     exp: 1.0, sat: 1.12, bloom: 0.5, hazeH: 0.022, glowK: 3.8, halo: 1.05, wave: 1.1,
   },
