@@ -13,7 +13,7 @@ import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
 import { Tick } from "@/components/kintsugi/Signs";
 import Finger from "./Finger";
-import { Tiles, Turn, Word, labelsOf, secs } from "./bits";
+import { Mic, Tiles, Turn, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS + 900 ? "fine" : "ok");
@@ -476,10 +476,3 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     </>
   );
 }
-
-const Mic = () => (
-  <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-    <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none" />
-    <path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3" />
-  </svg>
-);

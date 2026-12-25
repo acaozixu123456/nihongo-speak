@@ -3,12 +3,13 @@
 import { VERBS } from "../content/verbs";
 import { plain, rich } from "../lib/kintsugi-model";
 import {
-  FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
+  FORMS, FORM_IDS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, freely, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
-import { breathDeck, chainDeck, foldDeck, openForms, readFolded, quickKey, sitting, volleyDeck, writeFolded } from "../lib/client/verbs";
+import { breathDeck, chainDeck, foldDeck, openForms, plainTail, readFolded, quickKey, sitting, volleyDeck, writeFolded } from "../lib/client/verbs";
 import { DENIED, OMENS, omenOf, type Omen } from "../lib/verbs-omen";
 import { FLICKS, FOLDS, WAYS, cutsBack, cutsOf, endsOf, flickOf, foldsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
+import { onStage } from "../lib/verbs-stage";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -64,6 +65,15 @@ for (const v of VERB_LIST) {
     if (!whyWrong(v, a.tail, "ped")) fail("no reason");
     if (process.argv[2] === "all") console.log(`${plain(full)}\t${a.zh}\t${accepted(a).slice(1).map((t) => shape(v, t).ja).join(" ")}`);
   }
+}
+
+// Said of one's own accord: every form is among what can be heard, and none of it is there twice.
+for (const v of VERB_LIST) {
+  const all = freely(v), right = all.filter((o) => o.ok), forms = right.flatMap((o) => o.forms);
+  for (const f of FORM_IDS) if (!forms.includes(f)) fail(`${v.id}: ${f} can't be heard`);
+  if (new Set(all.map((o) => o.kana)).size !== all.length) fail(`${v.id}: heard twice`);
+  if (all.length > 60 || all.length - right.length < 8) fail(`${v.id}: ${all.length} to tell apart, ${right.length} of them right`);
+  for (const o of all) if (!/^[ぁ-ゖー]+$/.test(o.kana)) fail(`${v.id}: ${o.ja} ${o.kana}`);
 }
 
 // Found from what it means alone: the right window is always there, no two say the same, and how they stand says nothing
@@ -251,6 +261,22 @@ for (const a of VERB_LIST.flatMap((v) => [...v.story.map((_, i) => lineAsk(v, i)
 }
 for (const o of OMENS) if (!seen[o]) fail(`言灵: nothing ever means ${o}`);
 if (process.argv[2] === "omens") console.log(Object.entries(seen).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join("  "));
+
+// What is said on the stage of an island: with the word in it just as it is said, every kanji to be read, and no longer than two lines.
+let staged = 0;
+for (const v of VERB_LIST) for (const f of FORM_IDS) {
+  const q = onStage(v, f);
+  if (!q) continue;
+  const full = fullSrc(q), word = plain(shape(v, plainTail(f)).src).replace(f === "pass" ? /る$/ : "", "");
+  staged++;
+  if (q.form !== f || (formOf(q.tail) !== f)) fail(`stage, ${v.id} ${f}: ends in ${q.tail}`);
+  if (!plain(full).includes(word)) fail(`stage, ${v.id} ${f}: no ${word} in ${plain(full)}`);
+  if (kanji(full)) fail(`stage, ${v.id} ${f}: a kanji without a reading: ${full}`);
+  if (/[+=*]|undefined/.test(full + q.zh) || !q.zh) fail(`stage, ${v.id} ${f}: ${q.zh}`);
+  if (plain(full).length > 21) fail(`stage, ${v.id} ${f}: too long: ${plain(full)}`);
+  if (process.argv[2] === "stage") console.log(`${f}\t${plain(full)}\t${q.zh}`);
+}
+if (staged < 1000) fail(`stage: only ${staged} sentences`);
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
 console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms, ${grown} steps of 连变: ${bad ? `${bad} problems` : "all good"}`);

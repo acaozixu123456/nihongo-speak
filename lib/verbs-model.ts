@@ -95,6 +95,7 @@ export type Verb = {
   zh: string;
   known: boolean; // in from the first day
   obj: Src; // コーヒーを
+  vo: (mid?: string) => string; // 喝咖啡, 喝了咖啡
   frames: FrameUse[];
   story: Line[];
   kana: string;
@@ -159,6 +160,8 @@ export function rightKey(v: Verb, form: FormId): Key {
 export function play(v: Verb, tail: string, key: Key): Shape {
   const form = formOf(tail);
   const t0 = flat(tail);
+  // Whoever can do it says another word.
+  if (v.cls === "s" && form === "pot") return { key, hit: "", tail: `でき${t0.slice(1)}`, src: `でき${t0.slice(1)}`, ja: `でき${t0.slice(1)}`, kana: `でき${t0.slice(1)}` };
   const hit = key === "ped" ? "" : (BLACK_KANA[key] ?? columnOf(v)[WHITE.indexOf(key)]);
   let t: string = t0;
   if (form === "dic") t = v.cls === "5" || key !== "u" ? t0.slice(1) : v.cls === "1" ? t0.slice(1) : t0;
@@ -225,7 +228,7 @@ export function parseVerbs(text: string): { verbs: Verb[]; errors: string[] } {
     const v = zh.replace(/\(.*?\)/, "");
     const vo = (mid = "") => (before ? `${o}${v}${mid}` : `${v}${mid}${o}`);
     const verb: Verb = {
-      id, src, cls: cls as VerbClass, zh, known: !!known, obj,
+      id, src, cls: cls as VerbClass, zh, known: !!known, obj, vo,
       frames: frames.split(/ (?=[a-z]+(?::|\b))/).map((f) => {
         const [k, own] = f.trim().split(":");
         if (!FRAMES[k]) errors.push(`${id}: no frame ${k}`);
@@ -327,6 +330,27 @@ export function hearings(a: Ask): { kana: string; ok: boolean; key: Key | null }
   for (const t of accepted(a)) add(shape(a.v, t).kana, true, null);
   if (a.form === "pot" && a.v.cls === "1") add(raNuki(a.v, a.tail).kana, true, null);
   for (const key of KEYS) add(play(a.v, a.tail, key).kana, false, key);
+  return [...out.values()];
+}
+// Every form with nothing behind it.
+export const PLAIN: Record<FormId, string> = { nai: "ない", pass: "れる", caus: "せる", masu: "ます", tai: "たい", ren: "ながら", dic: "る", pot: "える", ba: "ば", imp: "ろ", vol: "う", te: "て", ta: "た" };
+// What can come out when any form of it is said, as one likes: all that are right, and the slips that are made most. Some
+// verbs have two forms that sound the same (食べられる), so there can be more than one.
+export type Free = { kana: string; ja: string; src: Src; forms: FormId[]; ok: boolean };
+export function freely(v: Verb): Free[] {
+  const out = new Map<string, Free>();
+  for (const f of FORM_IDS) {
+    const right = [shape(v, PLAIN[f]), ...(f === "pot" && v.cls === "1" ? [raNuki(v, PLAIN[f])] : [])];
+    for (const s of right) {
+      const k = trim(s.kana), was = out.get(k);
+      if (was) was.forms.push(f);
+      else out.set(k, { kana: k, ja: s.ja, src: s.src, forms: [f], ok: true });
+    }
+  }
+  for (const f of ["te", "ta", "nai", "masu", "ba"] as const) for (const key of KEYS) {
+    const s = play(v, PLAIN[f], key), k = trim(s.kana);
+    if (k && !out.has(k)) out.set(k, { kana: k, ja: s.ja, src: s.src, forms: [f], ok: false });
+  }
   return [...out.values()];
 }
 const trim = (s: string) => hira(s).replace(/[、。…！？\s]/g, "");

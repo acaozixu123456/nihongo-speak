@@ -25,7 +25,7 @@ export function IsleSign({ climate: c, days, dry, met }: { climate: Climate; day
       {met ? <path d="M7 46l6 9h38l6-9z" fill="#e6d6be" /> : <path d="M15 48l5 7h24l5-7z" fill="#ddd2c0" />}
       {met && <path d="M5 46q12-6 27-6t27 6z" fill={TURF[c]} />}
       {met && <path d={`M32 44V${y + 3}M32 ${y + r}l-${r * 0.7} -${r * 0.6}M32 ${y + r * 0.8}l${r * 0.7} -${r * 0.6}`} stroke={dry ? "#8b7466" : "#6b4a42"} strokeWidth={2.4} strokeLinecap="round" fill="none" />}
-      {met && !dry && (c === "fuyu" ? <path d={`M32 ${y - 4}l${r} ${h * 0.62}h-${r * 2}zM32 ${y + 4}l${r * 1.25} ${h * 0.72}h-${r * 2.5}z`} fill="#3c7680" stroke="#f4f8ff" strokeWidth="1.6" strokeLinejoin="round" /> : <g fill={LEAF[c]}><circle cx={32 - r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx={32 + r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx="32" cy={y - r * 0.15} r={r * 0.85} /></g>)}
+      {met && !dry && (c === "fuyu" ? <g strokeLinejoin="round"><path d={`M32 ${y + 1}l${r * 1.25} ${h * 0.8}h-${r * 2.5}z`} fill="#2f626c" stroke="#2f626c" strokeWidth="1.5" /><path d={`M32 ${y - 5}l${r} ${h * 0.68}h-${r * 2}z`} fill="#45858f" stroke="#45858f" strokeWidth="1.5" /><path d={`M32 ${y - 5}l${r * 0.46} ${h * 0.31}h-${r * 0.92}z`} fill="#c4dcee" stroke="#c4dcee" strokeWidth="1.5" /></g> : <g fill={LEAF[c]}><circle cx={32 - r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx={32 + r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx="32" cy={y - r * 0.15} r={r * 0.85} /></g>)}
       {dry && <path d="M50 8c2.600 5 6.400 8 6.400 12.300a6.400 6.400 0 0 1-12.800 0C43.600 16 47.400 13 50 8z" fill="#3b8fe8" />}
     </svg>
   );
@@ -78,19 +78,44 @@ export function Word({ v, tail, s, look = "ask", known = true, given = true, lat
   );
 }
 
+// What was said, and where it went wrong; and then that kana folds over into the right one. 待[ち]て, 待[っ]て.
+const cut = (src: Src) => rich(src).flatMap((t) => t.bits.flatMap((b) => (b.r ? [`${b.t}{${b.r}}`] : [...b.t])));
+export function Mend({ was, now, done }: { was: Src; now: Src; done: boolean }) {
+  const a = cut(was), b = cut(now), n = Math.min(a.length, b.length);
+  let i = 0, j = 0;
+  while (i < n && a[i] === b[i]) i++;
+  while (j < n - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const bad = a.slice(i, a.length - j).join(""), good = b.slice(i, b.length - j).join("");
+  return (
+    <span className={`fw-mend${done ? " done" : ""}`}>
+      {i > 0 && <Tiles src={a.slice(0, i).join("")} />}
+      {done && (good ? <b><Tiles src={good} /></b> : <u />)}
+      <s className={bad ? "" : "none"} aria-hidden={done}>{bad ? <Tiles src={bad} /> : "　"}<i><Cross /></i></s>
+      {j > 0 && <Tiles src={a.slice(a.length - j).join("")} />}
+    </span>
+  );
+}
+
 // 可能 〜える, or just 〜ない.
 export const Label = ({ text }: { text: string }) => {
   const [a, b] = text.split(" ");
   return b ? <><small lang="zh-Hans">{a}</small> <span lang="ja">{b}</span></> : <span lang={/〜/.test(a) ? "ja" : "zh-Hans"}>{a}</span>;
 };
-export const FormName = ({ f }: { f: FormId }) => <Label text={tailLabel(plainTail(f))} />;
+// v: as that verb takes it, 見る with 可能 〜られる. The two odd ones follow no rule, so there only what it is for is said.
+const ICHIDAN: Partial<Record<FormId, string>> = { pot: "可能 〜られる", vol: "意向 〜よう", pass: "被动 〜られる", caus: "使役 〜させる" };
+export const FormName = ({ f, v }: { f: FormId; v?: Verb }) => {
+  const t = tailLabel(plainTail(f));
+  return <Label text={!v || v.cls === "5" ? t : v.cls === "1" ? (ICHIDAN[f] ?? t) : t.split(" ")[0]} />;
+};
 
 // What should have happened to the end of the verb, large: む ぶ ぬ → ん で, or る struck out and た after it.
-export const Turn = ({ v, tail, was = null }: { v: Verb; tail: string; was?: Key | null }) => <Turns t={turned(v, tail, was)} me={v.id.at(-1)!} says={whyWrong(v, tail, was)} />;
+// whole: with what stands before it, where only the end goes: 食べ [る] ない.
+export const Turn = ({ v, tail, was = null, whole }: { v: Verb; tail: string; was?: Key | null; whole?: boolean }) => <Turns t={turned(v, tail, was)} me={v.id.at(-1)!} says={whyWrong(v, tail, was)} stem={whole && v.cls === "1" ? stemOf(v) : ""} />;
 // me: which of them it is this time.
-export function Turns({ t, me, says }: { t: Turned; me: string; says: string }) {
+export function Turns({ t, me, says, stem = "" }: { t: Turned; me: string; says: string; stem?: Src }) {
   return (
     <p className="fw-turn" lang="ja" role="note" aria-label={says.replace(/[「」『』]/g, "")}>
+      {stem && <span className="stem"><Tiles src={stem} /></span>}
       {t.from.length > 0 && <span className={`from${t.to ? "" : " gone"}`}>{t.from.map((f, i) => <i key={i} className={t.from.length === 1 || f === me ? "me" : ""}><Tiles src={f} /></i>)}</span>}
       {t.from.length > 0 && t.to && <svg viewBox="0 0 26 14" width="26" height="14" aria-hidden><path d="M1 7h21M16 1.500l6.500 5.500-6.500 5.500" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" /></svg>}
       {t.to && <b><Tiles src={t.to} /></b>}
@@ -169,3 +194,10 @@ export function Washi({ id, size = 72, blank }: { id: string; size?: number; bla
   }, [id, size, blank]);
   return <canvas ref={ref} className={`fw-washi${blank ? " blank" : ""}`} style={{ width: size, height: size }} aria-hidden />;
 }
+
+export const Mic = ({ size = 32 }: { size?: number }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+    <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none" />
+    <path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3" />
+  </svg>
+);

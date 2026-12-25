@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { plant } from "@/lib/verbs-isles";
 import { jstToday, plain } from "@/lib/kintsugi-model";
-import { BLACK,
+import { BLACK, PLAIN,
   FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
@@ -319,7 +319,6 @@ export const cutOnce = () => {
 
 // ---- 60 秒快弹 ----
 export type Quick = { v: Verb; tail: string; form: FormId };
-const PLAIN: Record<FormId, string> = { nai: "ない", pass: "れる", caus: "せる", masu: "ます", tai: "たい", ren: "ながら", dic: "る", pot: "える", ba: "ば", imp: "ろ", vol: "う", te: "て", ta: "た" };
 export const plainTail = (f: FormId) => PLAIN[f];
 // Whether anyone says it with nothing behind it. 遅れたくない is said, 遅れたい isn't.
 const said = (v: Verb, f: FormId) => f !== "tai" || [...v.frames.map((x) => FRAMES[x.id].tail), ...v.story.map((l) => l.tail)].some((t) => t.startsWith("たい"));
@@ -531,6 +530,14 @@ export const quickKey = (x: Quick) => rightKey(x.v, x.form);
 export async function hearVerb(c: Play, wav: Blob): Promise<HeardVerb> {
   const q = new URLSearchParams({ v: c.ask.v.id, ...(c.at.frame ? { f: c.at.frame } : { l: String(c.at.line) }) });
   const res = await fetch(`/api/verbs/hear?${q}`, { method: "POST", body: wav, headers: { "content-type": "audio/wav" } });
+  const d = (await res.json().catch(() => ({}))) as HeardVerb & { error?: string };
+  if (!res.ok) throw new Error(d.error ?? "没连上");
+  return d;
+}
+
+// Any form of it, as one likes: which it was.
+export async function hearAny(v: Verb, wav: Blob): Promise<HeardVerb> {
+  const res = await fetch(`/api/verbs/hear?${new URLSearchParams({ v: v.id, any: "1" })}`, { method: "POST", body: wav, headers: { "content-type": "audio/wav" } });
   const d = (await res.json().catch(() => ({}))) as HeardVerb & { error?: string };
   if (!res.ok) throw new Error(d.error ?? "没连上");
   return d;
