@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
-import { flickFor, flickOf, foldsOf, whyLink, type Flick, type Fold as Folded, type Link } from "@/lib/verbs-chain";
+import { flickFor, flickOf, foldsOf, turnedLink, whyLink, type Flick, type Fold as Folded, type Link } from "@/lib/verbs-chain";
 import { cellKey, cellLevel, isOther, type Pane } from "@/lib/verbs-model";
 import { countCell, readFolded, sayText, warmSay, writeFolded, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
@@ -11,7 +11,7 @@ import { Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import { Grow } from "./Climb";
 import { FingerSign } from "./Finger";
-import { Why } from "./bits";
+import { Turns } from "./bits";
 
 // 一指成词: all that is to be seen is a sheet of paper. On the card stand a verb and what is to be said with it; at the foot of
 // the page lies a sheet of origami with か in its middle and き く け こ on its four corners, as on the keys of a Japanese
@@ -263,7 +263,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
             <p className="kg-ja fw-grow" lang="ja" key={v.id} style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
               <Grow l={l} s={told ? goal : made ? l : bad ? bad.put : null} look={told || made ? "good" : bad ? "bad" : "ask"} late={!!hop && !hop.cut} box={box} was={asks && !bad && at[1] ? links[at[1] - 1].base.length : 0} />
             </p>
-            {phase === "slip" ? <p className="fw-why" lang="zh-Hans"><Why text={whyLink(l)} /></p> : (
+            {phase === "slip" ? <Turns t={turnedLink(l)} me={l.last} says={whyLink(l)} /> : (
               <ol className="fw-steps" aria-label={`${at[1]} / ${end}`}>
                 {links.map((x, i) => (
                   <li key={i} className={i < at[1] + +(made || told) ? "done" : i === at[1] ? "now" : ""}>

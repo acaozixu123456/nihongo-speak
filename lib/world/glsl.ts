@@ -319,7 +319,8 @@ void main(){
   e=uBurst.xyz-vW; d2=dot(e,e); c+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.012)*max(0.,1.+(n.x+n.y)*3.);
   c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held;
   // Its banks are cloud: mist lies over the shore.
-  if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; c=mix(c,ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15,smoothstep(8.2,12.4,sd+f-2.1)*.96*in1); }
+  if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; float ed=sd+f-2.1; // under them it is dark, so that it is they that lie over the river, and not the river that lies on them
+    c*=mix(1.,.42,smoothstep(4.6,8.2,ed)*in1); c=mix(c,(ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15)*.55,smoothstep(7.4,10.4,ed)*.96*in1); }
   float a=airOf(i,vec3(vW.x,.0,vW.z),dist);
   c=mix(c,hazeOf(i,-v),a*.96);
   o=vec4(c,1.);
@@ -446,7 +447,7 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
   float side=abs(x-wayX(z))+max(smoothstep(uShut,uShut+26.,-z),uWool)*22.; float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
-  float top=mix(-2.6, -1.9+a*.44+b*.40+swell*2.1, smoothstep(6.5,13.5,side+(vn(vec2(q*.09,row*.31))-.5)*3.))+smoothstep(12.,60.,side)*2.4;
+  float top=mix(-2.6, -1.9+a*.44+b*.40+swell*2.1, smoothstep(4.6,9.4,side+(vn(vec2(q*.09,row*.31))-.5)*2.4))+smoothstep(12.,60.,side)*2.4;
   // Heaps of a middling size nearer by, standing alone.
   float hp=vn(vec2(q*.043+31.,row*.17+5.)); top+=smoothstep(13.,21.,side)*smoothstep(.56,.86,hp)*(2.4+rounds(q,8.,s+17.)*.62);
   // Far out to the sides they pile up into towers.

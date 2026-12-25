@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef } from "react";
 import { rich, type Src } from "@/lib/kintsugi-model";
-import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, maybeOf, rightKey, shape, stemOf, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
+import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, rightKey, shape, stemOf, tailLabel, turned, whyWrong, type Ask, type FormId, type Key, type Shape, type Turned, type Verb } from "@/lib/verbs-model";
 import { isFast, plainTail } from "@/lib/client/verbs";
 import { seedOf, washi } from "@/lib/world/washi";
 import { Bits } from "@/components/kintsugi/Ja";
@@ -54,12 +54,10 @@ export function Word({ v, tail, s, look = "ask", known = true, given = true, lat
         {ask ? (known ? <Tiles src={lastOf(v)} /> : "？") : s.hit ? (kuru ? <Tiles src={`来{${s.hit}}`} /> : s.hit) : <s><Tiles src={lastOf(v)} /></s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      {ask ? (given ? <span className="fw-tail"><Maybe text={v.cls === "5" || v.cls === "1" ? maybeOf(v.id.at(-1)!, tail) : ""} />{askedTail(tail)}</span> : <span className="fw-open" lang="zh-Hans">词尾</span>) : <span className="fw-tail">{s.tail}</span>}
+      {ask ? (given ? <span className="fw-tail">{askedTail(tail)}</span> : <span className="fw-open" lang="zh-Hans">词尾</span>) : <span className="fw-tail">{s.tail}</span>}
     </span>
   );
 }
-
-export const Maybe = ({ text }: { text: string }) => (text ? <small className="fw-maybe">({text})</small> : null);
 
 // 可能 〜える, or just 〜ない.
 export const Label = ({ text }: { text: string }) => {
@@ -68,10 +66,21 @@ export const Label = ({ text }: { text: string }) => {
 };
 export const FormName = ({ f }: { f: FormId }) => <Label text={tailLabel(plainTail(f))} />;
 
-// The kana in 「」 is what to look at, in 『』 what goes.
-export const Why = ({ text }: { text: string }) => (
-  <>{text.split(/(「.+?」|『.+?』)/).map((t, i) => (t.startsWith("「") ? <b key={i} lang="ja">{t.slice(1, -1)}</b> : t.startsWith("『") ? <s key={i} lang="ja">{t.slice(1, -1)}</s> : <span key={i}>{t}</span>))}</>
-);
+// What should have happened to the end of the verb, large: む ぶ ぬ → ん で, or る struck out and た after it.
+export const Turn = ({ v, tail, was = null }: { v: Verb; tail: string; was?: Key | null }) => <Turns t={turned(v, tail, was)} me={v.id.at(-1)!} says={whyWrong(v, tail, was)} />;
+// me: which of them it is this time.
+export function Turns({ t, me, says }: { t: Turned; me: string; says: string }) {
+  return (
+    <p className="fw-turn" lang="ja" role="note" aria-label={says.replace(/[「」『』]/g, "")}>
+      {t.from.length > 0 && <span className={`from${t.to ? "" : " gone"}`}>{t.from.map((f, i) => <i key={i} className={t.from.length === 1 || f === me ? "me" : ""}><Tiles src={f} /></i>)}</span>}
+      {t.from.length > 0 && t.to && <svg viewBox="0 0 26 14" width="26" height="14" aria-hidden><path d="M1 7h21M16 1.500l6.500 5.500-6.500 5.500" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      {t.to && <b><Tiles src={t.to} /></b>}
+      {t.add && <span className="add">{t.add}</span>}
+      {t.note && <small lang="zh-Hans">{t.note}</small>}
+    </p>
+  );
+}
+
 
 export function RuleRows({ rows, onHear }: { rows: { v: Verb; tail: string; ms?: number | null }[]; onHear?: (s: string) => void }) {
   return (

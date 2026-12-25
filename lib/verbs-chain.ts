@@ -1,7 +1,7 @@
 // 连变: a word that grows. 書く, 書かない, 書かなければ, 書かなければならない: what an ending makes of a verb is a word
 // again, and its own last kana moves when the next one is put on. A verb of five rows, one that drops its る, or, after
 // ない and たい, an adjective, whose い turns into く, かっ or けれ, or goes. Shared by the page and the check script.
-import { BLACK, KEYS, VERB, WHITE, columnOf, formOf, rightKey, type FormId, type Key, type Verb } from "@/lib/verbs-model";
+import { BLACK, KEYS, VERB, WHITE, columnOf, formOf, rightKey, type FormId, type Key, type Turned, type Verb } from "@/lib/verbs-model";
 import { plain, type Src } from "@/lib/kintsugi-model";
 
 type Cls = "5" | "1" | "i";
@@ -125,6 +125,7 @@ export function putIn(l: Link, k: Key): { hit: string; tail: string; ja: string 
 }
 // How the ending is written while the word before it is still as it was.
 export const askedAs = (l: Link) => (l.cls !== "i" && /^え/.test(l.add) ? l.add.slice(1) : l.add);
+export const turnedLink = (l: Link): Turned => ({ from: [l.last], to: l.key === "ped" ? "" : l.hit, add: l.tail, note: "" });
 export function whyLink(l: Link): string {
   const put = l.tail ? `接「${l.tail}」` : "";
   if (l.key === "ped") return `去掉『${l.last}』，${put}`;

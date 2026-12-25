@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
-import { askedAs, cutsBack, cutsOf, endsOf, putIn, towersOf, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
-import { BLACK, isOther, maybeOf, type Key, type Pane } from "@/lib/verbs-model";
+import { askedAs, cutsBack, cutsOf, endsOf, putIn, towersOf, turnedLink, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
+import { BLACK, isOther, varies, type Key, type Pane } from "@/lib/verbs-model";
 import { countCell, cutOnce, grewUp, learnt, readTaught, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import Finger, { CutHand } from "./Finger";
-import { Tiles, Why } from "./bits";
+import { Tiles, Turns } from "./bits";
 import { kanaOf, useTell } from "./tell";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -335,7 +335,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
 
   const clean = good.length === of && good.every(Boolean), done = phase === "right";
   // As large as all of it has room, before and after.
-  const long = Math.max([...plain(l.base)].length + 1.9 + askedAs(l).length + (l.cls === "i" ? 0 : maybeOf(l.last, l.add).length), [...l.ja].length + 0.6);
+  const long = Math.max([...plain(l.base)].length + 1.9 + askedAs(l).length, [...l.ja].length + 0.6);
   return (
     <>
       {phase === "over" ? (
@@ -369,7 +369,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
               <p className="kg-ja fw-grow" lang="ja" style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
                 <Grow l={l} s={done ? l : phase === "slip" ? made ?? l : null} look={done ? "good" : phase === "slip" ? (made ? "bad" : "wait") : "ask"} late={!!fly && (done || (phase === "slip" && !!made))} box={box} />
               </p>
-              <p className={phase === "slip" ? "fw-why" : "fw-zh"} lang="zh-Hans">{phase === "slip" ? <Why text={whyLink(l)} /> : l.zh}</p>
+              {phase === "slip" ? <Turns t={turnedLink(l)} me={l.last} says={whyLink(l)} /> : <p className="fw-zh" lang="zh-Hans">{l.zh}</p>}
             </>
           )}
           <ol className="fw-steps" aria-label={`${good.length} / ${of}`}>
@@ -405,7 +405,7 @@ export function Grow({ l, s, look, late, box, was = 0 }: { l: Link; s: Put | nul
   // The word that has just come in lands behind what stood there.
   const cut = l.join && !s ? 1 - [...l.join].length : l.base.length;
   // Where the ending goes on in one way or in another, it is on the strip below only, until the kana is found.
-  const open = l.cls !== "i" && !!(maybeOf(l.last, l.add) || (l.cls === "5" && askedAs(l) !== l.add));
+  const open = l.cls !== "i" && (varies(l.last, l.add) || (l.cls === "5" && askedAs(l) !== l.add));
   return (
     <span className={`fw-verb ${look}${l.join && !s ? " joins" : ""}`}>
       <Tiles src={l.base.slice(0, was || cut)} />

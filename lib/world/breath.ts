@@ -1,5 +1,5 @@
-// 一气呵成: a row of towers, and one line of light through all of them. First only the light goes, from window to window, and
-// the glass after it; then, from high up, all of the line is seen; and the crane flies it in one breath.
+// 一气呵成: a row of towers, and one line of light through all of them. The crane draws it, from window to window, and the
+// glass goes after it; then, from high up, all of the line is seen; and the crane flies it in one breath.
 // Here is what doesn't hang on the rest of the flight: the line itself, and where the glass is for it. Places are s along the
 // way, x across it and y up, as everywhere.
 import * as THREE from "three";

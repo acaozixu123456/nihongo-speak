@@ -61,6 +61,12 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-dots9 i.fast { background: #ffc93d; }
 .fw-dots9 i.miss { background: #e2705c; opacity: 0.85; }
 .fw-dots9 i.at { transform: scale(1.7); background: #fff; }
+/* A slip that comes round again beats until it is mended, and then it is gold, as a broken bowl is. */
+.fw-dots9 i.miss.at { background: #ff7a5e; opacity: 1; animation: fw-beat 0.9s ease-in-out infinite; }
+@keyframes fw-beat { 50% { transform: scale(2.3); } }
+.fw-dots9 i.mended { background: linear-gradient(135deg, #e2705c 34%, #fff3c4 36% 44%, #ffc93d 46%); }
+.fw-dots9 i.mended.at { animation: fw-mended 0.7s cubic-bezier(0.2, 1.7, 0.4, 1) both; background: #ffc93d; }
+@keyframes fw-mended { 0% { transform: scale(2.3) rotate(-90deg); background: #fff; } }
 .fw-seg { flex: none; display: flex; height: 36px; padding: 2px; border-radius: 18px; background: rgba(12, 24, 62, 0.5); box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, 0.45); }
 .fw .fw-seg button { width: 38px; border-radius: 16px; font-size: 15px; font-weight: 700; color: #fff; }
 .fw .fw-seg button[aria-pressed="true"] { background: var(--washi); color: var(--shu); }
@@ -98,7 +104,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-box { position: relative; display: inline-block; min-width: 1.36em; line-height: 1.3; padding: 0.02em 0.14em 0.06em; margin: 0 0.1em; border-radius: 0.26em; text-align: center; color: var(--shu); background: #fff; box-shadow: 0 0 0 2.5px var(--shu), 0 0 0 0 rgba(197, 65, 42, 0.45); animation: fw-box 1.5s ease-out infinite; }
 @keyframes fw-box { 70%, 100% { box-shadow: 0 0 0 2.5px var(--shu), 0 0 0 11px rgba(197, 65, 42, 0); } }
 .fw-tail { color: #26356b; }
-.fw-maybe { font-size: 0.72em; opacity: 0.5; margin: 0 0.04em; }
 .fw-hid { display: inline-block; font-family: var(--sans); font-size: 0.72em; font-weight: 600; line-height: 1.5; padding: 0 0.5em; margin-right: 0.15em; border-radius: 0.3em; color: var(--sub); background: rgba(125, 114, 101, 0.16); vertical-align: 0.1em; }
 /* The first few times the verb is there itself, and goes out into the ？ */
 .fw-verb.ghost { position: relative; }
@@ -154,8 +159,16 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-chip { display: inline-block; font-family: var(--min); font-weight: 700; font-size: 18px; line-height: 1.55; padding: 3px 13px 4px; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1.5px #d9c79d; }
 .fw-chip.tail { background: #26356b; color: #fff; box-shadow: none; font-family: var(--sans); font-size: 15px; }
 .fw-why { font-size: 15.5px; line-height: 1.5; color: var(--ink); }
-.fw-why b { font-family: var(--min); font-size: 1.12em; color: var(--good); margin: 0 1px; }
-.fw-why s { font-family: var(--min); color: var(--bad); }
+/* What the end of the verb turns into, in large letters: the one thing to read after a slip */
+.fw .fw-turn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; font-family: var(--min); font-weight: 700; font-size: 25px; line-height: 1.2; color: #26356b; animation: fw-land 0.3s 0.2s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.fw-turn .from { display: inline-flex; gap: 3px; }
+.fw-turn .from i { font-style: normal; min-width: 1.3em; padding: 0.03em 0.1em 0.07em; border-radius: 0.26em; text-align: center; color: #9c8f7c; background: rgba(120, 95, 50, 0.1); }
+.fw-turn .from i.me { color: var(--ink); background: #fff; box-shadow: inset 0 0 0 1.5px #cdbb92; }
+.fw-turn .from.gone i { color: #8d8069; background: linear-gradient(to top right, transparent calc(50% - 1.8px), var(--bad) calc(50% - 1.8px) calc(50% + 1.8px), transparent calc(50% + 1.8px)), #fff; }
+.fw-turn svg { flex: none; color: #b09a6c; }
+.fw-turn b { min-width: 1.3em; padding: 0.03em 0.14em 0.07em; border-radius: 0.26em; text-align: center; color: var(--good); background: #e6f6ea; box-shadow: inset 0 0 0 2px var(--good); }
+.fw-turn .add { margin-left: -2px; }
+.fw .fw-turn small { font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--sub); margin-left: 3px; }
 .fw-time { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; color: var(--sub); }
 .fw-time em { color: var(--good); font-size: 25px; line-height: 1; }
 .fw-time b { font-size: 21px; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: -4px; }
@@ -171,7 +184,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-fuse.run { opacity: 1; }
 .fw-fuse.run i { animation: fw-fuse 6s linear both; }
 .fw-fuse.even { opacity: 1; }
-.fw-fuse.even i { animation: fw-even var(--secs) linear both; background: #e0532f; }
+.fw-fuse.even i { animation: fw-even var(--secs) linear both var(--run, running); background: #e0532f; }
 @keyframes fw-fuse { 0% { width: 100%; background: #e3a722; } 24.9% { background: #e3a722; } 25% { width: 62%; background: #d9682d; } 43.3% { width: 34%; background: #d9682d; } 50%, 100% { background: #a08c70; } 97% { opacity: 1; } 100% { width: 0; opacity: 0; } }
 @keyframes fw-even { to { width: 0; } }
 @keyframes fw-spark { 50% { transform: scale(1.35); } }
@@ -246,6 +259,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-card.volley.rise { min-height: 0; padding-block: 8px; }
 .fw-card.volley.rise .fw-shout { animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both, fw-yield 0.3s 0.85s ease-in-out forwards; }
 @keyframes fw-yield { to { font-size: 24px; } }
+.fw .fw-card.volley.gone { opacity: 0; transform: perspective(900px) translateY(-14px) rotateX(38deg); }
+.fw .fw-card.volley.gone.late { transition-delay: 0.3s; }
 .fw-card.volley.off { opacity: 0; transform: perspective(900px) translateY(-50px) rotateX(-60deg); }
 .fw .fw-quick { font-size: 32px; line-height: 1.6; display: flex; align-items: center; justify-content: center; gap: 12px; animation: fw-quick 0.14s ease-out; }
 .fw-quick .fw-chip { font-size: 17px; }
@@ -263,7 +278,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .climb.title .fw-quick { font-size: 26px; line-height: 1.5; }
 .fw .fw-grow { font-size: var(--fs); line-height: 52px; height: 52px; white-space: nowrap; transition: font-size 0.25s ease-out; }
 .fw-grow .fw-tail { display: inline-block; animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
-.fw .climb .fw-zh, .fw .climb .fw-why { font-size: 16px; line-height: 24px; margin-top: 3px; }
+.fw .climb .fw-zh { font-size: 16px; line-height: 24px; margin-top: 3px; }
 .fw-steps { display: flex; align-items: flex-end; justify-content: center; gap: 5px; margin: 5px -8px 0; padding: 0; list-style: none; }
 .fw-steps li { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; height: calc(28px + var(--n, 0) * 7px); border-radius: 6px 6px 0 0; font-weight: 700; white-space: nowrap; color: #8a7853; background: rgba(120, 95, 50, 0.14); transition: background 0.25s, color 0.25s; }
 .fw-steps li:nth-child(2) { --n: 1; }
@@ -298,7 +313,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .breath .fw-mean { font-size: 21px; min-height: 30px; }
 .fw .breath .fw-grow { line-height: 46px; height: 46px; }
 .fw .fw-card.breath { padding-top: 9px; }
-.fw .breath .fw-why { margin-top: 10px; }
 .fw .breath .fw-steps { margin-top: 9px; }
 .fw .fw-card.breath { transition: opacity 0.22s; }
 .fw .fw-card.breath.fly { opacity: 0; }
@@ -309,7 +323,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-card.fold.out { opacity: 0; }
 .fw .fw-card.fold { --late: 0.18s; padding-top: 7px; transition: opacity 0.22s; }
 .fw .fold .fw-steps { margin-top: 12px; }
-.fw .fold .fw-why { margin-top: 12px; }
 .fw .fold .fw-box.cut s { opacity: 0; }
 .fw-pad { position: absolute; z-index: 3; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); width: min(57vw, 35dvh, 244px); aspect-ratio: 1; transform: translateX(-50%); pointer-events: none; }
 .fw-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 9px 12px rgba(12, 14, 40, 0.5)); transition: scale 0.09s; }
@@ -517,6 +530,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 }
 /* On its side: the sheet to the left, the flight to the right. */
 @media (orientation: landscape) {
+  .fw .fw-grow { font-size: calc(var(--fs) * 0.9); }
   .fw-card.ask, .fw-card.volley { width: min(41%, 480px); margin: 0 0 0 18px; }
   .fw-low { right: 60%; }
   .fw-pad { left: auto; right: max(24px, env(safe-area-inset-right)); width: min(28vw, 55dvh, 244px); transform: none; }
