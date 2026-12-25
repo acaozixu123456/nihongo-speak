@@ -113,7 +113,7 @@ export class Engine {
 
   // ---- Materials ----
   paper(extra: Record<string, THREE.IUniform> = {}) {
-    return new THREE.ShaderMaterial({ glslVersion: GL, side: THREE.DoubleSide, vertexShader: COMMON + PAPER_VERT, fragmentShader: COMMON + HAZE + PAPER_FRAG, uniforms: { ...this.u, uOff: { value: 0 }, uStill: { value: 0 }, uThin: { value: 1 }, uSide: { value: 0 }, uVeil: { value: 0 }, uFree: { value: new THREE.Vector4(0, 0, 0, 0) }, ...extra } });
+    return new THREE.ShaderMaterial({ glslVersion: GL, side: THREE.DoubleSide, vertexShader: COMMON + PAPER_VERT, fragmentShader: COMMON + HAZE + PAPER_FRAG, uniforms: { ...this.u, uOff: { value: 0 }, uStill: { value: 0 }, uThin: { value: 1 }, uSide: { value: 0 }, uVeil: { value: 0 }, uFree: { value: new THREE.Vector4(0, 0, 0, 0) }, uCome: { value: new THREE.Vector4(0, 0, 0, 0) }, uRip: { value: 0 }, ...extra } });
   }
   // Premultiplied: rgb is added, alpha covers.
   glow(vert: string, frag: string, extra: Record<string, THREE.IUniform> = {}, o: Partial<THREE.ShaderMaterialParameters> = {}) {
