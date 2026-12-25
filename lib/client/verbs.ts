@@ -321,6 +321,6 @@ export async function hearVerb(c: Play, wav: Blob): Promise<HeardVerb> {
 }
 
 // How long the sentence takes to read; the clock starts after it, so what is timed is the change of the verb.
-export const readMs = (c: Play) => Math.min(2100, 380 + c.ask.zh.length * 48 + plain(c.ask.before).length * 26);
+export const readMs = (c: Play) => Math.min(1500, 250 + c.ask.zh.length * 34 + plain(c.ask.before).length * 22);
 export const isFast = (ms: number | null) => ms !== null && ms <= GOAL_MS;
 export { FORM_IDS, VERB };

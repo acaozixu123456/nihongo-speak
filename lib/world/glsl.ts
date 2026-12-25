@@ -506,7 +506,7 @@ void main(){ int k=int(piv.z*100.+.5); float t; vec3 w=stand(position,piv.x,piv.
 export const WINDOW_VERT = /* glsl */ `
 in vec4 iAt; in vec4 iSize; in vec4 iHow; out vec2 vQ; out vec2 vM; out vec3 vW; out vec4 vH; out float vT; flat out vec4 vF;
 ${STAND}
-void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy,iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iAt.y,k,vT); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
+void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iHow.z),iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iAt.y,k,vT); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
 export const WINDOW_FRAG = /* glsl */ `
 in vec2 vQ; in vec2 vM; in vec3 vW; in vec4 vH; in float vT; flat in vec4 vF; out vec4 o; uniform sampler2D uSigns, uPaper; uniform float uClip, uDim;
 void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam), br=vH.w;
@@ -518,6 +518,7 @@ void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}
   float lamp=exp(-dot(vM*vec2(.30,.42)+vec2(0.,.22),vM*vec2(.30,.42)+vec2(0.,.22))); float fl=.96+.04*sin(uT*5.+ci*2.)*sin(uT*3.1+ci);
   vec3 pap=mix(vec3(.80,.27,.06),vec3(1.,.66,.30),lamp)*(.34+.86*lamp)*(.74+.34*fib+.18*fib2)*fl;
   pap*=vF.x; pap=mix(pap,vec3(.85,.10,.05)*(.8+.6*lamp),vF.y); float pu=.5+.5*sin(uT*6.); pap=mix(pap,vec3(.20,1.05,.36)*(.7+.9*lamp)*(.95+.5*pu),vF.z);
+  pap=mix(pap,vec3(2.3,1.95,1.35),vH.z*vH.z*.9);
   // The lattice to both sides of it, and the frame.
   vec2 g=vec2((abs(vM.x)-1.55)/.56,(vM.y+1.51)/.755), fw=fwidth(g)+1e-4; vec2 ln=abs(fract(g+.5)-.5)/fw; float w2=max(1.,.07/.56/fw.x*.5); float bar=step(1.5,abs(vM.x))*(1.-smoothstep(w2-.5,w2+.5,min(ln.x,ln.y*1.)));
   vec2 ed=vec2(vF.w,1.51)-abs(vM); float fr=1.-smoothstep(.10,.13,min(ed.x,ed.y)); float side=1.-smoothstep(.05,.09,abs(abs(vM.x)-1.55));

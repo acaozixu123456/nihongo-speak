@@ -27,7 +27,7 @@ export const SEAT = Object.fromEntries(ALL.map((s) => [s.key, { x: s.cx, y: s.y0
 export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1, n: 2, tsu: 3, ped: 0 }; // counted from the ground
 export const SPAN = { left: -13, right: 11, top: 26.6 }; // how much of the picture they need
 const BLACK: Key[] = ["tsu", "n", "ii"];
-export type PaneState = 0 | 1 | 2 | 3; // calm, right, wrong, this one
+export type PaneState = 0 | 1 | 2 | 3 | 4; // calm, right, wrong, this one, look here
 
 type Style = { body: RGB; post: RGB; tile: RGB; rail: RGB; gold: RGB; stone: RGB[]; screen: RGB; art: { wood: RGB; leaf: RGB[] }; snow?: number };
 const STYLE: Record<Country, Style> = {
@@ -362,6 +362,8 @@ export class Rack {
   private quick = 1;
   private broken = ORDER.map(() => 0);
   private state: PaneState[] = ORDER.map(() => 0);
+  private hot = ORDER.map(() => 0); // just touched
+  private only = false; // the touched one alone keeps its light
   constructor(private e: Engine) {
     this.cv.width = this.cv.height = 1024;
     this.tex = new THREE.CanvasTexture(this.cv);
@@ -432,6 +434,8 @@ export class Rack {
     this.turn.value.set(l, m * l);
     this.broken.fill(0);
     this.state.fill(0);
+    this.hot.fill(0);
+    this.only = false;
     this.floors.value.forEach((f) => f.set(1, 0, 0, 0));
     this.label(labels, blank);
     this.group.visible = true;
@@ -483,6 +487,13 @@ export class Rack {
   }
   clear() {
     this.state.fill(0);
+    this.only = false;
+  }
+  // Under the finger, at once: the paper is pressed in and flares up. alone: the rest of the tower goes dark for it.
+  touch(k: Key, alone = false) {
+    this.hot[ORDER.indexOf(k)] = 1;
+    this.only = alone;
+    if (alone) ORDER.forEach((o, i) => o !== k && (this.floors.value[i].x *= 0.6));
   }
   dimmed(k: number) {
     this.dim.value = k;
@@ -517,11 +528,12 @@ export class Rack {
     ORDER.forEach((k, i) => {
       if (this.broken[i] > 0) this.broken[i] = Math.min(1, this.broken[i] + dt * 4.5);
       const st = this.state[i], f = this.floors.value[i], to = (v: number, w: number, q = 7) => w + (v - w) * Math.exp(-q * dt);
-      f.x = to(f.x, st === 1 ? 2 : st === 2 ? 0.3 : st === 3 ? 1.5 : 1 - this.dim.value * 0.6);
+      f.x = to(f.x, st === 1 ? 2 : st === 2 ? 0.3 : st === 3 ? 1.5 : st === 4 ? 2.1 : this.only ? 0.32 : 1 - this.dim.value * 0.6);
+      this.hot[i] = Math.max(0, this.hot[i] - dt * 3.4);
       f.y = to(f.y, st === 2 ? 1 : 0);
       f.z = to(f.z, st === 3 ? 1 : 0);
       f.w = to(f.w, 0, 5);
-      this.how.setXYZW(i, i, this.keys.includes(k) ? 1 : 0, st, this.broken[i]);
+      this.how.setXYZW(i, i, this.keys.includes(k) ? 1 : 0, this.hot[i], this.broken[i]);
     });
     this.how.needsUpdate = true;
   }

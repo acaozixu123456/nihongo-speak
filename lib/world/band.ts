@@ -284,14 +284,15 @@ export class Band {
     this.note("bell", m + 12, at, 0.8, 0.35);
     return at;
   }
-  // Up the stairs of a tower: a run that ends the higher, the higher the storey.
+  // Every storey of a tower has its note, the higher the higher.
+  stair(floor: number, at = this.ctx.currentTime + 0.015, last = true) {
+    const m = 60 + (this.song?.key ?? 0) + (this.song && this.song.key < -4 ? 12 : 0) + 12 * Math.floor(floor / 5) + PENTA[floor % 5];
+    this.note("koto", m, at, last ? 1.4 : 0.6, last ? 0.9 : 0.5);
+    if (last) this.note("bell", m + 12, at, 1.6, 0.5);
+  }
+  // A run up the stairs, which ends at this one.
   climb(floor: number) {
-    const step = this.spb / 8, root = 60 + (this.song?.key ?? 0) + (this.song && this.song.key < -4 ? 12 : 0), t = this.ctx.currentTime + 0.015;
-    for (let i = 0; i <= floor; i++) {
-      const last = i === floor, m = root + 12 * Math.floor(i / 5) + PENTA[i % 5];
-      this.note("koto", m, t + i * step, last ? 1.4 : 0.6, last ? 0.9 : 0.5);
-      if (last) this.note("bell", m + 12, t + i * step, 1.6, 0.5);
-    }
+    for (let i = 0; i <= floor; i++) this.stair(i, this.ctx.currentTime + 0.015 + (i * this.spb) / 8, i === floor);
   }
 
   pump(until: number) {

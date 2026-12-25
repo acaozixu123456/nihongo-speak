@@ -55,7 +55,7 @@ export default function Senba() {
   const [flight, setFlight] = useState<Flight | null>(null);
   const [fail, setFail] = useState(false);
   const host = useRef<HTMLDivElement>(null);
-  const hand: Hand = useRef<((k: Key) => void) | null>(null);
+  const hand: Hand = useRef<((k: Key | null) => void) | null>(null);
   // Where the arrow leads: 错题本 when it was opened from there.
   const [from, setFrom] = useState("/speak");
   useEffect(() => {
@@ -124,12 +124,12 @@ export default function Senba() {
     flight.home(flock.current, dragons.current);
   }, [flight, quiet, ready]);
 
-  const last = useRef<{ id: number; x: number; y: number } | null>(null);
+  const last = useRef<{ id: number; x: number; y: number; from: [number, number, number] } | null>(null);
   const down = (e: React.PointerEvent) => {
     if (!flight) return;
     const k = flight.pick(e.clientX, e.clientY);
     if (k && hand.current) return hand.current(k);
-    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY, performance.now()] };
     if (view.v === "home" || view.v === "done") {
       const t = flight.open(e.clientX, e.clientY);
       if (t) {
@@ -142,9 +142,14 @@ export default function Senba() {
     const l = last.current;
     if (!l || l.id !== e.pointerId || !flight) return;
     flight.steer(e.clientX - l.x, e.clientY - l.y);
-    last.current = { id: l.id, x: e.clientX, y: e.clientY };
+    last.current = { ...l, x: e.clientX, y: e.clientY };
   };
-  const up = () => (last.current = null);
+  const up = (e: React.PointerEvent) => {
+    const l = last.current;
+    last.current = null;
+    // A tap, not a pull at the crane.
+    if (l && Math.hypot(e.clientX - l.from[0], e.clientY - l.from[1]) < 9 && performance.now() - l.from[2] < 300) hand.current?.(null);
+  };
   // From a keyboard: the vowels are themselves, t っ, n ん, y い, r る; or 1 to 9.
   useEffect(() => {
     const KEY: Record<string, Key> = { a: "a", i: "i", u: "u", e: "e", o: "o", t: "tsu", n: "n", y: "ii", r: "ped", 1: "a", 2: "i", 3: "u", 4: "e", 5: "o", 6: "tsu", 7: "n", 8: "ii", 9: "ped" };
@@ -325,6 +330,11 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     }
     void step();
   }
+  // What is asked next, if one flies straight on to it.
+  const peek = () => {
+    const n = deck.current[pos + 1], to = n && way.get(n);
+    return n?.k === "play" && !run.current.due && (!to || to === flight.here) ? { id: String(pos + 1), card: n } : null;
+  };
   async function step() {
     if (pos + 1 < deck.current.length) {
       const to = way.get(deck.current[pos + 1]);
@@ -403,7 +413,10 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
           {card.k === "play" && (
             <Ask
               key={`${pos}${voice}`}
+              id={String(pos)}
               card={card}
+              run={combo}
+              peek={peek}
               voice={voice}
               flight={flight}
               hand={hand}
