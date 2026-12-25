@@ -15,14 +15,16 @@ import { Why } from "./bits";
 
 // 一指成词: all that is to be seen is a sheet of paper. On the card stand a verb and what is to be said with it; at the foot of
 // the page lies a sheet of origami with か in its middle and き く け こ on its four corners, as on the keys of a Japanese
-// phone, and beside it the key that takes a kana away. A flick towards a corner folds the whole world over that way, a tap
-// folds it up, and the る of 食べる is torn off with it; under it lies another country. The kana hops from under the finger into
+// phone, and beside it a scrap torn off with the last kana on it, struck out. A flick towards a corner folds the whole world
+// over that way, a tap folds it up; and a flick to the scrap tears it in two and the る of 食べる off with it. Under it lies
+// another country. The kana hops from under the finger into
 // the word, and what was the picture flies along as a crane. So 行く becomes 行きたくなかった with one finger.
 const TITLE = 1.1;
 const QUICK = 1250; // for each step
 const FAR = 18; // so many points from where it came down it is a flick and not a tap
+const SLANT = 0.31; // and so near to the diagonal it goes to the scrap at the lower right
 const SURE = 1500; // the corners of whoever knows them by heart stay blank for so long
-const TO: Record<Flick, [number, number]> = { tap: [0, 0], left: [-1, 0], up: [0, -1], right: [1, 0], down: [0, 1], cut: [0, 0] };
+const TO: Record<Flick, [number, number]> = { tap: [0, 0], left: [-1, 0], up: [0, -1], right: [1, 0], down: [0, 1], cut: [0.8, 0.8] };
 type Phase = "title" | "ask" | "slip" | "made" | "told" | "out";
 
 export const foldsIn = (deck: Chain[]) => deck.reduce((n, c) => n + c.links.length, 0);
@@ -54,7 +56,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
     setPhase(p);
     setAt(next);
     if (p === "ask" && next !== at) (word.current.here = false), setBad(null), setHop(null);
-    if (p === "ask") from.current = performance.now();
+    if (p === "ask") (from.current = performance.now()), flight.resume();
   };
   // By the world's own clock; whatever comes after calls it off.
   const then = (secs: number, f: () => void) => {
@@ -159,7 +161,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
   // ---- The finger ----
   type Held = { id: number; x: number; y: number; dx: number; dy: number; on: Flick | null; got: boolean; raf: number };
   const held = useRef<Held | null>(null);
-  const wayOf = (dx: number, dy: number, on: Flick | null): Flick => (on === "cut" && Math.hypot(dx, dy) < 46 ? "cut" : Math.hypot(dx, dy) < FAR ? "tap" : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down");
+  const wayOf = (dx: number, dy: number, on: Flick | null): Flick => (on === "cut" && Math.hypot(dx, dy) < 46 ? "cut" : Math.hypot(dx, dy) < FAR ? "tap" : dx > 0 && dy > 0 && Math.abs(Math.atan2(dy, dx) - Math.PI / 4) < SLANT ? "cut" : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down");
   // Which corner of the pad a place on the page is on.
   const cornerAt = (x: number, y: number): Flick | null => {
     const r = pad.current!.getBoundingClientRect(), dx = (x - r.left - r.width / 2) / r.width, dy = (y - r.top - r.height / 2) / r.width, a = Math.abs(dx), b = Math.abs(dy);
@@ -248,7 +250,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
           <>
             <p className="fw-mean" lang="zh-Hans"><b>{goal.zh}</b>{told && <em><Tick /></em>}</p>
             <p className="kg-ja fw-grow" lang="ja" key={v.id} style={{ "--fs": `min(${Math.min(33, 332 / long).toFixed(1)}px, ${(79 / long).toFixed(2)}vw)` } as React.CSSProperties}>
-              <Grow l={l} s={told ? goal : made ? l : bad ? bad.put : null} look={told || made ? "good" : bad ? "bad" : "ask"} late={!!hop && !hop.cut} box={box} />
+              <Grow l={l} s={told ? goal : made ? l : bad ? bad.put : null} look={told || made ? "good" : bad ? "bad" : "ask"} late={!!hop && !hop.cut} box={box} was={asks && !bad && at[1] ? links[at[1] - 1].base.length : 0} />
             </p>
             {phase === "slip" ? <p className="fw-why" lang="zh-Hans"><Why text={whyLink(l)} /></p> : (
               <ol className="fw-steps" aria-label={`${at[1]} / ${end}`}>
@@ -264,7 +266,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
         )}
       </div>
       <div ref={pad} className={`fw-pad ${phase}${touch ? " touch" : ""}${sure ? " sure" : ""}`} style={{ "--sure": `${SURE}ms` } as React.CSSProperties} lang="ja" aria-hidden>
-        {phase !== "title" && phase !== "out" && <Pad key={String(at)} folds={folds} aim={aim} good={phase === "slip" ? good : null} bad={phase === "slip" && bad ? bad.way : null} />}
+        {phase !== "title" && phase !== "out" && <Pad key={String(at)} folds={folds} aim={aim} last={l.last} good={phase === "slip" ? good : null} bad={phase === "slip" && bad ? bad.way : null} />}
         {shown && !aim && <span key={`${at}${phase}`} className={`fw-flicks ${good}`} style={{ "--dx": TO[good][0], "--dy": TO[good][1], animationDelay: phase === "slip" ? "0.7s" : at[1] ? "1.6s" : "0.5s" } as React.CSSProperties}><i /><b><FingerSign /></b></span>}
       </div>
       {hop && <b key={hop.id} className={`fw-hop${hop.cut ? " cut" : ""}`} lang="ja" aria-hidden style={{ left: hop.from[0], top: hop.from[1], "--x": `${hop.to[0] - hop.from[0]}px`, "--y": `${hop.to[1] - hop.from[1]}px` } as React.CSSProperties}>{hop.kana}</b>}
@@ -273,7 +275,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
   );
 }
 
-// The sheet that is to be folded: a middle, and a corner to each side; and at the lower right the key that takes away.
+// The sheet that is to be folded: a middle, and a corner to each side; and at the lower right the scrap that takes a kana away.
 const CORNERS: { way: Flick; d: string; at: [number, number] }[] = [
   { way: "up", d: "M-45-45L-34-97 0-119 34-97 45-45z", at: [0, -76] },
   { way: "left", d: "M-45-45L-97-34-119 0-97 34-45 45z", at: [-77, 0] },
@@ -282,7 +284,12 @@ const CORNERS: { way: Flick; d: string; at: [number, number] }[] = [
 ];
 // Each corner stands up a little from its crease, so each has another light: from the crease to the tip.
 const LIT: [string, string, string, number, number, number, number][] = [["fw-pu", "#f3e8cd", "#fffef8", 0, 1, 0, 0], ["fw-pl", "#efe2c4", "#fdf7e8", 1, 0, 0, 0], ["fw-pr", "#e2d2ab", "#f5ebd3", 0, 0, 1, 0], ["fw-pd", "#d9c79c", "#efe2c5", 0, 0, 0, 1]];
-function Pad({ folds, aim, good, bad }: { folds: Partial<Record<Flick, Folded>>; aim: Flick | null; good: Flick | null; bad: Flick | null }) {
+// Torn at the edge that looks to the sheet, so the white inside of the paper shows there.
+const TORN = [
+  "M59 72L64 67 70 69 77 61 83 63 91 56 98 57 105 52 113 53 127 57 129 88 126 120 98 126 68 123 62 116 63 107 57 99 60 90 56 82z",
+  "M66 78L71 74 77 75 83 68 90 69 97 62 104 63 112 58 126 59 128 88 125 119 98 124 71 121 68 113 69 105 64 98 67 90z",
+];
+function Pad({ folds, last, aim, good, bad }: { folds: Partial<Record<Flick, Folded>>; last: string; aim: Flick | null; good: Flick | null; bad: Flick | null }) {
   const look = (w: Flick) => `${w}${aim === w ? " aim" : ""}${good === w ? " good" : ""}${bad === w ? " bad" : ""}`;
   const kana = (w: Flick, [x, y]: [number, number]) => {
     const t = folds[w]?.kana;
@@ -292,7 +299,10 @@ function Pad({ folds, aim, good, bad }: { folds: Partial<Record<Flick, Folded>>;
     <svg viewBox="-125 -125 250 250">
       <defs>{LIT.map(([id, a, b, x1, y1, x2, y2]) => <linearGradient key={id} id={id} x1={x1} y1={y1} x2={x2} y2={y2}><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>)}</defs>
       {CORNERS.map(({ way, d, at }) => folds[way] && <g key={way} className={look(way)}><path d={d} />{kana(way, at)}</g>)}
-      <g className={look("cut")}><path d="M56 88L74 66H119V110H74z" /><path className="mark" d="M86 78L106 98M106 78L86 98" /></g>
+      <g className={look("cut")}>
+        <path className="torn" d={TORN[0]} /><path d={TORN[1]} />
+        <text x={94} y={92}>{last}</text><path className="mark" d="M73 114L115 70" />
+      </g>
       <g className={look("tap")}><path d="M-45-45H45V45H-45z" /><path className="crease" d="M-45-45L45 45M45-45L-45 45" />{kana("tap", [0, 1])}</g>
     </svg>
   );

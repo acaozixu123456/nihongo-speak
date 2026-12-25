@@ -415,6 +415,9 @@ export function writeFolded(x: Partial<Folded>) {
 // Whether an ending goes one way in one of these words and another in the next (書かない, 食べない): then it is the verb that has
 // to be looked at. How many such pairs there are.
 const pairs = (ls: Link[]) => ls.reduce((n, l, i) => n + +ls.slice(0, i).some((o) => o.add === l.add && flickOf(o) !== flickOf(l)), 0);
+// Two that sound the same or both end in る, and yet go different ways: only who knows them can tell. 切る and 着る, 帰る and 変える.
+const kanaOf = (c: Chain) => c.v.src.replace(/[^{}ぁ-ん]+\{([^}]*)\}/g, "$1");
+const twins = (cs: Chain[]) => cs.reduce((n, c, i) => n + cs.slice(0, i).reduce((m, o) => m + (flickOf(o.links[0]) === flickOf(c.links[0]) ? 0 : kanaOf(o) === kanaOf(c) ? 6 : o.v.id.endsWith("る") && c.v.id.endsWith("る") ? 2 : 0), 0), 0);
 export function foldDeck(p: VerbsProgress, of = 3): Chain[] {
   const open = openForms(p), met = pool(p), was = readFolded(), n = was.last.length;
   const ways = FOLDS.map((w) => {
@@ -432,7 +435,7 @@ export function foldDeck(p: VerbsProgress, of = 3): Chain[] {
       if (out.length === of) break;
     }
     const ls = out.flatMap((c) => c.links);
-    return { out, good: out.length * 9 + pairs(ls) * 2 + new Set(ls.map(flickOf)).size };
+    return { out, good: out.length * 9 + pairs(ls) * 2 + twins(out) + new Set(ls.map(flickOf)).size };
   };
   const { out } = Array.from({ length: 12 }, one).sort((a, b) => b.good - a.good)[0];
   return out.sort((a, b) => a.links.length - b.links.length || a.links.at(-1)!.ja.length - b.links.at(-1)!.ja.length);

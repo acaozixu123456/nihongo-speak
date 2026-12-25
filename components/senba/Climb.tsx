@@ -392,18 +392,20 @@ const Scissors = () => (
   </svg>
 );
 // What stands there so far, its last kana in the box, and what is to be put on.
-export function Grow({ l, s, look, late, box }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement> }) {
+// was: as long as this was the word before the step that is just done; what that step has made of it stays green for a moment.
+export function Grow({ l, s, look, late, box, was = 0 }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement>; was?: number }) {
   // The word that has just come in lands behind what stood there.
   const cut = l.join && !s ? 1 - [...l.join].length : l.base.length;
   return (
     <span className={`fw-verb ${look}${l.join && !s ? " joins" : ""}`}>
-      <Tiles src={l.base.slice(0, cut)} />
+      <Tiles src={l.base.slice(0, was || cut)} />
+      {!!was && <span className="fw-done" key={`d${l.ja}`}><Tiles src={l.base.slice(was, cut)} /></span>}
       {cut < 0 && <span className="fw-in">{l.base.slice(cut)}</span>}
       <span className={`fw-box${late ? " late" : ""}${s && !s.hit ? " cut" : ""}`} ref={box}>
         {!s ? l.last : s.hit || <s>{l.last}</s>}
         {look === "bad" && <i><Cross /></i>}
       </span>
-      <span className="fw-tail" key={l.ja}>{s ? s.tail : <><Maybe text={l.cls === "i" ? "" : maybeOf(l.last, l.add)} />{askedAs(l)}</>}</span>
+      <span className="fw-tail" key={l.ja}>{s ? s.tail : <><Maybe text={l.cls === "i" ? "" : maybeOf(l.last, l.add) || (l.cls === "5" && askedAs(l) !== l.add ? "え" : "")} />{askedAs(l)}</>}</span>
     </span>
   );
 }

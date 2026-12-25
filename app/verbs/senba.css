@@ -108,6 +108,9 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-verb.ghost > .fw-box { animation: fw-unghost 2s ease-in-out both, fw-box 1.5s 2s ease-out infinite; }
 @keyframes fw-unghost { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }
 .fw-open { display: inline-block; font-family: var(--sans); font-size: 0.66em; font-weight: 600; line-height: 1.7; padding: 0 0.7em; margin-left: 0.15em; text-align: center; color: var(--sub); border: 2px dashed rgba(125, 114, 101, 0.6); border-radius: 0.4em; vertical-align: 0.1em; }
+/* What the last step has made stays green for a moment. */
+.fw-done { animation: fw-done 1.3s ease-in both; }
+@keyframes fw-done { 0%, 45% { color: var(--good); } }
 .fw-verb.bad .fw-box { color: var(--bad); background: #fdeae5; box-shadow: 0 0 0 2.5px var(--bad); animation: fw-no 0.36s both; }
 @keyframes fw-no { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .fw-box > i { position: absolute; right: -0.44em; top: -0.5em; width: 0.86em; height: 0.86em; border-radius: 50%; display: grid; place-items: center; font-size: 0.74em; font-style: normal; line-height: 1; color: #fff; background: var(--bad); }
@@ -116,7 +119,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-verb.good .fw-box, .fw-verb.ink .fw-box { transition: all 0.35s ease-out; animation: none; }
 .fw-verb.good .fw-box { color: var(--good); background: #e6f6ea; box-shadow: 0 0 0 2.5px var(--good); }
 .fw-verb.ink .fw-box { color: #26356b; background: #eef1fa; box-shadow: 0 0 0 2.5px #8d9ac4; }
-.fw-verb.good .fw-box.late { animation: fw-dry 0.01s 0.32s both, fw-boxin 0.3s 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.fw-verb.good .fw-box.late { animation: fw-dry 0.01s var(--late, 0.32s) both, fw-boxin 0.28s var(--late, 0.32s) cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes fw-boxin { from { transform: scale(1.24); } }
 .fw-verb.good.set .fw-box { min-width: 0; margin: 0; padding-left: 0; padding-right: 0; background: linear-gradient(transparent 62%, rgba(255, 201, 70, 0.6) 62%, rgba(255, 201, 70, 0.6) 92%, transparent 92%); box-shadow: 0 0 0 0 rgba(35, 121, 75, 0); border-radius: 0; }
 /* る only drops: struck out, it closes up and is gone */
@@ -124,8 +127,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @keyframes fw-gone { 0%, 30% { max-width: 1.8em; min-width: 1.36em; opacity: 1; } 100% { max-width: 0; min-width: 0; margin: 0; padding-left: 0; padding-right: 0; opacity: 0; } }
 .fw-verb.fresh > .kg-t:first-child, .fw-verb.fresh > .fw-box { animation: fw-land 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 @keyframes fw-boxok { 70%, 100% { box-shadow: 0 0 0 2.5px var(--good), 0 0 0 11px rgba(35, 121, 75, 0); } }
-.fw-verb.bad .fw-box.late { animation: fw-dry 0.01s 0.32s both, fw-no 0.36s 0.32s both; }
-.fw-box.late > i { animation: fw-land 0.2s 0.42s both; }
+.fw-verb.bad .fw-box.late { animation: fw-dry 0.01s var(--late, 0.32s) both, fw-no 0.36s var(--late, 0.32s) both; }
+.fw-box.late > i { animation: fw-land 0.2s calc(var(--late, 0.32s) + 0.1s) both; }
 @keyframes fw-dry { from { color: transparent; } }
 /* The kana on its way from the drum */
 .fw-fly { position: absolute; z-index: 7; left: 0; top: 0; pointer-events: none; font-family: var(--min); font-weight: 800; font-size: 30px; line-height: 1; color: var(--good); text-shadow: 0 0 8px #fff, 0 0 3px #fff; animation: fw-fly 0.36s cubic-bezier(0.35, 0, 0.55, 1) both; }
@@ -304,7 +307,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 /* 一指成词: at the foot of the page a sheet of origami, laid out like the keys of a Japanese phone. The finger may go anywhere. */
 .fw-flick { position: absolute; z-index: 2; inset: 0; touch-action: none; }
 .fw .fw-card.fold.out { opacity: 0; }
-.fw .fw-card.fold { padding-top: 7px; transition: opacity 0.22s; }
+.fw .fw-card.fold { --late: 0.18s; padding-top: 7px; transition: opacity 0.22s; }
 .fw .fold .fw-steps { margin-top: 12px; }
 .fw .fold .fw-why { margin-top: 12px; }
 .fw .fold .fw-box.cut s { opacity: 0; }
@@ -316,20 +319,24 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-pad .crease { fill: none; stroke: #c9b27c; stroke-width: 0.9; opacity: 0.55; }
 .fw-pad .up path { fill: url(#fw-pu); }
 .fw-pad .left path { fill: url(#fw-pl); }
-.fw-pad .right path, .fw-pad .cut path { fill: url(#fw-pr); }
+.fw-pad .right path { fill: url(#fw-pr); }
 .fw-pad .down path { fill: url(#fw-pd); }
 .fw-pad .tap path { fill: #fffdf5; }
-.fw-pad .cut path.mark { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+.fw-pad .cut path { fill: #eadfc6; }
+.fw-pad .cut path.torn { fill: #fffdf6; stroke: none; }
+.fw-pad .cut text { fill: #6d6050; font-size: 44px; }
+.fw-pad .cut path.mark { fill: none; stroke: var(--bad); stroke-width: 6; stroke-linecap: round; }
 .fw-pad text { font: 800 43px/1 var(--min); fill: var(--ink); text-anchor: middle; dominant-baseline: central; transition: scale 0.13s cubic-bezier(0.3, 1.8, 0.5, 1); transform-box: fill-box; transform-origin: 50% 50%; }
 .fw-pad text.two { font-size: 30px; }
 .fw-pad .aim path { fill: #ffd257; stroke: #b27a12; }
+.fw-pad .cut.aim text { fill: var(--ink); }
 .fw-pad .aim text { scale: 1.18; }
 .fw-pad .good path { fill: #2c8b57; stroke: #1b6a3f; }
 .fw-pad .bad path { fill: #d2452f; stroke: #9a2d1c; }
 .fw-pad .good text, .fw-pad .bad text { fill: #fff; }
 .fw-pad .good path.mark, .fw-pad .bad path.mark { fill: none; stroke: #fff; }
-.fw-pad .aim path.mark { fill: none; stroke: var(--ink); }
-.fw-pad.sure:not(.touch) g:not(.tap) text { opacity: 0; animation: fw-inked 0.25s var(--sure) both; }
+.fw-pad .aim path.mark { fill: none; stroke: var(--bad); }
+.fw-pad.sure:not(.touch) text { opacity: 0; animation: fw-inked 0.25s var(--sure) both; }
 @keyframes fw-inked { to { opacity: 1; } }
 /* While the world is folded it folds itself shut, so that nothing stands before the country that comes; then it opens again. */
 .fw-pad.told, .fw-pad.out { opacity: 0; }
@@ -344,19 +351,20 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @keyframes fw-open-y { from { opacity: 0; scale: 1 0.38; } }
 @keyframes fw-open-x { from { opacity: 0; scale: 0.38 1; } }
 /* The kana on its way from the finger into the word; and the one that is taken away, out of it. */
-.fw .fw-hop { position: absolute; z-index: 4; width: 0; height: 0; display: grid; place-items: center; white-space: nowrap; font: 800 44px/1 var(--min); color: #fff8e4; text-shadow: 0 0 2px #2a1405, 0 0 10px #4a2008, 0 0 22px rgba(255, 170, 60, 0.95); pointer-events: none; animation: fw-hop 0.32s cubic-bezier(0.5, 0, 0.7, 0.6) both; }
+.fw .fw-hop { position: absolute; z-index: 4; width: 0; height: 0; display: grid; place-items: center; white-space: nowrap; font: 800 44px/1 var(--min); color: #fff8e4; text-shadow: 0 0 2px #2a1405, 0 0 10px #4a2008, 0 0 22px rgba(255, 170, 60, 0.95); pointer-events: none; animation: fw-hop 0.2s cubic-bezier(0.5, 0, 0.7, 0.6) both; }
 @keyframes fw-hop {
   0% { transform: translate(0, 0) scale(1); }
-  22% { transform: translate(0, -14px) scale(1.55); }
+  20% { transform: translate(0, -8px) scale(1.4); }
   94% { opacity: 1; }
   100% { transform: translate(var(--x), var(--y)) scale(0.72); opacity: 0; }
 }
-.fw .fw-hop.cut { color: var(--shu); font-size: 32px; text-shadow: 0 0 2px #fff, 0 0 8px #fff; animation: fw-drop 0.72s cubic-bezier(0.4, 0, 0.9, 0.7) both; }
+.fw .fw-hop.cut { color: var(--shu); font-size: 32px; text-shadow: 0 0 2px #fff, 0 0 8px #fff; animation: fw-drop 0.62s cubic-bezier(0.45, 0, 0.9, 0.7) both; }
+/* Straight down, as what is torn off does. */
 @keyframes fw-drop {
   0% { transform: none; }
-  20% { transform: translate(-9px, -20px) rotate(-14deg) scale(1.35); opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translate(-54px, 300px) rotate(-130deg) scale(0.9); opacity: 0; }
+  14% { transform: rotate(-7deg) scale(1.2); }
+  72% { opacity: 1; }
+  100% { transform: translate(-16px, 330px) rotate(-64deg) scale(0.95); opacity: 0; }
 }
 .fw-flicks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; animation: fw-hand 1.7s ease-in-out infinite backwards; }
 .fw-flicks b { position: absolute; left: -20px; top: 4px; filter: drop-shadow(0 5px 8px rgba(14, 18, 48, 0.55)); }

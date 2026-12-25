@@ -61,6 +61,8 @@ export class Engine {
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl.autoClear = false;
     this.gl.info.autoReset = false;
+    // A phone may take the chip away while one is elsewhere: what was painted beforehand has to be painted again.
+    canvas.addEventListener("webglcontextrestored", () => this.bakeAt.fill(99));
     const f = (frag: string, u: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ glslVersion: GL, vertexShader: FULL, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false });
     this.fx = {
@@ -149,7 +151,7 @@ export class Engine {
     const at: number[] = [], how: number[] = [], mat: number[] = [], mh: number[] = [];
     for (const f of list) {
       at.push(f.x, f.y0, f.z);
-      how.push(f.y1 - f.y0, f.w, f.yaw, (f.z * 0.37) % 1);
+      how.push(f.y1 - f.y0, f.w, f.yaw, (Math.abs(f.z * 0.37) % 1) * 0.99 + (f.stones ? 1 : 0));
       for (let i = 0; i < 7; i++) {
         const a = (i / 7 - 0.5) * 2;
         const d = 1.4 + (i % 3) * 1.1, e = a * f.w * 0.75;

@@ -18,7 +18,7 @@ import { ORB_FRAG, ORB_VERT } from "./glsl";
 import { Kites, type Kana } from "./kites";
 import { rgb, type P3, type RGB, type Raw } from "./kit";
 import { KINDS, LONG, SPANS, type Country } from "./land";
-import { LIGHTS, type Light, type Season } from "./light";
+import { LIGHTS, moonless, turnedTo, type Light, type Season } from "./light";
 import { CLOUD, LEVELS, NEEDLE, climbs, folded } from "./needle";
 import { Plumes } from "./plume";
 import { Boughs, grown, LEAN } from "./bough";
@@ -491,7 +491,7 @@ export class Flight {
       mats.push(m);
       g.add(q);
     };
-    put((Flight.fujiG ??= fuji()), c === "asa" ? 0.3 : c === "ten" ? 0.6 : 0.36, this.veil);
+    put((Flight.fujiG ??= fuji()), c === "asa" ? 0.3 : c === "ten" ? 0.3 : 0.36, this.veil);
     if (r) {
       put(ridges(5, rgb(r[0]), { r: 330, h: 88, snow: r[2] }), 0.8);
       put(ridges(9, rgb(r[1]), { r: 560, h: 180, snow: r[2] }), 0.62);
@@ -2142,6 +2142,7 @@ export class Flight {
     pose: number; to: number; at: [number, number]; lean: [number, number]; roll: number; hidden: THREE.Object3D[]; leaving: boolean;
     nip: number; // the finger is on what takes a kana away: so far it is torn already
     flew: { t: number; from: [number, number]; to?: [number, number]; b: Bird }[]; cheer: number; // every sheet turned over flies along as a crane
+    rest: boolean; // nothing lies at the foot of the page now
   } | null = null;
   // Open at the view we have now. n: how many sheets there will be; in the end we are in the country that we came from.
   bind(n: number, seed = 0) {
@@ -2165,7 +2166,7 @@ export class Flight {
     this.onOut = null;
     this.book = {
       now: { c: this.place, page: null, i: 0, s: this.s, t: 0, back: this.backs[0] }, next: null, left: n, done: [this.place], seed, home: this.place, held: false, way: 0, m: 0, up: 0, heard: 0, turn: null,
-      pose: 0, to: 1, at: [this.W / 2, this.H / 2], lean: [0, 0], roll: 0, hidden: [], leaving: false, nip: 0, flew: [], cheer: 9,
+      pose: 0, to: 1, at: [this.W / 2, this.H / 2], lean: [0, 0], roll: 0, hidden: [], leaving: false, nip: 0, flew: [], cheer: 9, rest: false,
     };
     this.trails(false);
     this.folio.open(this.W, this.H);
@@ -2184,7 +2185,7 @@ export class Flight {
   }
   protected spot0(): [number, number] {
     const wide = this.W > this.H, [x, y] = this.book?.now.page?.bird ?? [0, 0];
-    return [this.W * (wide ? 0.6 + x * 0.5 : 0.5 + x), (wide ? this.H * 0.36 : (Math.max(this.sheet, this.hangs, 0.24 * this.H) + this.H * 0.6) / 2) + y * this.H];
+    return [this.W * (wide ? 0.6 + x * 0.5 : 0.5 + x), (wide ? this.H * 0.36 : (Math.max(this.sheet, this.hangs, 0.24 * this.H) + this.H * (this.book?.rest ? 0.84 : 0.6)) / 2) + y * this.H];
   }
   // What comes under the one we see: the next view, and after the last of them the way home.
   protected lay() {
@@ -2265,7 +2266,8 @@ export class Flight {
     this.veil.value = 0;
     this.fade = null;
     this.lit = to.page?.light ?? lightOf(to.c);
-    this.e.setLight((this.lightA = LIGHTS[this.lit]));
+    // On a page the light comes from where the page has it, wherever the way is just turning to.
+    this.e.setLight((this.lightA = to.page ? turnedTo(to.page.light || !LIGHTS[this.lit].moon ? LIGHTS[this.lit] : moonless(this.lit), this.heading(to) + (to.page.sun ?? 0)) : LIGHTS[this.lit]));
     this.sea();
     const [k, n, a] = AIR[to.c];
     this.e.setDrift(k, n, a);
@@ -2276,9 +2278,10 @@ export class Flight {
   grab(): boolean {
     const b = this.book;
     if (!b || b.leaving) return false;
+    const again = !!b.turn && b.turn.how !== "over";
     if (b.turn) this.turned();
     if (!this.turnable || b.leaving) return false;
-    this.folio!.take(DYES[b.now.c]);
+    this.folio!.take(DYES[b.now.c], again);
     this.swap();
     b.held = true;
     b.m = b.up = b.heard = b.nip = 0;
@@ -2306,11 +2309,16 @@ export class Flight {
     const b = this.book;
     if (!b?.held || b.turn || on === b.nip > 0) return;
     b.nip = on ? 0.01 : 0;
+    b.m = 0;
     if (on) this.band?.fx("tear", 0.3, { rate: 1.5, len: 0.09 });
   }
   // A word is whole: those that fly along are glad of it.
   cheer() {
-    if (this.book) this.book.cheer = 0;
+    if (this.book) (this.book.cheer = 0), (this.book.rest = true);
+  }
+  // On with it: what the hand needs is there again, and the crane makes room for it.
+  resume() {
+    if (this.book) this.book.rest = false;
   }
   // how: over it goes; back, as it was; no: it doesn't go over there, and one sees that. Seconds until it lies still.
   // clean: found at once.
@@ -2341,7 +2349,7 @@ export class Flight {
       // What was a country is a sheet of paper, and then a crane.
       if (!home) {
         const { W, H } = this, cell = PAPERS.indexOf(b.next!.c);
-        b.flew.push({ t: -T * (way === "tap" ? 1 : 0.72), from: way === "tap" ? this.berth(b.flew.length) : side ? [W / 2 + d[0] * (W / 2 + 30), H * 0.42 + d[1] * (H * 0.42 + 30)] : [W * 0.5, H + 30], b: newBird({ cell, size: 0, fold: 0, glow: 0.35, beat: Math.random() * 6 }) });
+        b.flew.push({ t: -T * (way === "tap" ? 1 : 0.72), from: way === "tap" ? this.berth(b.flew.length) : side ? [W / 2 + d[0] * (W / 2 + 30), H * 0.42 + d[1] * (H * 0.42 + 30)] : [W * 0.5, this.folio!.low ? -30 : H + 30], b: newBird({ cell, size: 0, fold: 0, glow: 0.35, beat: Math.random() * 6 }) });
       }
     } else if (how === "no") this.after(0.16, () => ((this.shake = 0.3), this.band?.fx("thud", 0.6)));
     return T;
@@ -2375,7 +2383,18 @@ export class Flight {
   }
   // The last of them: folded up, and under it lies the country that we came from. Seconds; 0 while it isn't there yet.
   packUp(): number {
-    return this.book && !this.book.next?.page ? this.flip("tap", "over") : 0;
+    const b = this.book;
+    if (!b || b.turn) return 0;
+    if (b.next?.page) {
+      // One was left out: it is the way home that lies under this one now.
+      const { back } = b.next;
+      this.backs = this.backs.filter((q) => q !== back);
+      this.dropBack(back);
+      b.next = null;
+      b.left = 0;
+      this.lay();
+    }
+    return this.flip("tap", "over");
   }
   // It lies still again.
   protected turned() {
@@ -2411,7 +2430,12 @@ export class Flight {
     if (!b) return;
     this.book = null;
     b.hidden.forEach((q) => (q.visible = true));
-    this.backs = this.backs.filter((q) => q === b.now.back || (this.dropBack(q), false));
+    // Only what was still to be turned to goes: the way may be on to the next gate already, and what stands behind that stays.
+    const left = b.next?.back;
+    if (left) {
+      this.backs = this.backs.filter((q) => q !== left);
+      this.dropBack(left);
+    }
     b.now.back.g.visible = true;
     this.trails(true);
     if (this.plumes) this.plumes.wind = [0, 3.4];
@@ -2419,6 +2443,7 @@ export class Flight {
     this.folio?.close();
     // What isn't flown over now is let go: it is much to keep.
     const used = new Set([...this.leaves.values()].map((l) => l.c));
+    if (this.going) used.add(this.going.c);
     for (const [key, q] of this.store) if (!(q instanceof Promise) && key.slice(0, -1) !== b.home && !used.has(key.slice(0, -1) as Country)) (q.geo.dispose(), this.store.delete(key));
   }
   // The crane before the glass, and the sheet as far as it has got. at: where it would be in the flight.
@@ -2453,7 +2478,7 @@ export class Flight {
     // The sheet.
     if (b.held && !q) {
       F.lifted(1);
-      if (b.nip) F.rip((b.nip = near(b.nip, 0.13, 12, dt)));
+      if (b.nip) (F.pull(b.way, 0, 0), F.rip((b.nip = near(b.nip, 0.13, 12, dt))));
       else (F.rip(0), F.pull(b.way, b.m, b.up));
     }
     if (!q) return;
@@ -2483,18 +2508,23 @@ export class Flight {
     }
     if (u >= 1) this.turned();
   }
+  // Which way the river runs where a page is looked at from.
+  protected heading(p: Spread): number {
+    const s = p.i * LONG + (p.page?.at ?? 0), [x1, , z1] = this.world(s, 0, 0), [x2, , z2] = this.world(s + 20, 0, 0);
+    return Math.atan2(x2 - x1, z1 - z2);
+  }
   // A page that is only looked at: the glass comes a little nearer and then hardly moves.
   protected reading(dt: number) {
     const b = this.book!, p = b.now, v = p.page!, e = this.e, u = e.u, wide = this.W > this.H;
     p.t += dt;
     const s0 = p.i * LONG + v.at, s = (this.s = s0 - 7 * Math.exp(-p.t * 2.1) + 3.4 * (1 - Math.exp(-p.t * 0.12)));
-    const [x, , z] = this.world(s, 0, 0), [x2, , z2] = this.world(s0 + 20, 0, 0), [x1, , z1] = this.world(s0, 0, 0), l = b.lean;
+    const [x, , z] = this.world(s, 0, 0), l = b.lean;
     u.uFront.value = 1e6;
     u.uHush.value = near(u.uHush.value, 0, 2, dt);
     u.uStar.value.w = u.uWake.value.w = 0;
     this.shake = near(this.shake, 0, 5, dt);
     // Slid down a little: what is worth seeing lies between the card and the hand.
-    this.lookAs({ p: [x + Math.sin(this.now * 0.31) * 0.35 + l[0] * 0.012, v.y + Math.sin(this.now * 0.43) * 0.12, z], yaw: Math.atan2(x2 - x1, z1 - z2) + v.turn + l[0] * 0.0009, pitch: v.pitch - l[1] * 0.0009, lx: 0, ly: wide ? 0.1 : 0.19, fov: wide ? 48 : 62 }, dt);
+    this.lookAs({ p: [x + Math.sin(this.now * 0.31) * 0.35 + l[0] * 0.012, v.y + Math.sin(this.now * 0.43) * 0.12, z], yaw: this.heading(p) + v.turn + l[0] * 0.0009, pitch: v.pitch - l[1] * 0.0009, lx: 0, ly: wide ? 0.1 : 0.19, fov: wide ? 48 : 62 }, dt);
     this.boost = near(this.boost, 0, 1.25, dt);
     const h = this.heroB;
     h.beat += dt * (6.4 + this.boost * 5);
@@ -2511,7 +2541,8 @@ export class Flight {
   protected settle(b: Back) {
     b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
     const zc = this.camP.z, xc = this.camP.x;
-    b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)) - (this.lit === "tsuki" ? 900 : 0), zc - (b.c === "asa" ? 1150 : 1280), 1);
+    const by = this.book?.now.page ? this.heading(this.book.now) + (this.book.now.page.sun ?? 0) : 0, fx = b.c === "asa" ? 170 : -150, fz = b.c === "asa" ? 1150 : 1280;
+    b.free[0].set(xc * 0.9 + fx * Math.cos(by) + fz * Math.sin(by), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)) - (this.lit === "tsuki" ? 900 : 0), zc - fz * Math.cos(by) + fx * Math.sin(by), 1);
     if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
   }
 

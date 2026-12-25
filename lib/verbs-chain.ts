@@ -133,33 +133,38 @@ export function whyLink(l: Link): string {
 }
 // ---- 一指成词: words whose every step is one move of a finger, as on a Japanese phone: the kana in the middle by a tap, い to the
 // left, う up, え to the right, お down; and beside them the key that takes a kana away. A verb goes along its row: か き く け こ;
-// before て and た there lie っ, い and ん, and the い of ない and たい has かっ, く and けれ. No ending says by itself where the
-// finger goes: ない is a tap after 書く, and takes the る of 食べる away. So each of these has verbs of both kinds, and 帰る and 走る
-// among those that only look like the others.
+// before て and た there lie っ, ん and い, and its own き stays on the left, so that the thumb never learns two ways to it; and the
+// い of ない and たい has かっ, く and けれ. No ending says by itself where the finger goes: ない is a tap after 書く, and takes the る
+// of 食べる away. So each of these has verbs of both kinds, and those that only look or sound like the others: 帰る and 変える,
+// 切る and 着る.
 export const FOLDS: Way[] = [
-  { id: "f-nakatta", verbs: "行く 書く 話す 飲む 買う 帰る 走る 待つ 使う 謝る 食べる 見る 起きる 寝る 覚える 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "た", zh: "当时没＿" }] },
-  { id: "f-takatta", verbs: "行く 話す 飲む 買う 帰る 作る 乗る 働く 泳ぐ 食べる 見る 寝る 着る 辞める", puts: [{ add: "たい", zh: "想＿" }, { add: "た", zh: "当时想＿" }] },
-  { id: "f-nakunarimashita", verbs: "話す 飲む 買う 読む 使う 走る 笑う 食べる 見る 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "なりました", zh: "不再＿了" }] },
-  { id: "f-takunarimashita", verbs: "行く 飲む 買う 帰る 走る 泳ぐ 食べる 見る 寝る 辞める", puts: [{ add: "たい", zh: "想＿" }, { add: "なりました", zh: "变得想＿了" }] },
-  { id: "f-toomoimasu", verbs: "行く 書く 話す 買う 帰る 作る 食べる 見る 寝る 起きる 辞める 続ける", puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "ます", zh: "打算＿" }] },
+  { id: "f-nakatta", verbs: "行く 書く 話す 飲む 買う 帰る 走る 待つ 使う 謝る 切る 食べる 見る 起きる 寝る 覚える 着る 変える", puts: [{ add: "ない", zh: "不＿" }, { add: "た", zh: "当时没＿" }] },
+  { id: "f-takatta", verbs: "行く 話す 飲む 買う 帰る 作る 乗る 働く 泳ぐ 切る 食べる 見る 寝る 着る 辞める 変える", puts: [{ add: "たい", zh: "想＿" }, { add: "た", zh: "当时想＿" }] },
+  { id: "f-nakunarimashita", verbs: "話す 飲む 買う 読む 使う 走る 笑う 乗る 食べる 見る 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "なりました", zh: "不再＿了" }] },
+  { id: "f-takunarimashita", verbs: "行く 飲む 買う 帰る 走る 泳ぐ 乗る 食べる 見る 寝る 辞める 着る 変える", puts: [{ add: "たい", zh: "想＿" }, { add: "なりました", zh: "变得想＿了" }] },
+  { id: "f-toomoimasu", verbs: "行く 書く 話す 買う 帰る 作る 切る 食べる 見る 寝る 起きる 辞める 続ける 変える", puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "ます", zh: "打算＿" }] },
+  { id: "f-toomotta", verbs: "行く 書く 話す 買う 帰る 作る 切る 休む 使う 食べる 見る 寝る 起きる 辞める 着る 変える", puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "た", zh: "当时打算＿" }] },
   { id: "f-bayokatta", verbs: "行く 書く 話す 買う 帰る 待つ 食べる 見る 寝る 覚える", puts: [{ add: "ば", zh: "＿的话" }, { join: "よい", add: "た", zh: "要是＿了就好了" }] },
-  { id: "f-teimasen", verbs: "書く 話す 飲む 読む 働く 泳ぐ 待つ 使う 聞く 食べる 見る 寝る 覚える", puts: [{ add: "ている", zh: "正在＿" }, { add: "ません", zh: "没在＿" }] },
-  { id: "f-temitai", verbs: "行く 飲む 書く 話す 使う 作る 乗る 泳ぐ 触る 食べる 着る 見る", puts: [{ add: "てみる", zh: "试着＿" }, { add: "たい", zh: "想试着＿" }] },
-  { id: "f-teshimatta", verbs: "話す 飲む 買う 使う 笑う 怒る 食べる 忘れる 寝る", puts: [{ add: "てしまう", zh: "会不小心＿" }, { add: "た", zh: "不小心＿了" }] },
-  { id: "f-sugita", verbs: "飲む 買う 話す 働く 作る 笑う 走る 食べる 寝る 考える", puts: [{ add: "すぎる", zh: "＿太多" }, { add: "た", zh: "＿太多了" }] },
-  { id: "f-tasou", verbs: "行く 話す 飲む 帰る 泳ぐ 食べる 見る 寝る", puts: [{ add: "たい", zh: "想＿" }, { add: "そう", zh: "看起来很想＿" }] },
-  { id: "f-nakerebayokatta", verbs: "行く 話す 飲む 買う 帰る 使う 食べる 見る 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "よい", add: "た", zh: "要是没＿就好了" }] },
-  { id: "f-takunakatta", verbs: "行く 買う 書く 待つ 帰る 話す 謝る 働く 食べる 見る 起きる 着る 覚える", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
-  { id: "f-takunakereba", verbs: "行く 買う 飲む 話す 走る 払う 触る 食べる 起きる 見る", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
-  { id: "f-nakerebanarimasen", verbs: "行く 書く 待つ 帰る 買う 払う 謝る 急ぐ 休む 食べる 起きる 調べる 決める 覚える", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
-  { id: "f-enakatta", verbs: "行く 書く 待つ 作る 話す 泳ぐ 帰る 走る 休む 食べる 起きる 決める 覚える", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "た", zh: "没能＿" }] },
-  { id: "f-teinakatta", verbs: "飲む 書く 話す 読む 働く 待つ 使う 聞く 食べる 見る 寝る", puts: [{ add: "ている", zh: "正在＿" }, { add: "ない", zh: "没在＿" }, { add: "た", zh: "当时没在＿" }] },
+  { id: "f-teimasen", verbs: "書く 話す 飲む 読む 働く 泳ぐ 待つ 使う 聞く 走る 切る 食べる 見る 寝る 覚える 着る", puts: [{ add: "ている", zh: "正在＿" }, { add: "ません", zh: "没在＿" }] },
+  { id: "f-temitai", verbs: "行く 飲む 書く 話す 使う 作る 乗る 泳ぐ 触る 切る 食べる 着る 見る 変える", puts: [{ add: "てみる", zh: "试着＿" }, { add: "たい", zh: "想试着＿" }] },
+  { id: "f-temiyou", verbs: "行く 飲む 書く 話す 読む 使う 作る 乗る 触る 聞く 切る 食べる 着る 見る 調べる 変える", puts: [{ add: "てみる", zh: "试着＿" }, { add: "う", zh: "试着＿吧" }] },
+  { id: "f-teokou", verbs: "買う 読む 作る 直す 洗う 書く 話す 聞く 切る 調べる 決める 覚える 片付ける 確かめる", puts: [{ add: "ておく", zh: "先＿好" }, { add: "う", zh: "先＿好吧" }] },
+  { id: "f-temoraitai", verbs: "手伝う 書く 直す 話す 運ぶ 作る 待つ 読む 切る 見る 調べる 決める 教える 変える", puts: [{ add: "てもらう", zh: "请人＿" }, { add: "たい", zh: "想请人＿" }] },
+  { id: "f-teshimatta", verbs: "話す 飲む 買う 使う 笑う 怒る 切る 食べる 忘れる 寝る 変える", puts: [{ add: "てしまう", zh: "会不小心＿" }, { add: "た", zh: "不小心＿了" }] },
+  { id: "f-sugita", verbs: "飲む 買う 話す 働く 作る 笑う 走る 切る 食べる 寝る 考える 着る", puts: [{ add: "すぎる", zh: "＿太多" }, { add: "た", zh: "＿太多了" }] },
+  { id: "f-tasou", verbs: "行く 話す 飲む 帰る 泳ぐ 食べる 見る 寝る 変える", puts: [{ add: "たい", zh: "想＿" }, { add: "そう", zh: "看起来很想＿" }] },
+  { id: "f-nakerebayokatta", verbs: "行く 話す 飲む 買う 帰る 使う 切る 食べる 見る 着る 変える", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "よい", add: "た", zh: "要是没＿就好了" }] },
+  { id: "f-takunakatta", verbs: "行く 買う 書く 待つ 帰る 話す 謝る 働く 切る 食べる 見る 起きる 着る 覚える 変える", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
+  { id: "f-takunakereba", verbs: "行く 買う 飲む 話す 走る 払う 触る 食べる 起きる 見る 着る", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
+  { id: "f-nakerebanarimasen", verbs: "行く 書く 待つ 帰る 買う 払う 謝る 急ぐ 休む 切る 食べる 起きる 調べる 決める 覚える 変える 着る", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
+  { id: "f-enakatta", verbs: "行く 書く 待つ 作る 話す 泳ぐ 帰る 走る 休む 乗る 食べる 起きる 決める 覚える 着る 変える", puts: [{ add: "える", zh: "能＿" }, { add: "ない", zh: "不能＿" }, { add: "た", zh: "没能＿" }] },
+  { id: "f-teinakatta", verbs: "飲む 書く 話す 読む 働く 待つ 使う 聞く 走る 食べる 見る 寝る 着る", puts: [{ add: "ている", zh: "正在＿" }, { add: "ない", zh: "没在＿" }, { add: "た", zh: "当时没在＿" }] },
 ];
 export const FLICKS = ["tap", "left", "up", "right", "down", "cut"] as const;
 export type Flick = (typeof FLICKS)[number];
 export type Fold = { kana: string; hit: string; tail: string; ja: string };
 const ROW: Partial<Record<Flick, Key>> = { tap: "a", left: "i", up: "u", right: "e", down: "o", cut: "ped" };
-const ONBIN: Partial<Record<Flick, Key>> = { tap: "tsu", left: "ii", up: "n", right: "i", cut: "ped" };
+const ONBIN: Partial<Record<Flick, Key>> = { tap: "tsu", left: "i", up: "n", right: "ii", cut: "ped" };
 const AFTER: Partial<Record<Flick, Key>> = { tap: "tsu", up: "n", right: "ii", cut: "ped" };
 const movesOf = (l: Link) => (l.cls === "i" ? AFTER : l.cell!.form === "te" || l.cell!.form === "ta" ? ONBIN : ROW);
 // What lies in each direction, and what would come of it.

@@ -27,8 +27,8 @@ export const HINGE = 0, GROW = 1, LAND = 2, STILL = 3;
 export type Fold = 0 | 1 | 2 | 3;
 export type Lamp = { x: number; y: number; z: number; k: number; r: number; c: RGB; s: number };
 
-// Falling water: a curtain w wide from y1 down to y0, facing yaw.
-export type Fall = { x: number; y0: number; y1: number; z: number; w: number; yaw: number };
+// Falling water: a curtain w wide from y1 down to y0, facing yaw. stones: in its lip stand three of them, see crag().
+export type Fall = { x: number; y0: number; y1: number; z: number; w: number; yaw: number; stones?: boolean };
 
 type M = [number, number, number, number, number, number, number, number, number, number, number, number];
 const ID: M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];

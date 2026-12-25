@@ -212,6 +212,7 @@ const Crane = () => (
 const COUNT_IN = 3; // cards between a miss and its coming back
 const VOLLEY_AT = 5; // right in a row before a 连发, or
 const VOLLEY_BY = 8; // right in all since the last one: whoever slips now and then sees the dragon too
+const VOLLEY_AGAIN = 0.78; // how far on the way the second one comes at the earliest
 const VOLLEY_SECS = 20;
 const CLIMB_AT = 0.45; // how far into a flight 登天 comes, once to each
 const BREATH_AT = 0.6; // and 一气呵成, or
@@ -244,7 +245,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const [folds] = useState(() => readFolded().turn !== "fold" && foldDeck(shop.p).length > 1);
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
   const [last, setLast] = useState(false);
-  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, climbed: false, breathed: false, folded: false });
+  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, climbed: false, breathed: false, folded: false, other: true });
   const parts = useRef(5);
   const ms = useRef<number[]>([]);
   const before = useRef<{ p: VerbsProgress; cards: Card[]; flown: (Flown | null)[] } | null>(null);
@@ -298,8 +299,11 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       s.good++;
       s.apart++;
       setCombo(s.n);
-      // A long enough run opens the 连发, not twice in a row and not so near the end that it would steal it.
-      if ((s.run >= VOLLEY_AT || s.good >= VOLLEY_BY) && s.volleys < 2 && pos < cs.length - 4) s.due = true;
+      // A long enough run opens the 连发. The second one only late, so that the last stretch has its height too, and after another
+      // stage has been there; never so near the end that it would steal it.
+      const late = pos >= cs.length * VOLLEY_AGAIN;
+      const ready = s.volleys ? late && s.other && s.run >= 3 : s.run >= VOLLEY_AT || s.good >= VOLLEY_BY;
+      if (ready && s.volleys < 2 && pos < cs.length - 3) s.due = true;
       // Above the clouds, every line told again brings the whale up, unless a dragon is to come.
       if (flight.here === "ten" && !s.due) setTimeout(() => alive.current && flight.whaleUp(s.n % 2 ? 1 : 0, s.n % 2 ? 1 : -1), 900);
       return;
@@ -339,6 +343,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       const items = volleyDeck(shop.p, s.volleys ? open[Math.floor(Math.random() * open.length)] : scale);
       if (items.length > 5) {
         s.volleys++;
+        s.other = false;
         parts.current = partsOf(shop.p.dragons ?? 0);
         s.run = s.good = 0;
         return setRush(items);
@@ -347,7 +352,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (foldNext()) {
       const deck = foldDeck(shop.p);
       if (deck.length > 1) {
-        s.folded = true;
+        s.folded = s.other = true;
         s.run = s.good = s.apart = 0;
         return setFold(deck);
       }
@@ -355,7 +360,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (upNext()) {
       const chain = chainDeck(shop.p);
       if (chain) {
-        s.climbed = true;
+        s.climbed = s.other = true;
         s.run = s.good = s.apart = 0;
         return setClimb(chain);
       }
@@ -363,7 +368,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (breathNext()) {
       const deck = breathDeck(shop.p);
       if (deck.length > 1) {
-        s.breathed = true;
+        s.breathed = s.other = true;
         writeFolded({ turn: "breath" });
         s.run = s.good = s.apart = 0;
         return setBreath(deck);
