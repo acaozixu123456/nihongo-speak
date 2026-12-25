@@ -333,8 +333,10 @@ export function quickDeck(p: VerbsProgress): Quick[] {
 }
 // 连发: that ending and two others, verb after verb: never the same window twice running, so that where it was the last
 // time tells nothing.
-export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
-  const other = shuffle(openForms(p).filter((f) => f !== "dic" && f !== form)).sort((a, b) => Number(FORMS[a].row === FORMS[form].row) - Number(FORMS[b].row === FORMS[form].row));
+export function volleyDeck(p: VerbsProgress, want: FormId): Quick[] {
+  // Only what has been right once, today or before: a dragon is no place to meet an ending for the first time.
+  const met = openForms(p).filter((f) => f !== "dic" && okOf(p, f) > 0), form = met.includes(want) || !met.length ? want : met[Math.floor(Math.random() * met.length)];
+  const other = shuffle(met.filter((f) => f !== form)).sort((a, b) => Number(FORMS[a].row === FORMS[form].row) - Number(FORMS[b].row === FORMS[form].row));
   const forms = [form, ...other.slice(0, 2)];
   const all = pool(p).flatMap((v) => can(v, p).filter((c, i, l) => forms.includes(c.form) && said(v, c.form) && l.findIndex((x) => x.form === c.form) === i).map(({ form }): Quick => ({ v, form, tail: PLAIN[form] })));
   const out: Quick[] = [], of = all.length > 5 ? Math.min(60, all.length * 4) : 0;
@@ -360,7 +362,7 @@ const ALWAYS: FormId[] = ["nai", "te", "masu", "ta"]; // every verb takes these
 // who gets quicker also gets further.
 export type GateRun = { next: () => Quick; again: (x: Quick) => void; life: number };
 export function gateRun(p: VerbsProgress): GateRun | null {
-  const open = openForms(p).filter((f) => f !== "dic"), vs = pool(p);
+  const may = openForms(p).filter((f) => f !== "dic"), met = may.filter((f) => okOf(p, f) > 0), open = met.length > 2 ? met : may, vs = pool(p);
   const all = vs.flatMap((v) => open.filter((f) => said(v, f) && (ALWAYS.includes(f) || can(v, p).some((c) => c.form === f))).map((form): Quick => ({ v, form, tail: PLAIN[form] })));
   const doors = (qs: Quick[]) => new Set(qs.map(quickKey)).size;
   const rich = vs.filter((v) => doors(all.filter((q) => q.v === v)) > 2);

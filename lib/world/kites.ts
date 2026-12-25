@@ -359,7 +359,7 @@ void main(){ vec2 q=position.xy; float k=iR.w; vec3 N=cross(normalize(iR.xyz),no
   gl_Position.z=k>2.5?-.92*gl_Position.w:gl_Position.z*.1-.9*gl_Position.w; }`;
 const FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in vec3 vN; flat in vec4 vC; flat in vec2 vK; out vec4 o; uniform sampler2D uKana, uPaper; uniform float uClip, uOver;
-void paint(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
+void paint(){ if(uClip>.5&&vW.y<0.) discard; int i=side(vW); vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
   vec3 L=SUN(i).xyz; float nl=dot(n,L); vec3 light=mix(AGND(i).rgb,ASKY(i).rgb,n.y*.5+.5)*1.15+KEY(i).rgb*(.35+.65*max(nl,0.)+.6*max(-nl,0.)); vec3 c, cream=vec3(.98,.90,.74);
   if(vK.x>3.5){ if(vK.x<4.5?abs(vQ.x)+abs(vQ.y)>1.:vK.x>5.5&&fract(vQ.y*vK.y/11.+.25)>.55) discard; o=vec4(vC.rgb,1.); return; }
   if(vK.x<.5){ vec2 a=abs(vQ); float ed=min(1.-a.x,1.-a.y-.13*a.x*a.x); if(ed<0.) discard; float w=fwidth(ed)+1e-4;

@@ -20,7 +20,7 @@ void main(){ vec3 e=normalize(uCam-p.xyz); vec3 s=cross(q.xyz,normalize(e+vec3(0
   vec3 w=p.xyz+s*position.x*p.w; vQ=vec2(position.x,q.w); vW=w; vS=s; vN=cross(q.xyz,s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 const FRAG = /* glsl */ `
 in vec2 vQ; in vec3 vW; in vec3 vN; in vec3 vS; out vec4 o; uniform float uClip,uRich; uniform sampler2D uPaper;
-void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float x=abs(vQ.x), y=vQ.y;
+void main(){ if(uClip>.5&&vW.y<0.) discard; int i=side(vW); float x=abs(vQ.x), y=vQ.y;
   // Cut in steps, each lying over the next, and it ends in a folded lozenge.
   float n=mix(15.,22.,uRich), step1=fract(y*n), t0=mix(.84,.87,uRich), body=mix(.30,.64,smoothstep(0.,.7,y))*(.62+.38*step1), tip=(y-t0)/(1.-t0);
   float prof=tip<0.?body:(tip<.42?mix(.22,1.,tip/.42):(1.-tip)/.58); if(x>prof) discard;

@@ -7,6 +7,7 @@ import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz, verdict } from "@/lib/client/fx";
 import { rich } from "@/lib/kintsugi-model";
+import { omenOf } from "@/lib/verbs-omen";
 import { progress as soundAt } from "@/lib/client/player";
 import type { Flight, Grade } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
@@ -239,10 +240,12 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   // At once: then no time is lost on it, and the next towers stand close behind; every fifth of them has it all the same.
   // Soon after: the sentence is heard, and its last word while the next sheet is coming down.
   async function through(key: Key, o: { grade: Grade; fixed?: boolean }, said?: Promise<void>) {
-    const on = !said && !o.fixed && o.grade === "fast" && (streak + 1) % 5 ? peek() : null;
+    // The first time in a flight that an ending means this, there is time to see what it does.
+    const omen = omenOf(ask.tail, ask.after), first = flight.unheard(omen), on = !said && !o.fixed && !first && o.grade === "fast" && (streak + 1) % 5 ? peek() : null;
+    const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length, bare = s.ja.replace(/[、。…！？\s]/g, ""), word = { ja: bare, src: s.src, head };
     if (on) {
-      const t = flight.right(key, { ...o, form: ask.form, swift: true, secs: 0.6 });
-      void wait(140).then(() => (gone.current ? undefined : sayText(playKey(v, ask.tail, key).src)));
+      const t = flight.right(key, { ...o, omen, word, swift: true, secs: 0.6 });
+      void wait(140).then(() => (gone.current ? undefined : sayText(s.src)));
       await wait(t * 1000 + 70);
       if (gone.current) return;
       setFlown(true);
@@ -252,10 +255,9 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       if (!gone.current) cb.current.onNext(true);
       return;
     }
-    const text = spoken(ask), grand = (streak + 1) % 5 === 0, runs = !grand && !said && !o.fixed && o.grade === "fine", least = runs ? 900 : grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
-    const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length;
-    flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);
-    const t = flight.right(key, { ...o, form: ask.form, secs: secsOf });
+    const text = spoken(ask), grand = (streak + 1) % 5 === 0, runs = !grand && !said && !o.fixed && (o.grade === "fine" || (first && o.grade === "fast")), least = runs ? (first ? 1500 : 900) : grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
+    flight.tow([...bare].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);
+    const t = flight.right(key, { ...o, omen, word, secs: secsOf });
     // It is read out from the first beat of the flight: the crane goes through the paper to it.
     let over = false, posed = false;
     void (said ?? wait(260).then(() => (gone.current ? undefined : hearIt()))).then(() => (over = true));
@@ -271,7 +273,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       const spent = performance.now() - t0, a = soundAt(), left = over ? 0 : a.at > 0 && a.of ? a.of - a.at : 9;
       const go = (hurry.current && spent > 350) || ((over || left < (runs ? 0.9 : 0.35)) && spent > least);
       // The next towers come up while the last words are said, except when there is something to see.
-      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1  : runs ? spent > 350 && left < 2 : spent > Math.max(560, least - 1000) && left < 1.5))) {
+      if (!posed && (go || (grand ? spent > least - 1000 && left < 1.1  : runs ? spent > (first ? 720 : 350) && left < 2 : spent > Math.max(560, least - 1000) && left < 1.5))) {
         posed = true;
         const n = peek();
         if (n) pose(flight, n.card, voice, n.id);

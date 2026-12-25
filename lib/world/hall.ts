@@ -1,11 +1,11 @@
 // The halls behind the towers' windows, one kind to each country, and the colours each country builds in.
 import { Mesher, mix, rgb, rng, type P3, type RGB } from "./kit";
-import type { Country } from "./land";
+import { lived, type Country, type Lived } from "./land";
 
 export const WALL = 3.72, SILL = 0.42, PANE = 3.02; // of a storey: the wall, the window's foot, its height
 type Mural = "gold" | "moon" | "maple" | "snow" | "stars" | "dawn" | "waves";
 type Hall = { mural: Mural; frame: RGB; trim: RGB; wall: RGB; glow: number; mat: RGB; way: RGB; ceil: RGB; lamp: RGB; open?: boolean }; // open: no walls, the air on both sides
-const HALL: Record<Country, Hall> = {
+const HALL: Record<Lived, Hall> = {
   haru: { mural: "gold", frame: rgb(0x8a3a34), trim: rgb(0xd8ae66), wall: rgb(0xcf9a54), glow: 0.16, mat: rgb(0x8c7a56), way: rgb(0x2a1c2c), ceil: rgb(0x2e1a20), lamp: rgb(0xffd696) },
   natsu: { mural: "moon", frame: rgb(0x2c2a26), trim: rgb(0x8a7a4c), wall: rgb(0xa9cdb4), glow: 0.3, mat: rgb(0x4c5a40), way: rgb(0x14241f), ceil: rgb(0x161c1a), lamp: rgb(0xffe2a0) },
   aki: { mural: "maple", frame: rgb(0x241a1c), trim: rgb(0xb08a4a), wall: rgb(0x4a1c22), glow: 0.1, mat: rgb(0x1c1216), way: rgb(0x140c12), ceil: rgb(0x1a1214), lamp: rgb(0xffcf8a) },
@@ -15,7 +15,7 @@ const HALL: Record<Country, Hall> = {
   mizu: { mural: "waves", frame: rgb(0x54344a), trim: rgb(0xd8ae66), wall: rgb(0xd9c08a), glow: 0.18, mat: rgb(0x5a6478), way: rgb(0x182238), ceil: rgb(0x221a2c), lamp: rgb(0xffd696) },
 };
 export type Style = { body: RGB; post: RGB; tile: RGB; rail: RGB; gold: RGB; stone: RGB[]; screen: RGB; art: { wood: RGB; leaf: RGB[] }; snow?: number; hall: Hall };
-const STYLE: Record<Country, Style> = {
+const STYLE: Record<Lived, Style> = {
   haru: { body: rgb(0x4a2c34), post: rgb(0xb23a28), tile: rgb(0x3a4274), rail: rgb(0xc8432c), gold: rgb(0xf0b850), stone: [rgb(0x6a6078), rgb(0x7a7086), rgb(0x5a526c)], screen: rgb(0xe8b04a), art: { wood: rgb(0x3a2020), leaf: [rgb(0xff9ab8), rgb(0xffc4d2), rgb(0xf0789c)] }, hall: HALL.haru },
   natsu: { body: rgb(0x33302c), post: rgb(0xb8371f), tile: rgb(0x27504e), rail: rgb(0xb8371f), gold: rgb(0xe39a42), stone: [rgb(0x46545a), rgb(0x55656a), rgb(0x3a484c)], screen: rgb(0xd07c3a), art: { wood: rgb(0x33241a), leaf: [rgb(0x2f8a5c), rgb(0x4aa468), rgb(0x1f6a54)] }, hall: HALL.natsu },
   aki: { body: rgb(0x4a2e22), post: rgb(0x7a4426), tile: rgb(0x40384e), rail: rgb(0x8a3a22), gold: rgb(0xf0b04a), stone: [rgb(0x6a5a5a), rgb(0x7c6a62), rgb(0x584c54)], screen: rgb(0xeaa83e), art: { wood: rgb(0x33201c), leaf: [rgb(0xd8402a), rgb(0xf0702c), rgb(0xb82c2c)] }, hall: HALL.aki },
@@ -27,7 +27,7 @@ const STYLE: Record<Country, Style> = {
 
 // 登天: on the mountain they are open to the drop on both sides, and above the clouds they are the stars' own.
 export type High = 0 | 1 | 2;
-export const styleOf = (c: Country, high: High): Style => (high ? { ...STYLE[high === 2 ? "ten" : c], hall: { ...HALL[high === 2 ? "ten" : c], open: true } } : STYLE[c]);
+export const styleOf = (c: Country, high: High): Style => (high ? { ...STYLE[high === 2 ? "ten" : lived(c)], hall: { ...HALL[high === 2 ? "ten" : lived(c)], open: true } } : STYLE[lived(c)]);
 
 // ---- The halls ----
 // The halls one flies down, one kind to each country: frames one after another, painted screens between them, mats and a

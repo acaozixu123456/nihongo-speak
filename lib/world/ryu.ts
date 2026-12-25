@@ -225,7 +225,7 @@ uniform sampler2D uPaper; uniform float uClip, uDone, uEye, uGlow, uThinD; unifo
 vec3 scales(vec2 p){ for(int k=0;k<3;k++){ float r=floor(p.y)-1.+float(k); float s=.5*mod(r,2.); vec2 c=vec2(floor(p.x-s)+.5+s,r); vec2 q=(p-c)/vec2(.74,1.42); float l=length(q); if(l<1.) return vec3(l,q.y,h21(c+3.)); } return vec3(.5,.5,.5); }
 void main(){
   if(uClip>.5&&vW.y<0.) discard;
-  int i=-vW.z>uDoor?${PAL_N}:0; float id=vC.r; vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
+  int i=side(vW); float id=vC.r; vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
   float fib=texture(uPaper,vec2(vL.z+vL.x*.4,vL.y+vL.x*.7)*.11).r;
   // Bare paper.
   vec3 bare=vec3(1.,.96,.90)*(.80+.5*fib); if(id>4.5&&id<5.5) bare*=.62;

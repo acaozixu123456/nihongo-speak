@@ -49,7 +49,7 @@ void main(){
   vW=c+p; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const LANTERN_FRAG = /* glsl */ `
 in vec3 vW; in float vH; in float vA1; flat in vec4 vR; out vec4 o; uniform vec4 uGo; uniform float uClip;
-void main(){ if(uClip>.5&&vW.y<-.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam);
+void main(){ if(uClip>.5&&vW.y<-.02) discard; int i=side(vW); float d=distance(vW,uCam);
   // Brightest just over the flame, and darker where the paper is glued to its ribs.
   float rib=abs(fract(vA1*1.2732+.5)-.5)*2.; float r=smoothstep(.0,.16+fwidth(rib),1.-rib); float hoop=smoothstep(.0,.05,vH)*smoothstep(0.,.04,abs(vH-.52));
   float fl=.9+.1*sin(uT*9.+vR.y*60.)*sin(uT*5.3+vR.z*40.);
@@ -70,7 +70,7 @@ const KOI_FRAG = /* glsl */ `
 in vec3 vW; in vec3 vN; in vec3 vL; in vec4 vA; in vec4 vC; out vec4 o; uniform float uClip; uniform vec4 uDye; uniform vec4 uBurst, uBurstC, uStar, uStarC; uniform sampler2D uPaper;
 // Scales, each lying over the one behind it: how far from the middle of the one we are on.
 float scale(vec2 p){ float r0=floor((p.x-.5)/.3)+1.; for(int k=0;k<4;k++){ float r=r0+float(k), y=mod(r,2.)*.5; float d=length(vec2(p.x-r*.3,p.y-y-floor(p.y-y+.5))); if(d<.5) return d; } return .5; }
-void main(){ if(uClip>.5&&vW.y<-.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
+void main(){ if(uClip>.5&&vW.y<-.02) discard; int i=side(vW); vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
   bool fin=vC.a>.3&&vC.a<.8; float top=smoothstep(-.5,.15,vL.y); vec3 w=vec3(.96,.90,.80), gold=vec3(1.,.66,.20); float shine=0.; vec3 b;
   float fib=texture(uPaper,vL.zy*.24+vL.x*.1).r;
   if(!fin){

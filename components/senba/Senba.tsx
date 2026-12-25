@@ -287,7 +287,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     warmDeck(cards.slice(pos, pos + 8));
     // The season after this one is folded while there is time.
     const next = cards.slice(pos).map((c) => way.get(c)).find((c) => c && c !== flight.here);
-    flight.prepare(next ?? "asa");
+    flight.prepare(...(next ? [next] : (["asa", "umi"] as const)));
   }, [pos, cards, flight, way]);
 
   const mark = (slot: number, f: Flown) => {
@@ -411,7 +411,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     // The thousand cranes write the new word, or else what was hardest tonight, as it should be.
     const hard = hardest(took.current), said = fresh?.src ?? (hard ? made(hard).src : "言葉");
     const done = () => alive.current && onDone({ flown: now.current.map((f) => f ?? { key: "i", grade: null }), verb: fresh, took: took.current });
-    await flight.door("asa");
+    await flight.door(flight.morning);
     if (!alive.current) return;
     timer.current = setTimeout(done, flight.finale(plain(said)) * 1000);
     spell.current = setTimeout(() => void sayText(said), 3400);
@@ -433,7 +433,13 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
 
   // How far one has come never goes back: what comes round again is the red one, which waits to be mended.
   const asking = card.k === "play" && !rush && !climb && !breath && !fold && !gates, ahead = card.k === "play" ? card.slot : -1;
-  if (last) return <button className="fw-skip" aria-label="继续" onClick={() => { clearTimeout(timer.current); skip.current?.(); }} />;
+  if (last) return <button className="fw-skip" aria-label="继续" onClick={(e) => {
+    // One of the banners tells its word again; anywhere else one goes on.
+    const src = flight.heed(e.clientX, e.clientY);
+    if (src) return clearTimeout(spell.current), void sayText(src);
+    clearTimeout(timer.current);
+    skip.current?.();
+  }} />;
   return (
     <>
       <header className="fw-bar">
@@ -568,7 +574,7 @@ function Rule({ form, onNext }: { form: FormId; onNext: () => void }) {
   return (
     <div className="fw-mid">
       <div className="fw-card rule">
-        <h2><FormName f={form} /> <small lang="zh-Hans">{{ te: "然后", ta: "了" }[form as string] ?? FORMS[form].zh}</small></h2>
+        <h2><FormName f={form} /> <small lang="zh-Hans">{{ te: "接", ta: "了" }[form as string] ?? FORMS[form].zh}</small></h2>
         <MiniTowers lit={keysOf(rows)} />
         <RuleRows rows={rows.length > 8 ? rows.filter((_, i) => [0, 2, 3, 5, 6, 7, 9, 10].includes(i)) : rows} onHear={sayText} />
       </div>
