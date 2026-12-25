@@ -32,13 +32,13 @@ export const STOREY: Record<Key, number> = { o: 0, e: 1, u: 2, i: 3, a: 4, ii: 1
 type Spot2 = readonly [x: number, z: number];
 type Stage = { high: Spot2; low: Spot2; twin: Spot2; eye: number; turn: number; size: number; up: number };
 export const STAGES = {
-  front: { high: [4.1, 0], low: [-7.1, 0], twin: [-9.1, -5], eye: 7, turn: 0, size: 1, up: 0 },
+  front: { high: [4.3, 1], low: [-7.1, 0], twin: [-9.6, -16], eye: 7, turn: 0, size: 1, up: 0 },
   // From just over the water, the low one near and before the other: their roofs go up behind the sheet.
-  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-8.2, 2], eye: 2.6, turn: 0, size: 1.2, up: 0 },
+  water: { high: [4.4, -2], low: [-6.3, 5], twin: [-10, -18], eye: 2.6, turn: 0, size: 1.2, up: 0 },
   // From up in the air, the low one behind: the river lies below, and they stand in it.
-  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-9.6, -7], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
+  air: { high: [4.1, 1], low: [-7.6, -7], twin: [-10.4, -17], eye: 16, turn: -0.1, size: 0.9, up: 0.06 },
   // Round a bend: one sees their sides.
-  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-8.2, 3], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
+  bend: { high: [4.6, -4], low: [-6.6, 2], twin: [-6.6, -20], eye: 6, turn: 0.3, size: 0.95, up: 0.01 },
   // On the top of a mountain, seen from a little higher: the land lies far below. Not for the river.
   peak: { high: [3.4, 0], low: [-6.6, -4], twin: [-8.6, -4], eye: 13, turn: -0.08, size: 0.94, up: 0.1 },
 } satisfies Record<string, Stage>;
@@ -751,11 +751,11 @@ export class Rack {
       g.rect(x - S / 2, y - S / 2, S, S);
       g.clip();
       g.translate(x, y);
-      g.scale(1, -1); // the picture is laid in bottom up
-      const fs = t.replace("−", "").length > 1 ? 122 : 226;
+      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = two ? 176 : 226;
+      g.scale(two ? 0.71 : 1, -1); // the picture is laid in bottom up; two kana stand narrow side by side
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
-      g.fillText(t.replace("−る", "る"), 0, fs * 0.04);
-      if (t === "−る") {
+      g.fillText(w1, 0, fs * 0.04);
+      if (cut) {
         const w = fs * 0.5;
         g.lineWidth = 17;
         g.strokeStyle = "#fff";

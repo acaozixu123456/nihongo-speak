@@ -166,7 +166,7 @@ export class Dragon {
         } else if (t < B) h = glide(this.from, this.speed, [0, 17.5, 34], [0, -4, -34], B - A, t - A);
         else if (t < C) h = glide([0, 17.5, 34], [0, -4, -34], [0, 16.5, 2], [0, 3, -36], C - B, t - B);
         else h = [0, 16.5 + (t - C) * 5 + (t - C) ** 2 * 3, 2 - (t - C) * 38];
-        if (t > C + 2.7) return (this.tall = 22), this.away(Math.sin(this.f) > 0 ? 1 : -1);
+        if (t > C + 2.7) return (this.tall = 12), this.away(Math.sin(this.f) > 0 ? 1 : -1);
         break;
       }
       case "leave":

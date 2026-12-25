@@ -355,6 +355,8 @@ export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; 
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
 float hs(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float puff(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+1.),f.x),f.y); }
+// Round heads of cloud, one before the other: how thick it is there, and how far from an edge.
+float heads(vec2 p){ vec2 i=floor(p), f=p-i; float m=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(float(x),float(y)); float h=hs(i+g), r=.62+.36*h; vec2 q=g+vec2(h,fract(h*57.3))*.8+.1-f; float k=max(1.-dot(q,q)/(r*r),0.); m=m+k-m*k; } return m; }
 void main(){
   vec2 uv=vUv; vec2 d=uv-uCentre; float r2=dot(d*vec2(uAsp,1.),d*vec2(uAsp,1.));
   vec3 c;
@@ -370,8 +372,9 @@ void main(){
   c=mix(c,c*c*(3.-2.*c),.30);
   c*=1.-min(r2*.42,.42)*(1.+uDull*.6);
   if(uFade>.001){ // right through a cloud: it comes at us and passes
-    vec2 p=d*vec2(uAsp,1.); float n=0.; for(int k=0;k<2;k++){ float t=fract(uTime*1.5+float(k)*.5); vec2 q=p*mix(13.,2.2,t)+float(k)*17.+floor(uTime*1.5+float(k)*.5)*5.3; n+=(puff(q)*.55+puff(mat2(1.76,1.36,-1.36,1.76)*q+4.)*.45)*(1.-abs(2.*t-1.)); }
-    n=smoothstep(.15,.85,n); c=mix(c,mix(uFadeC*vec3(.90,.86,.92),min(uFadeC*1.12+.03,1.),n),smoothstep(0.,1.,uFade*1.9-(1.-n)*.9)); }
+    vec2 p=d*vec2(uAsp,1.); float n=0.; for(int k=0;k<2;k++){ float t=fract(uTime*1.5+float(k)*.5); vec2 q=p*mix(7.5,2.,t)+float(k)*17.+floor(uTime*1.5+float(k)*.5)*5.3; q+=(vec2(puff(q*1.7),puff(q*1.7+9.))-.5)*.5; n+=(heads(q)*.62+heads(q*2.3+3.)*.26+puff(q*5.)*.12)*(1.-abs(2.*t-1.)); }
+    // Thin at the edge it lets the light through, and is the brighter for it.
+    float a=smoothstep(0.,1.,uFade*2.3-(1.-n)*1.3); c=mix(c,mix(uFadeC*vec3(.86,.80,.90),min(uFadeC*1.14+.05,1.),smoothstep(.1,.9,n)),a); c+=uFadeC*a*(1.-a)*.42; }
   c=pow(max(c,0.),vec3(1./2.2));
   float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(.06711056,.00583715))))-.5; c+=g*(1.3/255.)+g*.012*(1.-l);
   o=vec4(c,1.);
@@ -413,7 +416,10 @@ export const CLOUD_VERT = /* glsl */ `
 // Clouds as they are on a stage: row behind row of cut paper, each edge a run of rounds. position: along, 0 foot 1 knee 2 edge, row.
 uniform vec3 uCam; uniform vec4 uHole, uClear[2]; uniform float uShut, uWool; out vec3 vW; out vec2 vE;
 float rounds(float x,float w,float s){ float i=floor(x/w),y=0.; for(int k=-1;k<=1;k++){ float j=i+float(k),h=h11(j*1.73+s*13.1),r=w*(.60+.34*h11(j*3.1+s*7.7)),d=x-(j+.5+(h-.5)*.55)*w; y=max(y,r*r-d*d); } return sqrt(y); }
-void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k; float dx=.34+k*.075; float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
+void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCam.z/D)-1.+k, m=1.;
+  // Far off they stand in ever wider rows, out to where they meet the sky.
+  if(k>27.5){ m=k<35.5?3.:9.; float r3=floor((row-k+27.)/3.)+1.; row=k<35.5?(r3+k-28.)*3.:(floor((r3+7.)*3./9.)+k-35.)*9.; }
+  float dx=(.34+k*.075)*(k<27.5?1.:k<35.5?3.-54./k:9.-264./k); float x=(position.x+floor(uCam.x/dx))*dx; float z=-row*D;
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
   float side=abs(x-wayX(z))+max(smoothstep(uShut,uShut+26.,-z),uWool)*22.; float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
@@ -430,8 +436,8 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
   // Seen from high above each lies down towards the next, so that no gap shows between them, and its rounds are laid out
   // flat: bank behind bank, as clouds are drawn on a folding screen.
-  float lean=max(smoothstep(11.,24.,uCam.y),step(uShut,1e8)*step(0.,uCam.y)), y=position.y; float W=mix(9.,16.,big), puffed=uWool*(max(rounds(q,W,s+5.),W*.36)*.66+b*.22);
-  top=mix(top,top*.55+puffed*.34,uWool); vec3 p=vec3(x,y<.5?-9.5:y<1.5?mix(mix(-9.5,top,.5),min(top-.5,-.25),lean):top,z-y*.25-(y>1.5?puffed:0.)+(y<1.5?lean*6.6:0.)); vW=p; vE=vec2(mix(top-p.y,(y<1.5?6.6+puffed:0.)*.62,uWool),h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+  float lean=max(smoothstep(11.,24.,uCam.y),step(uShut,1e8)*step(0.,uCam.y)), y=position.y; float W=mix(9.,16.,big), puffed=uWool*(max(rounds(q,W*(.7+.3*m),s+5.),W*.36)*.66+b*.22);
+  top=mix(top,top*.55+puffed*.34,uWool); vec3 p=vec3(x,y<.5?-9.5:y<1.5?mix(mix(-9.5,top,.5),min(top-.5,-.25),lean):top,z-y*.25-(y>1.5?puffed:0.)+(y<1.5?lean*mix(6.6,m*D*1.1,step(1.5,m)):0.)); vW=p; vE=vec2(mix(top-p.y,(y<1.5?6.6+puffed:0.)*.62,uWool),h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
 in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform float uClip, uWool;
 void main(){ if((uSplit>.5&&uSplit<1.5&&-vW.z<uDoor)||(uSplit>1.5&&-vW.z>uDoor)||(uClip>.5&&vW.y<0.)) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; float e=max(vE.x,0.);
