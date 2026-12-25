@@ -480,10 +480,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-tabs [aria-selected="true"] { background: #fffdf6; color: var(--ink); box-shadow: 0 1px 4px rgba(90, 60, 10, 0.2); }
 .fw-album { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 6px; padding: 14px 0 30px; }
 .fw .fw-album button { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.fw-album .fw-washi { border-radius: 2px; }
-.fw-album .d2 .fw-washi { box-shadow: 0 0 0 1.5px #fffdf6, 0 0 0 3px #e2b95a, 0 3px 7px rgba(90, 60, 10, 0.3); }
-.fw-album .d3 .fw-washi { box-shadow: 0 0 0 1.5px #fffdf6, 0 0 0 4px #d9a127, 0 3px 8px rgba(120, 80, 10, 0.4); }
-.fw-album .d4 .fw-washi { box-shadow: 0 0 0 1.5px #fffdf6, 0 0 0 5px #d1930d, 0 2px 14px 2px rgba(230, 170, 40, 0.75); }
 .fw-album span { font-family: var(--min); font-weight: 700; font-size: 15px; white-space: nowrap; }
 .fw-album .not span { color: #a99b7c; font-weight: 600; }
 .fw-forms { padding: 8px 0 24px; }
@@ -561,3 +557,36 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @media (prefers-reduced-motion: reduce) {
   .fw-orb i { animation: none !important; }
 }
+
+/* ---- 群岛 ---- */
+.fw-sea { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: grab; }
+.fw-rule { display: flex; align-items: baseline; gap: 8px; padding: 6px 18px 7px; border-radius: 20px; background: rgba(253, 248, 234, 0.94); box-shadow: 0 6px 18px -8px rgba(40, 20, 70, 0.6); font-family: var(--min); font-size: 16px; font-weight: 700; color: var(--ink); animation: fw-rule 0.4s ease-out; }
+.fw-rule i { font-style: normal; color: var(--sub); font-family: var(--ja); font-size: 14px; }
+.fw-rule b { font-size: 20px; color: var(--sea, #c8402c); }
+.fw-rule.haru { --sea: #d23a68; }
+.fw-rule.natsu { --sea: #1f7a4a; }
+.fw-rule.aki { --sea: #cf4a18; }
+.fw-rule.fuyu { --sea: #2f62b8; }
+.fw-rule.kin { --sea: #a87a08; }
+.fw-rule.fuji { --sea: #7444b8; }
+@keyframes fw-rule { from { opacity: 0; transform: translateY(-8px); } }
+.fw .fw-list { width: 44px; height: 44px; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 4px var(--shade)); }
+.fw-tags { position: absolute; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
+.fw-tags > div { position: absolute; left: 0; top: 0; padding: 0 12px 1px; border-radius: 9px; background: linear-gradient(#fffdf6, var(--washi2)); box-shadow: 0 8px 20px -8px rgba(40, 20, 70, 0.75), 0 0 0 1.5px #e0ae48; white-space: nowrap; }
+.fw-tags > div::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 11px; height: 11px; margin-left: -6px; background: var(--washi2); transform: rotate(45deg); box-shadow: 1.5px 1.5px 0 #e0ae48; }
+.fw-tags .kg-ja { font-size: 20px; }
+.fw-tags span { display: inline-block; animation: fw-tag 0.32s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes fw-tag { from { transform: scale(0.6); opacity: 0; } }
+.fw-page.half.isle > .fw-sky { height: 47dvh; touch-action: pan-y; cursor: grab; }
+.isle .fw-sheet { min-height: 53dvh; }
+.isle .fw-stick { margin: 0 -18px; padding: 18px 18px 6px; background: linear-gradient(rgba(247, 238, 217, 0), #f7eed9 45%); }
+.isle .fw-grid { border-top: 0; padding-top: 2px; }
+.fw .isle .fw-grid .none { justify-content: center; background: none; box-shadow: none; outline: 1.5px dashed #cdbf9f; outline-offset: -1.5px; }
+.fw .isle .fw-grid .none .kg-ja { color: #a79a80; }
+.fw .isle .fw-grid .on { background: #fff3cf; box-shadow: inset 0 0 0 2px #e0a020; }
+.fw .fw-water { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.fw-water small { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 11px 0 9px; border-radius: 14px; background: #fff7e6; color: #2a5f9e; font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.isle .fw-water small { padding: 0 8px; }
+.fw-two em { display: inline-flex; align-items: center; gap: 3px; margin-left: 9px; font-style: normal; font-weight: 700; color: #2a6fbe; vertical-align: -2px; }
+.fw .isle .fw-grid .none b { font-size: 15px; font-weight: 600; color: #a0927a; }
+.fw-tags rt { font-size: 0.4em; letter-spacing: -0.05em; }

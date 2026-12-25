@@ -274,7 +274,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     const r = box.current?.getBoundingClientRect(), d = flight.spot(at);
     if (r && hit) setFly((f) => ({ n: (f?.n ?? 0) + 1, kana: hit, tone, from: [d.x, d.y], to: [r.x + r.width / 2, r.y + r.height / 2] }));
   }
-  const keep = (took: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, l.cell!.fam, took));
+  const keep = (took: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, v, took));
   function slip(w: Key | null) {
     missed.current = true;
     to("slip");

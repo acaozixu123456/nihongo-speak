@@ -89,7 +89,7 @@ export default function Fold({ deck, shop, flight, hand, onDone }: { deck: Chain
     flight.sheet = flight.hangs;
   });
 
-  const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, l.cell!.fam, ms));
+  const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, v, ms));
   const onward = () => {
     due.current++;
     const [w, k] = now.current.at;

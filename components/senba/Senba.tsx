@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
+  anew, breathDeck, chainDeck, count, cranes, drilled, dueVerbs, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -16,7 +16,8 @@ import type { Country } from "@/lib/world/land";
 import { musicOn } from "@/lib/world/music";
 import { songFor, type Song } from "@/lib/world/songs";
 import { Cross } from "@/components/kintsugi/Signs";
-import Album, { FormPage, VerbPage, samples } from "./Album";
+import Album, { FormPage, samples } from "./Album";
+import Sea, { Grew, IslePage } from "./Sea";
 import Breath from "./Breath";
 import Climb from "./Climb";
 import Fold from "./Fold";
@@ -24,7 +25,9 @@ import Gates from "./Gates";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
-import { Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
+import { plotsOf } from "@/lib/verbs-isles";
+import type { Plot } from "@/lib/world/gunto";
+import { Drop, Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 type Flown = { key: Key; grade: Grade | null; mended?: boolean }; // grade null: not right the first time; mended: but later
 type Took = { v: Verb; form: FormId; ms: number | null; was: number; right: boolean }; // was: how long forms like this took before
@@ -34,6 +37,7 @@ type View =
   | { v: "sit"; cards: Card[]; song: Song }
   | { v: "done"; tally: Tally }
   | { v: "rush"; n: number }
+  | { v: "sea" }
   | { v: "album" }
   | { v: "verb"; verb: Verb }
   | { v: "form"; form: FormId };
@@ -110,6 +114,7 @@ export default function Senba() {
   };
   const begin = (cards: Card[], keep = false) => {
     wake();
+    before.current = p;
     go({ v: "sit", cards, song: tune() }, keep);
   };
   const rush = (keep = false) => {
@@ -122,12 +127,18 @@ export default function Senba() {
   flock.current = pool(p).slice(-9).map((v) => ({ id: v.id, text: v.id }));
   const dragons = useRef(0);
   dragons.current = p.dragons ?? 0;
-  const quiet = ["home", "album", "form", "verb"].includes(view.v);
+  // The pages that lie over the islands.
+  const sea = ["sea", "album", "form", "verb"].includes(view.v), quiet = sea || view.v === "home";
+  const isles = useRef<Plot[]>([]);
+  isles.current = plotsOf(p, jstToday());
   useEffect(() => {
     if (!flight || !quiet) return;
     flight.quietDown();
-    flight.home(flock.current, dragons.current);
-  }, [flight, quiet, ready]);
+    if (sea) flight.sail(isles.current);
+    else flight.home(flock.current, dragons.current);
+  }, [flight, quiet, sea, ready]);
+  // As it was when the flight began: what is new since then grows before one's eyes.
+  const before = useRef<VerbsProgress>(p);
 
   const last = useRef<{ id: number; x: number; y: number; from: [number, number, number] } | null>(null);
   const down = (e: React.PointerEvent) => {
@@ -170,23 +181,24 @@ export default function Senba() {
     <main className={`fw at-${view.v}`}>
       <div ref={host} className={`fw-scene${flight ? " on" : ""}`} />
       <div className="fw-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-      {view.v === "home" && <Home p={p} ready={ready && !!flight} from={from} flight={flight} onStart={() => begin(sitting(p))} onRush={() => rush()} onAlbum={() => go({ v: "album" })} />}
+      {view.v === "home" && <Home p={p} ready={ready && !!flight} from={from} flight={flight} onStart={() => begin(sitting(p))} onRush={() => rush()} onSea={() => go({ v: "sea" })} />}
       {fail && <p className="fw-err">画面没能打开，请刷新一次</p>}
       {view.v === "sit" && flight && <Sit key={view.song.id + view.cards.length} view={view} shop={shop} flight={flight} hand={hand} onClose={back} onDone={(tally) => setView({ v: "done", tally })} />}
-      {view.v === "done" && flight && <Done tally={view.tally} p={p} flight={flight} onHome={back} onRush={() => rush(true)} />}
+      {view.v === "done" && flight && <Done tally={view.tally} p={p} before={before.current} flight={flight} onHome={back} onRush={() => rush(true)} />}
       {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune()} onClose={back} onAgain={() => rush(true)} />}
+      {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} />}
       {view.v === "album" && <Album p={p} tab={tab} onTab={setTab} onBack={back} onVerb={(verb) => go({ v: "verb", verb })} onForm={(form) => go({ v: "form", form })} />}
-      {view.v === "verb" && <VerbPage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} />}
+      {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} />}
       {view.v === "form" && <FormPage form={view.form} p={p} onBack={back} onStart={() => begin(formSitting(p, view.form))} />}
     </main>
   );
 }
 
-function Home({ p, ready, from, flight, onStart, onRush, onAlbum }: { p: VerbsProgress; ready: boolean; from: string; flight: Flight | null; onStart: () => void; onRush: () => void; onAlbum: () => void }) {
+function Home({ p, ready, from, flight, onStart, onRush, onSea }: { p: VerbsProgress; ready: boolean; from: string; flight: Flight | null; onStart: () => void; onRush: () => void; onSea: () => void }) {
   const [music, setMusic] = useState(true);
   const [how, setHow] = useState(false);
   useEffect(() => setMusic(musicOn()), []);
-  const n = cranes(p);
+  const n = cranes(p), dry = dueVerbs(p).length;
   return (
     <>
       <header className="fw-bar">
@@ -200,7 +212,7 @@ function Home({ p, ready, from, flight, onStart, onRush, onAlbum }: { p: VerbsPr
         <button className="fw-go" disabled={!ready} onClick={onStart}>起飞</button>
         <div className="fw-two">
           <button onClick={onRush} disabled={!ready}><b>60 秒连发</b>{!!p.best && <span>最高 {p.best}</span>}</button>
-          <button onClick={onAlbum}><b>千代纸</b><span>{pool(p).length} / {VERB_LIST.length}</span></button>
+          <button onClick={onSea} disabled={!ready}><b>我的群岛</b><span>{pool(p).length} / {VERB_LIST.length}{dry > 0 && <em><Drop />{dry}</em>}</span></button>
         </div>
       </div>
     </>
@@ -608,19 +620,25 @@ function quicker(took: Took[], not: Took | null, of: number) {
   const out = gain.filter((t, i) => gain.findIndex((x) => x.form === t.form) === i).slice(0, of);
   return out.length ? out : right.sort((a, b) => a.ms! - b.ms!).slice(0, 1).map((t) => ({ ...t, was: 0 }));
 }
-function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProgress; flight: Flight; onHome: () => void; onRush: () => void }) {
+function Done({ tally, p, before, flight, onHome, onRush }: { tally: Tally; p: VerbsProgress; before: VerbsProgress; flight: Flight; onHome: () => void; onRush: () => void }) {
   const { flown, took, verb } = tally;
   const stars = starsOf(flown), hard = hardest(took), quick = quicker(took, hard, verb ? 1 : 2);
+  const [seen, setSeen] = useState(false); // the islands
   useEffect(() => {
     flight.rest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!seen) return;
     const beats = [0, 1, 2].slice(0, stars).map((i) => setTimeout(() => flight.band?.fx("gold", 0.3 + i * 0.08, { rate: 1 + i * 0.122 }), 250 + i * 260));
     return () => beats.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [seen]);
   return (
     <>
+      <Grew flight={flight} before={before} now={p} onEnd={() => setSeen(true)} />
       <p className="fw-cranes high"><Crane /><b>{cranes(p)}</b></p>
-      <div className="fw-foot">
+      {seen && <div className="fw-foot">
         <div className="fw-card done">
           <div className="fw-star3" aria-label={`${stars} 颗星`}>{[1, 2, 3].map((i) => <Star key={i} on={i <= stars} i={i} />)}</div>
           {verb && (
@@ -633,7 +651,7 @@ function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProg
         </div>
         <button className="fw-go" onClick={onHome}>完成</button>
         <button className="fw-text" onClick={onRush}>60 秒连发</button>
-      </div>
+      </div>}
     </>
   );
 }

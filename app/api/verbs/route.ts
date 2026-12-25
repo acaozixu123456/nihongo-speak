@@ -14,6 +14,7 @@ const Body = z.object({
   dragons: z.number().optional(),
   tune: z.number().optional(),
   scale: z.object({ f: z.string().max(6), at: z.number() }).optional(),
+  g: z.record(z.string().max(12), z.number().int().min(0).max(65535)).optional(),
 });
 const off = () => NextResponse.json({ error: "storage not set up" }, { status: 503 });
 

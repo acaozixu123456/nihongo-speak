@@ -54,6 +54,7 @@ export class Mesher {
   sway = 0;
   flow: ((p: P3) => number) | null = null; // the sway where it differs from corner to corner, by where that is from the pivot
   jitter = 0.05;
+  plain = false; // no light along the folds of what follows: for ground
   // Darker towards the foot: the shade things have where they meet the ground.
   foot = 0.35;
   footH = 1.6;
@@ -71,6 +72,7 @@ export class Mesher {
     this.foot = 0.35;
     this.footH = 1.6;
     this.jitter = 0.05;
+    this.plain = false;
     this.turn(0, 0, 0, yaw, 0, 0, s);
     return this;
   }
@@ -165,9 +167,9 @@ export class Mesher {
     const n = normal ?? cross(A, B, C, A);
     const t = this.tint();
     const k = (x: number): RGB => (tone ? [t[0] * x, t[1] * x, t[2] * x] : t);
-    const i = this.put(A, n, k(tone?.[0] ?? 1), 145, 145);
-    this.put(B, n, k(tone?.[1] ?? 1), 255, 145);
-    this.put(C, n, k(tone?.[2] ?? 1), 145, 255);
+    const [lo, hi] = this.plain ? [176, 188] : [145, 255], i = this.put(A, n, k(tone?.[0] ?? 1), lo, lo);
+    this.put(B, n, k(tone?.[1] ?? 1), hi, lo);
+    this.put(C, n, k(tone?.[2] ?? 1), lo, hi);
     this.idx.push(i, i + 1, i + 2);
     return this;
   }

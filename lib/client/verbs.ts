@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { plant } from "@/lib/verbs-isles";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { BLACK,
   FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
@@ -274,7 +275,7 @@ export function count(p: VerbsProgress, c: Play, r: Result): VerbsProgress {
   if (!r.wrongWord) q.c[k] = playedCell(p.c[k], r.right, r.gaveWord ? null : r.ms, now);
   if (!c.word && !c.again) q.v[v.id] = { ...playedVerb(p.v[v.id], r.right && !r.gaveWord && !r.wrongWord, day, now), story: true };
   else if (r.wrongWord) q.v[v.id] = { ...playedVerb(p.v[v.id], false, day, now), story: true };
-  return addVerbDay(q, day, r.right, r.ms);
+  return addVerbDay(r.right && !r.wrongWord ? plant(q, v.id, c.ask.form) : q, day, r.right, r.ms);
 }
 export const metVerb = (p: VerbsProgress, id: string): VerbsProgress =>
   p.v[id] ? p : { ...p, v: { ...p.v, [id]: { days: 0, last: "", due: jstToday(), n: 0, miss: 0, story: true, at: Date.now() } } };
@@ -517,9 +518,9 @@ export function foldDeck(p: VerbsProgress, of = 3): Chain[] {
 }
 // A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it
 // can make a time better, never settle it.
-export const countQuick = (p: VerbsProgress, x: Quick, took: number | null) => countCell(p, x.form, x.v.fam, took);
-export function countCell(p: VerbsProgress, form: FormId, fam: string, took: number | null): VerbsProgress {
-  const k = cellKey(form, fam);
+export const countQuick = (p: VerbsProgress, x: Quick, took: number | null) => countCell(p, x.form, x.v, took);
+export function countCell(p0: VerbsProgress, form: FormId, v: Verb, took: number | null): VerbsProgress {
+  const k = cellKey(form, v.fam), p = took === null ? p0 : plant(p0, v.id, form);
   const c = p.c[k] ?? { ms: 0, n: 0, ok: 0, run: 0, at: 0 };
   const ms = took === null ? c.ms : c.ms ? Math.round(c.ms + (Math.min(took, 6000) - c.ms) / 6) : Math.round(Math.min(took, 6000));
   return { ...p, c: { ...p.c, [k]: { ms, n: c.n + 1, ok: c.ok + (took === null ? 0 : 1), run: took === null ? 0 : c.run + (c.run ? 0 : 1), at: Date.now() } } };

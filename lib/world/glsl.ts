@@ -250,7 +250,7 @@ void main(){
   { vec2 q=vA.xy*255.; if(q.x<127.){ vec2 u=q/110.; vec2 fw=fwidth(u)+1e-5; vec2 a=min(u,1.-u)/fw; ed=min(a.x,a.y); }
     else { vec2 u=(q-145.)/110.; float w=1.-u.x-u.y; ed=min(min(u.x/(fwidth(u.x)+1e-5),u.y/(fwidth(u.y)+1e-5)),w/(fwidth(w)+1e-5)); } }
   float edge=(1.-smoothstep(.2,1.5,ed))*exp(-dist*.018);
-  if(uRip>0.) edge*=.3;
+  if(uRip>0.) edge*=.3; if(vC.a>.93) edge=0.;
   if(!leaf) base*=1.+edge*.42;
   // Not yet opened: a blank sheet in the dusk.
   float open=uFree.y>.5?1.:smoothstep(.2,.9,vK);
@@ -360,7 +360,7 @@ void main(){
   if(SUN(i).a>0.&&bare>0.){
     float r=SUN(i).a, big=smoothstep(.05,.2,r), lo=asin(L.y), up=asin(clamp(v.y,-1.,1.)), ah=(atan(-v.x,v.z)-atan(L.x,-L.z))*cos(lo), near=length(vec2(ah,(up-lo)*mix(.26,.42,big)))/r;
     if(near<3.2){ float ld=log2(max(dist,3.)/3.), l0=floor(ld), lf=ld-l0, s=0.;
-      for(int k=0;k<2;k++){ float l=l0+float(k), f=exp2(-l); vec2 q=p*vec2(3.2*f,20.*f*f)*mix(2.6,1.,big)+l*7.3; s+=(k==0?1.-lf:lf)*((vn(q+vec2(uT*.35,uT*1.6))-.5)+.7*(vn(q*vec2(2.3,2.9)+vec2(-uT*.6,uT*3.))-.5)); }
+      for(int k=0;k<2;k++){ float l=l0+float(k), f=exp2(-l); vec2 q=p*vec2(3.2*f,20.*f*f)*mix(2.6,1.,big)*(uBend>0.?1.:3.4)+l*7.3; s+=(k==0?1.-lf:lf)*((vn(q+vec2(uT*.35,uT*1.6))-.5)+.7*(vn(q*vec2(2.3,2.9)+vec2(-uT*.6,uT*3.))-.5)); }
       s/=sqrt(lf*lf+(1.-lf)*(1.-lf));
       // Further from its place only the steepest still show it: strokes that get shorter and fewer.
       float e=length(vec2((ah+n.x*.12)*mix(.8,1.,big),max(abs(up-lo)-s*mix(.55,.66,big),0.)))/r;
@@ -586,7 +586,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=side(vW); vec3 v=uCam-vW; floa
   vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.14+vT.rgb*.05*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
   float fr=pow(max(1.-abs(dot(n,v)),0.),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
   // Against the first sun white paper is lost, so there it is seen from its shaded side.
-  c*=mix(vec3(1.),vec3(.62,.42,.66),smoothstep(.8,1.05,KEY(i).r));
+  c*=mix(vec3(1.),vec3(.62,.42,.66),smoothstep(.8,1.05,KEY(i).r)*step(.001,uBend));
   float sg=step(1.5,vT.w); c=mix(c,(vec3(1.,.93,.80)*(.85+.5*abs(dot(n,v)))+pat*.2)*1.6,sg*.85); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*(1.-sg)); o=vec4(c,1.); }`;
 
 // ---- Paper in pieces, light in drops ----

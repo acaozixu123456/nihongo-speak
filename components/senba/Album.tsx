@@ -2,11 +2,12 @@
 
 import { useEffect } from "react";
 import { FORMS, FORM_IDS, VERB_LIST, cellKey, cellLevel, formOf, frameAsk, lineAsk, play as playKey, rightKey, speedOf, type FormId, type Verb, type VerbsProgress } from "@/lib/verbs-model";
-import { isFast, plainTail, pool, sayAsk, sayText, started } from "@/lib/client/verbs";
+import { climateOf } from "@/lib/verbs-isles";
+import { dueVerbs, isFast, plainTail, pool, sayAsk, sayText, started } from "@/lib/client/verbs";
 import { unlock } from "@/lib/client/player";
 import type { Flight } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
-import { Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
+import { FormName, IsleSign, MiniTowers, RuleRows, Tiles, keysOf, secs } from "./bits";
 
 const Back = ({ onBack }: { onBack: () => void }) => <button className="fw-back" aria-label="返回" onClick={onBack}>←</button>;
 
@@ -15,9 +16,9 @@ const pick = (ids: string[]) => ids.map((id) => VERB_LIST.find((v) => v.id === i
 export const samples = (f: FormId): Verb[] =>
   f === "te" || f === "ta" ? pick(["買う", "待つ", "帰る", "飲む", "遊ぶ", "書く", "泳ぐ", "話す", "行く", "食べる", "する", "来る"]) : pick(["飲む", "書く", "帰る", "食べる", "する", "来る"]);
 
-// 千代纸: every verb is a sheet of paper with a pattern of its own. The ones learned are printed, and edged with more gold
-// for each day they were remembered; the others are still blank.
+// The list of all islands, each as it is on the sea.
 export default function Album({ p, tab, onTab, onBack, onVerb, onForm }: { p: VerbsProgress; tab: "verbs" | "forms"; onTab: (t: "verbs" | "forms") => void; onBack: () => void; onVerb: (v: Verb) => void; onForm: (f: FormId) => void }) {
+  const dry = new Set(dueVerbs(p).map((v) => v.id));
   return (
     <div className="fw-page">
       <header className="fw-top">
@@ -34,7 +35,7 @@ export default function Album({ p, tab, onTab, onBack, onVerb, onForm }: { p: Ve
             const has = started(p, v);
             return (
               <button key={v.id} className={has ? `d${Math.min(4, s?.days ?? 0)}` : "not"} onClick={() => onVerb(v)}>
-                <Washi id={v.id} size={64} blank={!has} />
+                <IsleSign climate={climateOf(v)} days={s?.days ?? 0} dry={dry.has(v.id)} met={has} />
                 <span lang="ja">{v.id}</span>
               </button>
             );
@@ -54,62 +55,6 @@ export default function Album({ p, tab, onTab, onBack, onVerb, onForm }: { p: Ve
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-// One verb: its sheet folds itself into a crane over the page, its story and its forms below.
-export function VerbPage({ verb: v, p, flight, onBack, onStart }: { verb: Verb; p: VerbsProgress; flight: Flight | null; onBack: () => void; onStart: () => void }) {
-  const has = new Set([...v.frames.map((f) => frameAsk(v, f.id).form), ...v.story.map((_, i) => lineAsk(v, i).form)]);
-  const forms = FORM_IDS.filter((f) => f !== "dic" && has.has(f));
-  const again = () => {
-    unlock();
-    flight?.said(v.id, seedOf(v.id), 3);
-    void sayText(v.src);
-  };
-  useEffect(() => {
-    if (!flight) return;
-    flight.lift = 0.54;
-    const t = setTimeout(() => flight.said(v.id, seedOf(v.id), 3), 250);
-    return () => {
-      flight.lift = 0;
-      clearTimeout(t);
-    };
-  }, [flight, v]);
-  return (
-    <div className="fw-page half">
-      <button className="fw-sky" aria-label={`${v.id} 的纸鹤`} onClick={again} />
-      <Back onBack={onBack} />
-      <div className="fw-sheet">
-        <button className="fw-word" onClick={again}>
-          <span className="kg-ja" lang="ja"><Tiles src={v.src} /></span>
-          <span className="fw-zh" lang="zh-Hans">{v.zh}</span>
-        </button>
-        <div className="fw-story">
-          {v.story.map((l, i) => {
-            const a = lineAsk(v, i);
-            const s = playKey(v, l.tail, rightKey(v, formOf(l.tail)));
-            return (
-              <button key={i} onClick={() => { unlock(); void sayAsk(a); }}>
-                <span className="kg-ja" lang="ja"><Tiles src={l.before} /><Form s={s} tone="ok" /><Tiles src={l.after} /></span>
-                <span className="fw-zh" lang="zh-Hans">{l.zh}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="fw-grid">
-          {forms.map((f) => {
-            const s = playKey(v, plainTail(f), rightKey(v, f));
-            return (
-              <button key={f} className={cellLevel(p.c[cellKey(f, v.fam)]) === 3 ? "fast" : ""} onClick={() => { unlock(); void sayText(s.src); }}>
-                <span className="kg-ja" lang="ja"><Tiles src={s.src} /></span>
-                <small><FormName f={f} /></small>
-              </button>
-            );
-          })}
-        </div>
-        <div className="fw-stick"><button className="fw-go" onClick={onStart}>练这个词</button></div>
-      </div>
     </div>
   );
 }

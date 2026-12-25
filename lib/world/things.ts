@@ -402,7 +402,7 @@ export function crownTree(m: Mesher, h: number, bark: RGB, cols: RGB[], inner: R
   for (const [i, t] of tips.entries()) {
     const r = h * (i === tips.length - 1 ? 0.25 : 0.2 + m.rnd() * 0.05);
     m.sway = 0.12;
-    m.color(inner).lump(t[0], t[1], t[2], r * 0.72, r * 0.5, 0.2, 1);
+    if (leaves > 12) m.color(inner).lump(t[0], t[1], t[2], r * 0.72, r * 0.5, 0.2, 1); // else as good as bare
     m.sway = 0.35;
     m.leaves(t[0], t[1], t[2], r, r * 0.68, leaves, size, cols);
   }

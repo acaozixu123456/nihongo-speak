@@ -116,7 +116,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, k, flight]);
 
-  const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, l.cell!.fam, ms));
+  const keep = (ms: number | null) => l.cell && shop.update((p) => countCell(p, l.cell!.form, v, ms));
   function slip(w: Pane | null) {
     here.current = true;
     slips.current++;

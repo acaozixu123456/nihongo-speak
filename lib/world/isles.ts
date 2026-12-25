@@ -25,7 +25,7 @@ const pick = <V,>(R: Rnd, a: V[]) => a[Math.floor(R() * a.length)];
 
 // ---- What they are made of ----
 // A crane folded of one sheet; it looks towards us. up: how high its wings are; bow: how deep its neck is bent.
-function crane(m: Mesher, s: number, c: RGB, o: { up?: number; bow?: number; wing?: RGB } = {}) {
+export function crane(m: Mesher, s: number, c: RGB, o: { up?: number; bow?: number; wing?: RGB } = {}) {
   const u = o.up ?? 0.7, b = o.bow ?? 0, p = (x: number, y: number, z: number): P3 => [x * s, y * s, z * s], low = mix(c, [0, 0, 0], 0.14);
   m.foot = 0;
   const F = p(0, 0.02, 0.5), K = p(0, 0.02, -0.5), B = p(0, -0.24, 0), top = p(0, 0.2, 0), L = p(-0.2, 0.02, 0), Q = p(0.2, 0.02, 0);
@@ -43,7 +43,7 @@ function crane(m: Mesher, s: number, c: RGB, o: { up?: number; bow?: number; win
   m.color(low, 0.2).tri(p(-0.08, 0.05, -0.34), p(0, 0.86, -1.08), p(0, 0, -0.56)).tri(p(0, 0, -0.56), p(0, 0.86, -1.08), p(0.08, 0.05, -0.34));
 }
 // A bridge that leaps from one bank to the other, piece by piece: has says which of its 18 pieces are there.
-function bridge(m: Mesher, span: number, h: number, wide: number, has: (i: number) => boolean) {
+export function bridge(m: Mesher, span: number, h: number, wide: number, has: (i: number) => boolean) {
   const N = 18, z = wide / 2, at = (i: number): [number, number] => [(-0.5 + i / N) * span, h * Math.sin((Math.PI * i) / N) ** 0.86];
   for (let i = 0; i < N; i++) {
     if (!has(i)) continue;
@@ -62,7 +62,7 @@ function bridge(m: Mesher, span: number, h: number, wide: number, has: (i: numbe
   }
 }
 // A photograph as tall as a house, in a white frame. blank: nothing was ever there to be taken.
-function photo(m: Mesher, blank: boolean) {
+export function photo(m: Mesher, blank: boolean) {
   const W = 7.4, H = 5.8, w = W / 2, q = (x0: number, y0: number, x1: number, y1: number, z: number) => m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]);
   m.foot = 0;
   m.color(rgb(0xd9d0c0)).box(W, H, 0.16, 0, 0, -0.1);
@@ -92,7 +92,7 @@ function photo(m: Mesher, blank: boolean) {
     }
   }
 }
-function pine(m: Mesher, h: number, cols: RGB[]) {
+export function pine(m: Mesher, h: number, cols: RGB[]) {
   const tr: P3[] = [[0, -1, 0], [0.12 * h, 0.3 * h, 0], [-0.02 * h, 0.55 * h, 0.05 * h], [0.16 * h, 0.8 * h, 0]];
   m.color(rgb(0x5a3a34));
   for (let i = 0; i < 3; i++) m.stick(tr[i], tr[i + 1], h * (0.055 - i * 0.012), h * (0.043 - i * 0.012), 6);
@@ -102,7 +102,7 @@ function pine(m: Mesher, h: number, cols: RGB[]) {
   m.sway = 0;
 }
 // A carp as it leaps: along a bow from tail to mouth.
-function carp(m: Mesher, s: number) {
+export function carp(m: Mesher, s: number) {
   const N = 12, M = 9, at = (t: number): [P3, number] => [[(t - 0.45) * 3.4 * s, (Math.sin(0.35 + t * 2.1) * 2.3 - 0.4) * s, 0], (0.14 + 0.46 * Math.sin(Math.min(1, t * 1.05 + 0.04) * Math.PI) ** 0.8) * s];
   m.foot = 0;
   const p = (j: number, i: number): P3 => {
@@ -121,7 +121,7 @@ function carp(m: Mesher, s: number) {
   for (const q of [-1, 1]) m.color(LACQUER).lump(e[0], e[1] + 0.1 * s, q * 0.2 * s, 0.07 * s, 0.07 * s, 0, 1);
 }
 // Water thrown up, in paper: a crown of drops.
-function splash(m: Mesher, r: number, n: number) {
+export function splash(m: Mesher, r: number, n: number) {
   m.foot = 0;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + m.rnd() * 0.3, h = r * (0.5 + m.rnd() * 0.7), c = Math.cos(a), s = Math.sin(a), w = r * 0.16;
@@ -129,7 +129,7 @@ function splash(m: Mesher, r: number, n: number) {
     m.lump(c * r * 1.45, h * 1.18, s * r * 1.45, r * 0.06, r * 0.06, 0, 1);
   }
 }
-const moon = (m: Mesher, x: number, y: number, z: number, r: number, c: RGB, glow: number) => ((m.foot = 0), m.color(c, glow).lump(x, y, z, r, r, 0.012, 2));
+export const moon = (m: Mesher, x: number, y: number, z: number, r: number, c: RGB, glow: number) => ((m.foot = 0), m.color(c, glow).lump(x, y, z, r, r, 0.012, 2));
 const stake = (m: Mesher, x: number, y: number, z: number) => m.color(rgb(0xf4dca8), 0.42).stick([x, -1.4, z], [x, y, z], 0.03, 0.02, 4);
 
 // ---- What each ending leaves behind ----
