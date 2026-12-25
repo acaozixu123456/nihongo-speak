@@ -390,11 +390,11 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
   float foam=smoothstep(4.5,0.,H-y); a=max(a,foam*smoothstep(1.,.5,abs(vQ.x))*.9);
   vec3 lit=ASKY(i).rgb*1.5+KEY(i).rgb*.9+DISC(i).rgb*.02; vec3 c=lit*(.42+.75*str+.6*foam);
   float d=distance(vW,uCam); c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)); o=vec4(c*a,a); }`;
-// Mist: a soft ball of it, uneven.
+// Mist: a soft ball of it, uneven. What was thrown up never closes in on the glass.
 export const MIST_VERT = /* glsl */ `
 in vec4 at; in vec4 how; uniform float uOff, uFront, uSpan, uFreeM; out vec2 vQ; out vec4 vH; out vec3 vW; out float vF;
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float on=uFreeM>.5?1.:smoothstep(uSpan,uSpan*1.6,uFront-s); if(uFreeM<.5) q.x+=wayX(q.z);
-  float br=1.+.12*sin(uT*.8+how.y*20.); vQ=position.xy; vH=how; vW=q; vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; vF=on*smoothstep(2.,14.,d); v.xy+=position.xy*at.w*br*vec2(1.25,.85); gl_Position=projectionMatrix*v; }`;
+  float br=1.+.12*sin(uT*.8+how.y*20.); vQ=position.xy; vH=how; vW=q; vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; vF=on*smoothstep(2.,14.,d); if(uFreeM>.5) vF*=1.-smoothstep(.28,.7,at.w/max(d,1.)); v.xy+=position.xy*at.w*br*vec2(1.25,.85); gl_Position=projectionMatrix*v; }`;
 export const MIST_FRAG = /* glsl */ `
 in vec2 vQ; in vec4 vH; in vec3 vW; in float vF; out vec4 o; uniform float uClip;
 void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float r=length(vQ); if(r>1.) discard;

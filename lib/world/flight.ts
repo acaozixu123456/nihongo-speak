@@ -235,10 +235,10 @@ export class Flight {
     this.frame();
   };
   protected tan = 0.577;
-  // Metres to the pixel, so that the towers fill the page between the sheet and its foot. On its side they have the right
+  // Metres to the pixel, so that the towers, roof and all, fill the page between the sheet and its foot. On its side they have the right
   // three fifths of it.
   protected frame() {
-    const wide = this.W > this.H, top = wide ? 26 : this.sheet + 10 + this.room * this.H * 0.12;
+    const wide = this.W > this.H, top = wide ? this.H * 0.13 : this.sheet + 10 + (0.08 + this.room * 0.04) * this.H;
     this.foot = this.H - (wide ? 56 : clamp(this.H * 0.125, 70, 96));
     this.per = Math.min((this.foot - top) / SPAN.top, (this.W * (wide ? 0.6 : 0.99)) / (SPAN.right - SPAN.left));
     this.hold = this.H / 2 / this.tan / this.per;
