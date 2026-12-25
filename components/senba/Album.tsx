@@ -6,7 +6,7 @@ import { isFast, plainTail, pool, sayAsk, sayText, started } from "@/lib/client/
 import { unlock } from "@/lib/client/player";
 import type { Flight } from "@/lib/world/flight";
 import { seedOf } from "@/lib/world/washi";
-import { Form, FormName, MiniRack, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
+import { Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 const Back = ({ onBack }: { onBack: () => void }) => <button className="fw-back" aria-label="返回" onClick={onBack}>←</button>;
 
@@ -119,7 +119,7 @@ export function FormPage({ form, p, onBack, onStart }: { form: FormId; p: VerbsP
   return (
     <div className="fw-page">
       <header className="fw-top"><Back onBack={onBack} /><h1><FormName f={form} /></h1></header>
-      <MiniRack lit={keysOf(rows)} />
+      <MiniTowers lit={keysOf(rows)} />
       <RuleRows rows={rows} onHear={(s) => { unlock(); void sayText(s); }} />
       <div className="fw-stick"><button className="fw-go" onClick={onStart}>练这个</button></div>
     </div>

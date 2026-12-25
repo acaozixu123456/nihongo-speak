@@ -7,16 +7,16 @@ import { rgb, type P3, type RGB } from "./kit";
 const MAX = 2400;
 const VERT = /* glsl */ `
 in vec4 a0; in vec4 a1; in vec4 a2; in vec4 a3; out vec2 vQ; out vec4 vC;
-// a0: from, born; a1: speed, how long it lives; a2: colour, size; a3: the colour it ends in, kind (0 round, 1 weeping, 2 a sign, 3 the one going up)
-vec3 way(float t){ float k=a3.w>2.5?.9:a3.w>1.5?2.7:a3.w>.5?1.25:2.0; float g=a3.w>2.5?0.:a3.w>1.5?.35:a3.w>.5?3.4:1.7; float e=(1.-exp(-k*t))/k; return a0.xyz+a1.xyz*e-vec3(0.,g*(t-e)/k*1.6,0.); }
+// a0: from, born; a1: speed, how long it lives; a2: colour, size; a3: the colour it ends in, kind (0 round, 1 weeping, 2 a sign, 3 the one going up, 4 a falling star)
+vec3 way(float t){ float k=a3.w>3.5?.05:a3.w>2.5?.9:a3.w>1.5?2.7:a3.w>.5?1.25:2.0; float g=a3.w>2.5?0.:a3.w>1.5?.35:a3.w>.5?3.4:1.7; float e=(1.-exp(-k*t))/k; return a0.xyz+a1.xyz*e-vec3(0.,g*(t-e)/k*1.6,0.); }
 void main(){
   float t=uT-a0.w, l=t/a1.w; vQ=position.xy; vC=vec4(0.); if(t<0.||l>=1.){ gl_Position=vec4(9.,9.,9.,1.); return; }
-  float tail=a3.w>2.5?.16:a3.w>1.5?.05:a3.w>.5?.62:.26; vec4 h=viewMatrix*vec4(way(t),1.), b=viewMatrix*vec4(way(max(t-tail*min(1.,t*2.5),0.)),1.);
+  float tail=a3.w>3.5?.34:a3.w>2.5?.16:a3.w>1.5?.05:a3.w>.5?.62:.26; vec4 h=viewMatrix*vec4(way(t),1.), b=viewMatrix*vec4(way(max(t-tail*min(1.,t*2.5),0.)),1.);
   vec2 d=h.xy/-h.z-b.xy/-b.z; float L=length(d); d=L>1e-5?d/L:vec2(0.,1.); vec2 s=vec2(-d.y,d.x);
   float w=a2.w*(1.-.45*l); vec4 p=position.y>0.?h:b; p.xy+=(s*position.x+d*position.y)*w;
   float f=pow(max(1.-l,0.),a3.w>.5&&a3.w<1.5?1.1:1.5)*(1.+2.6*exp(-t*9.)); float r=h11(a0.w*7.1+a1.x*3.3+a1.y*5.7);
   // Towards the end they glitter.
-  f*=mix(1.,step(.45,fract(t*(7.+9.*r)+r))*1.9,smoothstep(.55,.8,l)*step(a3.w,2.5)); if(a3.w>2.5) f=1.2;
+  f*=mix(1.,step(.45,fract(t*(7.+9.*r)+r))*1.9,smoothstep(.55,.8,l)*step(a3.w,2.5)); if(a3.w>2.5) f=1.2; if(a3.w>3.5) f=1.6*sin(3.1416*pow(l,.7));
   vC=vec4(mix(a2.rgb,a3.rgb,smoothstep(.12,.6,l))*f,1.); gl_Position=projectionMatrix*p; }`;
 const FRAG = /* glsl */ `
 in vec2 vQ; in vec4 vC; out vec4 o; void main(){ float x=1.-abs(vQ.x); float y=.5+.5*vQ.y; float a=x*x*(.25+1.6*x*x)*smoothstep(0.,.9,y)*smoothstep(1.,.86,y); o=vec4(vC.rgb*a,0.); }`;
@@ -109,6 +109,10 @@ export class Hanabi {
       if (!o.weep && i % 3 === 0) this.one(p, [Math.cos(a) * q * v * 0.5, h * v * 0.5, Math.sin(a) * q * v * 0.5], at, 1.6 + Math.random() * 0.4, c2, c2, 0.42 * s, 0);
     }
     return rise;
+  }
+  // A star that falls: from p along v, for so many seconds.
+  fall(p: P3, v: P3, life: number, wait = 0, size = 1) {
+    this.one(p, v, this.e.u.uT.value + wait, life, [3.4, 3.6, 4.2], [1.6, 2.2, 4], size, 4);
   }
   flush() {
     this.mesh.visible = this.e.u.uT.value < this.last;

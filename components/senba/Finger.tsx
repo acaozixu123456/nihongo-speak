@@ -11,14 +11,14 @@ export const FingerSign = () => (
   </svg>
 );
 
-// A hand that taps on a drum until somebody does: how the game is played, without a word. It follows the drum, and
-// only comes once the drums hang still; after: seconds from then.
-export default function Finger({ flight, at, after, onShow }: { flight: Flight; at: Key; after: number; onShow?: () => void }) {
+// A hand that taps on a window until somebody does: how the game is played, without a word. It follows the window, and
+// only comes once the towers stand still; after: seconds from then. onLead: what is shown before it; how long that takes.
+export default function Finger({ flight, at, after, onLead }: { flight: Flight; at: Key; after: number; onLead?: () => number }) {
   const el = useRef<HTMLDivElement>(null);
-  const cb = useRef(onShow);
-  cb.current = onShow;
+  const cb = useRef(onLead);
+  cb.current = onLead;
   useEffect(() => {
-    let raf = 0, since = 0, on = false;
+    let raf = 0, since = 0, on = false, due = Infinity;
     const step = () => {
       raf = requestAnimationFrame(step);
       const d = el.current;
@@ -26,13 +26,13 @@ export default function Finger({ flight, at, after, onShow }: { flight: Flight; 
       if (!flight.hanging) return void (on || (since = 0));
       const now = performance.now();
       since ||= now;
-      if (!on && now - since > after * 1000) {
+      if (due === Infinity && now - since > after * 1000) due = now + (cb.current?.() ?? 0) * 1000;
+      if (!on && now >= due) {
         on = true;
         d.classList.add("on");
-        cb.current?.();
       }
-      const { x, y, r } = flight.spot(at);
-      d.style.transform = `translate(${x}px, ${y + r * 0.52}px)`;
+      const { x, y, r, w } = flight.spot(at);
+      d.style.transform = `translate(${x + w * 0.5}px, ${y + r * 0.4}px)`;
     };
     step();
     return () => cancelAnimationFrame(raf);

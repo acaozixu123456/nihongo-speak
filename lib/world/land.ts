@@ -274,7 +274,7 @@ export function aki(seed: number, kind: number): Mesher {
   const falls: { s: number; z: number }[] = kind === 0 ? [{ s: -1, z: -34 }, { s: 1, z: -78 }] : kind === 1 ? [{ s: 1, z: -42 }] : [{ s: -1, z: -82 }, { s: 1, z: -18 }];
   const slope: Ground = (x, z) => {
     const a = Math.abs(x), s = Math.sign(x);
-    if (a < 15.6 && falls.some((f) => f.s === s && Math.abs(z - f.z) < 2.6)) return -0.8;
+    if (a < 16.4 && falls.some((f) => f.s === s && z - f.z > -2.6 && z - f.z < 6.4)) return -0.8;
     const cliff = smooth(13 + n1(s * 40, z, 24, LONG) * 5, 24 + n1(s * 70, z, 24, LONG) * 7, a);
     return -0.5 + smooth(E - 1, 12.5, a) * (0.8 + n1(x, z, 12, LONG) * 1.2) + cliff * (17 + 17 * n1(s * 200 + a * 0.3, z, 32, LONG)) + smooth(28, 110, a) * 34 * (0.4 + n1(x, z, 32, LONG));
   };
@@ -282,19 +282,20 @@ export function aki(seed: number, kind: number): Mesher {
   const g = lay(m, slope, [E - 1, 11, 13.5, 16.5, 20, 24, 29, 36, 48, 66, 96, 150], 24, (_x, _y, _z, sl) => (sl > 1.1 ? pick(R, stone) : pick(R, turf)));
   const red = [rgb(0xe8341c), rgb(0xf2581e), rgb(0xd21f1c), rgb(0xff8a2a)], gold = [rgb(0xffb52e), rgb(0xffd05a), rgb(0xf79a22), rgb(0xffe08a)], wine = [rgb(0xb8182a), rgb(0xd8302a), rgb(0x9a1430), rgb(0xe85030)];
   const P = plot();
-  for (const f of falls) (P.take(f.s * 12, f.z, 3.4), P.take(f.s * 19, f.z, 6));
+  for (const f of falls) (P.take(f.s * 12, f.z + 2, 4.6), P.take(f.s * 19, f.z, 7));
   if (kind === 0) for (const s of [-1, 1]) (P.take(s * 13, -56, 2.6), P.take(s * 9, -56, 2.4));
   if (kind === 2) (P.take(-18, -45, 6.5), P.take(-18, -50, 7.5), P.take(-18, -55, 6.5));
   for (const { s, z } of falls) {
-    const w = 3.2 + R() * 0.8, h = 13 + R() * 4;
+    const w = 5.4 + R() * 1.2, h = 13 + R() * 4, yaw = s * -(Math.PI / 2 - 0.72);
     let back = 4;
     while (back < 16 && Math.min(g(s * (15 + back), z - 3), g(s * (15 + back), z + 3)) < h) back += 0.5;
-    m.obj(s * 15, -1.2, z, s < 0 ? Math.PI / 2 : -Math.PI / 2, HINGE);
-    T.crag(m, w, h + 1.2, back, stone);
-    m.falls.push({ x: s * 14.55, y0: -0.1, y1: h - 0.05, z, w, yaw: s < 0 ? Math.PI / 2 : -Math.PI / 2 });
+    // Turned a little towards who comes up the river, so that it is seen as a sheet and not from its edge.
+    m.obj(s * 15.6, -1.2, z, yaw, HINGE);
+    T.crag(m, w, h + 1.2, back, stone, pick(R, [red, gold]));
+    m.falls.push({ x: s * 15.6 + Math.sin(yaw) * 0.45, y0: -0.1, y1: h - 0.05, z: z + Math.cos(yaw) * 0.45, w, yaw });
     for (const k of [-1, 1]) {
-      m.obj(s * 13.9, -0.5, z + k * (w / 2 + 0.9), R() * 6, GROW);
-      T.rock(m, 1.1 + R() * 0.4, pick(R, stone), { tall: 0.9 });
+      m.obj(s * 15.6 + Math.sin(yaw) * 1.6 + Math.cos(yaw) * k * (w / 2 + 1), -0.5, z + Math.cos(yaw) * 1.6 - Math.sin(yaw) * k * (w / 2 + 1), R() * 6, GROW);
+      T.rock(m, 1.3 + R() * 0.5, pick(R, stone), { tall: 0.9 });
     }
   }
   for (const s of [-1, 1]) {
@@ -453,6 +454,58 @@ export function peaks(seed: number, kind: number, dawn: boolean): Mesher {
       T.torii(m, 3.2, 4.2, 0.2, { snow: 0.1 });
       T.chochin(m, [0, 4.2 * 0.715, 0], 0.3, rgb(0xffb45c), { light: 1.4, reach: 9, halo: 2.6 });
     }
+  }
+  // What stands so high that it comes up through the clouds: the last storeys of pagodas, the lintels of great gates,
+  // needles of rock with a pine on each. All of them go down far below the white.
+  const body = dawn ? rgb(0xa8504a) : rgb(0x4a4a8c), tile = dawn ? rgb(0x5c5490) : rgb(0x262c62), leaf = dawn ? [rgb(0x4a7a7a), rgb(0x5c8c82), rgb(0x3f6a74)] : [rgb(0x2f4f8c), rgb(0x3c619c), rgb(0x27437c)];
+  const needle = (x: number, z: number, w: number, h: number) => {
+    const n = 8, k = Array.from({ length: n }, () => 0.78 + R() * 0.44), rows: [number, number][] = [[1.5, -13], [1.18, -3], [0.98, h * 0.45], [0.7, h * 0.8], [0.44, h]], lx = (R() - 0.5) * w * 0.7;
+    m.obj(x, 0, z, R() * 6, GROW);
+    m.foot = 0;
+    m.jitter = 0.07;
+    const at = (i: number, j: number): P3 => {
+      const a = ((i % n) / n) * 6.283 + j * 0.16, q = rows[j][0] * w * k[(i + j * 3) % n];
+      return [Math.cos(a) * q + lx * (rows[j][1] / h) ** 2 * (j ? 1 : 0), rows[j][1] + (j > 1 ? (k[(i * 3 + j) % n] - 1) * w * 0.5 : 0), Math.sin(a) * q];
+    };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) m.color(stone[(i * 5 + j) % 3]).quad(at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    m.color(dawn ? rgb(0xe8c8d8) : rgb(0xb8c4f4));
+    for (let i = 0; i < n; i++) m.tri(at(i + 1, 4), at(i, 4), [lx, h + 0.12, 0]);
+    // The pine leans out over the drop.
+    m.obj(x, 0, z, R() * 6, GROW);
+    m.foot = 0;
+    const trunk: P3[] = [[lx, h - 0.4, 0], [lx + 0.5, h + 1.0, 0.1], [lx + 1.5, h + 1.7, 0], [lx + 2.7, h + 2.5, -0.2]];
+    m.color(rgb(0x3a2a34));
+    for (let i = 0; i < 3; i++) m.stick(trunk[i], trunk[i + 1], 0.24 - i * 0.06, 0.18 - i * 0.05, 5);
+    m.sway = 0.2;
+    for (const [px, py, r] of [[2.7, 2.7, 1.25], [1.2, 2.1, 1.0], [3.7, 2.2, 0.8]] as const) m.leaves(lx + px, h + py, (R() - 0.5) * 0.8, r, r * 0.32, 60, 0.26, leaf, { hollow: 0.6, flat: 0.8 });
+    m.sway = 0;
+  };
+  const tower = (x: number, z: number, w: number, floors: number, sunk: number) => {
+    m.obj(x, -sunk, z, R() * 0.5 - 0.25, GROW);
+    T.pagoda(m, w, floors, { body, tile, lit: 0.9, snow: dawn ? 0 : 0.25 });
+  };
+  const gate = (x: number, z: number, w: number, h: number, sunk: number, yaw: number) => {
+    m.obj(x, -sunk, z, yaw, HINGE);
+    T.torii(m, w, h, w * 0.05, { plaque: true });
+    for (const k of [-0.24, 0.24]) T.chochin(m, [w * k, h * 0.68, 0], w * 0.035, rgb(0xffb45c), { light: 1.2, reach: 9, halo: 2 });
+  };
+  if (kind === 0) {
+    tower(-21, -62, 9, 5, 4);
+    needle(17, -20, 2.4, 9);
+    needle(23, -28, 1.8, 6);
+    gate(20, -78, 15, 17, 5, -0.4);
+  } else if (kind === 1) {
+    needle(-16, -14, 2.1, 8.2);
+    needle(-21.5, -22, 3.1, 13.5);
+    needle(-28, -13, 1.9, 7);
+    tower(19, -58, 7.4, 3, 1);
+    tower(30, -70, 10.5, 5, 4.5);
+  } else {
+    gate(-20, -34, 17, 19, 5.5, 0.4);
+    needle(17.5, -44, 2.6, 11);
+    tower(-27, -76, 10, 5, 4);
+    needle(24, -70, 2.2, 8.4);
+    needle(18.5, -80, 1.7, 6.2);
   }
   return m;
 }

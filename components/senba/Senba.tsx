@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  count, cranes, drilled, formSitting, isFast, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
+  count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -20,7 +20,7 @@ import Album, { FormPage, VerbPage, samples } from "./Album";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
-import { FormName, MiniRack, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
+import { FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
 type Flown = { key: Key; grade: Grade | null }; // grade null: not right the first time
 type Tally = { flown: Flown[]; ms: number[]; verb: Verb | null; dragons: number; lights: [number, number] };
@@ -55,7 +55,7 @@ export default function Senba() {
   const [flight, setFlight] = useState<Flight | null>(null);
   const [fail, setFail] = useState(false);
   const host = useRef<HTMLDivElement>(null);
-  const hand: Hand = useRef<((k: Key) => void) | null>(null);
+  const hand: Hand = useRef<((k: Key | null) => void) | null>(null);
   // Where the arrow leads: 错题本 when it was opened from there.
   const [from, setFrom] = useState("/speak");
   useEffect(() => {
@@ -124,12 +124,12 @@ export default function Senba() {
     flight.home(flock.current, dragons.current);
   }, [flight, quiet, ready]);
 
-  const last = useRef<{ id: number; x: number; y: number } | null>(null);
+  const last = useRef<{ id: number; x: number; y: number; from: [number, number, number] } | null>(null);
   const down = (e: React.PointerEvent) => {
     if (!flight) return;
     const k = flight.pick(e.clientX, e.clientY);
     if (k && hand.current) return hand.current(k);
-    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY, performance.now()] };
     if (view.v === "home" || view.v === "done") {
       const t = flight.open(e.clientX, e.clientY);
       if (t) {
@@ -142,9 +142,14 @@ export default function Senba() {
     const l = last.current;
     if (!l || l.id !== e.pointerId || !flight) return;
     flight.steer(e.clientX - l.x, e.clientY - l.y);
-    last.current = { id: l.id, x: e.clientX, y: e.clientY };
+    last.current = { ...l, x: e.clientX, y: e.clientY };
   };
-  const up = () => (last.current = null);
+  const up = (e: React.PointerEvent) => {
+    const l = last.current;
+    last.current = null;
+    // A tap, not a pull at the crane.
+    if (l && Math.hypot(e.clientX - l.from[0], e.clientY - l.from[1]) < 9 && performance.now() - l.from[2] < 300) hand.current?.(null);
+  };
   // From a keyboard: the vowels are themselves, t っ, n ん, y い, r る; or 1 to 9.
   useEffect(() => {
     const KEY: Record<string, Key> = { a: "a", i: "i", u: "u", e: "e", o: "o", t: "tsu", n: "n", y: "ii", r: "ped", 1: "a", 2: "i", 3: "u", 4: "e", 5: "o", 6: "tsu", 7: "n", 8: "ii", 9: "ped" };
@@ -271,8 +276,8 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     if (c.again) r = { ...r, ms: null };
     shop.update((p) => count(p, c, r));
     if (r.right) {
-      if (r.ms !== null) ms.current.push(r.ms);
-      if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms) });
+      if (r.ms !== null) ms.current.push(r.whole ?? r.ms);
+      if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms === null ? null : (r.whole ?? r.ms)) });
       s.n++;
       s.run++;
       s.good++;
@@ -325,6 +330,11 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     }
     void step();
   }
+  // What is asked next, if one flies straight on to it.
+  const peek = () => {
+    const n = deck.current[pos + 1], to = n && way.get(n);
+    return n?.k === "play" && !run.current.due && (!to || to === flight.here) ? { id: String(pos + 1), card: n } : null;
+  };
   async function step() {
     if (pos + 1 < deck.current.length) {
       const to = way.get(deck.current[pos + 1]);
@@ -403,7 +413,10 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
           {card.k === "play" && (
             <Ask
               key={`${pos}${voice}`}
+              id={String(pos)}
               card={card}
+              run={combo}
+              peek={peek}
               voice={voice}
               flight={flight}
               hand={hand}
@@ -443,7 +456,7 @@ function Rule({ form, onNext }: { form: FormId; onNext: () => void }) {
     <div className="fw-mid">
       <div className="fw-card rule">
         <h2><FormName f={form} /> <small lang="zh-Hans">{FORMS[form].zh}</small></h2>
-        <MiniRack lit={keysOf(rows)} />
+        <MiniTowers lit={keysOf(rows)} />
         <RuleRows rows={rows.length > 8 ? rows.filter((_, i) => [0, 2, 3, 5, 6, 7, 9, 10].includes(i)) : rows} onHear={sayText} />
       </div>
       <button className="fw-go" onClick={onNext}>继续</button>
@@ -473,7 +486,7 @@ function Done({ tally, p, flight, onHome, onRush }: { tally: Tally; p: VerbsProg
       <div className="fw-card done">
         <div className="fw-star3" aria-label={`${stars} 颗星`}>{[1, 2, 3].map((i) => <Star key={i} on={i <= stars} i={i} />)}</div>
         <dl>
-          {!!avg && <div className={isFast(avg) ? "fast" : ""}><dt>平均</dt><dd><b>{secs(avg)}</b> 秒</dd></div>}
+          {!!avg && <div className={fast * 2 >= flown.length ? "fast" : ""}><dt>平均</dt><dd><b>{secs(avg)}</b> 秒</dd></div>}
           <div><dt>瞬</dt><dd><b>{fast}</b> / {flown.length}</dd></div>
           {lights[1] > 0 && <div><dt>光</dt><dd><b>{lights[0]}</b> / {lights[1]}</dd></div>}
           {!!dragons && <div><dt>龙</dt><dd><b>{dragons}</b></dd></div>}

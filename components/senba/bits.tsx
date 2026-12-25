@@ -27,7 +27,7 @@ export function Form({ s, tone, late }: { s: Shape; tone: "ok" | "ink"; late?: b
 }
 
 // The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; and
-// 遊[ん]だ, waiting for its drum, when it is shown. known, given: whether the verb and its ending are told; a verb that
+// 遊[ん]だ, waiting for its window, when it is shown. known, given: whether the verb and its ending are told; a verb that
 // has to be found stands there in Chinese.
 export function Word({ v, tail, s, look = "ask", known = true, given = true, late, box }: {
   v: Verb;
@@ -86,19 +86,39 @@ export function RuleRows({ rows, onHear }: { rows: { v: Verb; tail: string; ms?:
 export const keysOf = (rows: { v: Ask["v"]; tail: string }[]): Partial<Record<Key, "good">> =>
   Object.fromEntries(KEYS.filter((k) => rows.some((r) => "51".includes(r.v.cls) && rightKey(r.v, formOf(r.tail)) === k)).map((k) => [k, "good" as const]));
 
-// What each drum says for this verb: 飲む ま み む め も, and the long one that its る goes.
+// What each window says for this verb: 飲む ま み む め も, and the gate, that its る goes.
 export const labelsOf = (v: Verb | null): Record<Key, string> => {
   const c = v ? columnOf(v) : ["あ", "い", "う", "え", "お"];
   return { a: c[0], i: c[1], u: c[2], e: c[3], o: c[4], tsu: "っ", n: "ん", ii: "い", ped: "−る" };
 };
-// The rack of drums, small and flat, for the pages.
-const ROWS: Key[][] = [BLACK, WHITE, ["ped"]];
-export function MiniRack({ lit }: { lit: Partial<Record<Key, "good">> }) {
-  const l = labelsOf(null);
+// The towers, small and flat, for the pages: storey for storey as they stand in the world.
+type Floor = { k: Key; cx: number; y: number; w: number };
+const FLOOR = 26;
+const FLOORS: Floor[] = [
+  ...WHITE.map((k, i) => ({ k, cx: 128, y: 24 + i * FLOOR, w: 54 + i * 5 })),
+  ...BLACK.map((k, i) => ({ k, cx: 44, y: 24 + (i + 1) * FLOOR, w: 46 + i * 4 })),
+  { k: "ped", cx: 44, y: 24 + 4 * FLOOR, w: 58 },
+];
+export function MiniTowers({ lit, only, className = "" }: { lit: Partial<Record<Key, "good">>; only?: Key[]; className?: string }) {
+  const l = labelsOf(null), fs = FLOORS.filter((f) => !only || only.includes(f.k));
+  const x0 = Math.min(...fs.map((f) => f.cx - f.w / 2)) - 14, x1 = Math.max(...fs.map((f) => f.cx + f.w / 2)) + 14, y0 = Math.min(...fs.map((f) => f.y)) - 24, y1 = Math.max(...fs.map((f) => f.y)) + FLOOR + 5;
   return (
-    <div className="fw-mini" aria-hidden>
-      {ROWS.map((r, i) => <div key={i}>{r.map((k) => <span key={k} lang="ja" className={`k-${k}${lit[k] ? " good" : ""}`}>{k === "ped" ? <s>る</s> : l[k]}</span>)}</div>)}
-    </div>
+    <svg className={`fw-mini ${className}`} viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} width={x1 - x0} height={y1 - y0} aria-hidden>
+      {[...fs].reverse().map(({ k, cx, y, w }, i, all) => {
+        const top = !all.some((f) => f.cx === cx && f.y < y), foot = !all.some((f) => f.cx === cx && f.y > y), good = lit[k], h = w / 2, e = h + 9, r = top ? 13 : 7;
+        return (
+          <g key={k}>
+            {top && <path className="gold" d={`M${cx - 1.2} ${y - r}L${cx} ${y - 23}L${cx + 1.2} ${y - r}Z`} />}
+            {foot && <rect className="stone" x={cx - h - 4} y={y + FLOOR - 1} width={w + 8} height={5} rx={1} />}
+            <rect className="wall" x={cx - h} y={y} width={w} height={FLOOR} />
+            <rect className={`pane${good ? " good" : ""}`} x={cx - h + 6} y={y + 4} width={w - 12} height={FLOOR - 6} rx={1} />
+            <path className="tile" d={`M${cx - e} ${y - 2}Q${cx - h * 0.8} ${y + 4} ${cx} ${y + 4}Q${cx + h * 0.8} ${y + 4} ${cx + e} ${y - 2}Q${cx + h * 0.7} ${y - 1} ${cx + (top ? 5 : h * 0.8)} ${y - r}L${cx - (top ? 5 : h * 0.8)} ${y - r}Q${cx - h * 0.7} ${y - 1} ${cx - e} ${y - 2}Z`} />
+            <text className={good ? "good" : ""} x={cx} y={y + 20} textAnchor="middle" lang="ja">{k === "ped" ? "る" : l[k]}</text>
+            {k === "ped" && <path className={good ? "cut good" : "cut"} d={`M${cx - 10} ${y + 16}L${cx + 10} ${y + 12}`} />}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 

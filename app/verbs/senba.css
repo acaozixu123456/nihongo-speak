@@ -68,14 +68,11 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-song, .fw-err { position: absolute; z-index: 6; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12dvh); text-align: center; color: #fff; font-family: var(--min); font-weight: 600; font-size: 17px; text-shadow: 0 1px 8px var(--shade); pointer-events: none; animation: fw-song 3.2s both; }
 .fw-err { font-family: var(--sans); font-size: 14px; animation: none; }
 @keyframes fw-song { 0% { opacity: 0; transform: translateY(8px); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.fw-combo { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 7dvh); color: #fff; text-shadow: 0 2px 12px var(--shade), 0 0 2px var(--shade); pointer-events: none; animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 100% 60%; }
-.fw-combo b, .fw-count b { font-family: var(--min); font-size: 46px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.fw-combo span, .fw-count span { font-size: 17px; font-weight: 700; margin-left: 3px; }
-.fw-count { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 14dvh); color: #fff; text-shadow: 0 2px 14px var(--shade); pointer-events: none; animation: fw-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
-.fw-count b { font-size: 64px; display: block; text-align: right; }
-.fw-count p { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
-.fw-count p span { font-family: var(--min); font-size: 30px; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
-.fw-count svg, .fw-tamed svg { width: 42px; height: 32px; filter: drop-shadow(0 1px 5px var(--shade)); }
+.fw-combo { position: absolute; z-index: 2; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 3.4dvh); color: #fff; text-shadow: 0 2px 12px var(--shade), 0 0 2px var(--shade); pointer-events: none; animation: fw-pop 0.34s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 100% 60%; }
+.fw-combo b, .fw-count { font-family: var(--min); font-size: 46px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fw-combo span { font-size: 17px; font-weight: 700; margin-left: 3px; }
+.fw .fw-count { position: absolute; z-index: 4; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 7px); text-align: center; font-size: 44px; color: #fff; text-shadow: 0 2px 14px var(--shade); pointer-events: none; animation: fw-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+.fw-tamed svg { width: 42px; height: 32px; filter: drop-shadow(0 1px 5px var(--shade)); }
 .fw-tamed { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 4px 0 8px; }
 .fw-tamed svg { filter: none; }
 .fw-dragons { display: inline-flex; align-items: center; gap: 3px; margin-left: 16px; }
@@ -88,8 +85,10 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-card { position: relative; display: block; width: 100%; border-radius: 6px; padding: 13px 18px 11px; text-align: center; background: repeating-linear-gradient(94deg, rgba(150, 120, 70, 0.028) 0 2px, rgba(255, 255, 255, 0) 2px 7px), radial-gradient(120% 140% at 20% 0, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 60%), linear-gradient(var(--washi), var(--washi2)); box-shadow: 0 18px 34px -12px rgba(14, 18, 48, 0.75), 0 2px 5px rgba(14, 18, 48, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.75); }
 .fw-card.ask, .fw-card.volley { position: absolute; z-index: 3; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 58px); width: min(calc(100% - 28px), 500px); margin: 0 auto; transform: perspective(900px) rotateX(-9deg); transform-origin: 50% 0; animation: fw-down 0.42s cubic-bezier(0.2, 1.25, 0.4, 1) both; pointer-events: none; transition: opacity 0.45s, transform 0.6s cubic-bezier(0.5, 0, 0.8, 0.5); }
 @keyframes fw-down { from { opacity: 0; transform: perspective(900px) rotateX(-78deg); } }
+.fw .fw-card.ask.yet { opacity: 0; animation: none; transform: perspective(900px) rotateX(-78deg); transition: none; }
 .fw .fw-card.ask.away { opacity: 0; transform: perspective(900px) translateY(-14px) rotateX(38deg); pointer-events: auto; }
 .fw-line { min-height: 1.7em; }
+.fw-keep { display: inline-block; white-space: nowrap; }
 .fw .fw-line { font-size: clamp(21px, 6.3vw, 26px); line-height: 1.75; padding: 2px 0 4px; text-wrap: balance; }
 .fw .fw-line.long { font-size: clamp(18px, 5.4vw, 22px); }
 /* The verb with what has to change in a box */
@@ -127,7 +126,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-form.late { animation: none; }
 .fw-form.late b { display: inline-block; animation: fw-land 0.26s 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 @keyframes fw-land { from { transform: scale(1.35); opacity: 0; } }
-.fw-under { min-height: 38px; display: grid; place-items: center; }
+.fw-under { min-height: 38px; display: grid; place-items: center; transition: min-height 0.18s; }
+.fw-under.none { min-height: 8px; }
 .fw-chip { display: inline-block; font-family: var(--min); font-weight: 700; font-size: 18px; line-height: 1.55; padding: 3px 13px 4px; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1.5px #d9c79d; }
 .fw-chip.tail { background: #26356b; color: #fff; box-shadow: none; font-family: var(--sans); font-size: 15px; }
 .fw-why { font-size: 15.5px; line-height: 1.5; color: var(--ink); }
@@ -138,7 +138,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-time b { font-size: 21px; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: -4px; }
 .fw-was { font-family: var(--min); font-weight: 700; font-size: 17px; color: var(--ink); margin-left: 6px; }
 .fw-time small { font-size: 14px; }
-.fw-seal { position: absolute; right: 14px; bottom: 11px; width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 29px; line-height: 1; color: #fff7e2; background: var(--shu); box-shadow: inset 0 0 0 2px var(--shu), inset 0 0 0 3.5px rgba(255, 247, 226, 0.8); transform: rotate(-7deg); animation: fw-seal 0.3s cubic-bezier(0.3, 0, 0.3, 1.4) both; }
+.fw-seal { position: absolute; right: 12px; bottom: 7px; width: 37px; height: 37px; border-radius: 7px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 24px; line-height: 1; color: #fff7e2; background: var(--shu); box-shadow: inset 0 0 0 2px var(--shu), inset 0 0 0 3.5px rgba(255, 247, 226, 0.8); transform: rotate(-7deg); animation: fw-seal 0.3s cubic-bezier(0.3, 0, 0.3, 1.4) both; }
 @keyframes fw-seal { from { transform: rotate(8deg) scale(2.3); opacity: 0; } }
 
 /* The fuse: an eye on the time without a number. Gold while it is still at once. */
@@ -156,6 +156,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 /* Between the sheet and the keys */
 .fw-low { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 20px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .fw-low > button { pointer-events: auto; }
+.fw-low > .fw-text { align-self: flex-start; }
 .fw-mid, .fw-foot { position: absolute; z-index: 3; left: 0; right: 0; max-width: 520px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
 .fw-mid > *, .fw-foot > * { pointer-events: auto; }
 .fw-mid { top: 0; bottom: 0; justify-content: center; padding-top: calc(env(safe-area-inset-top) + 50px); padding-bottom: env(safe-area-inset-bottom); }
@@ -164,6 +165,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @keyframes fw-up { from { opacity: 0; transform: translateY(40px); } }
 .fw .fw-skip { position: absolute; inset: 0; z-index: 3; width: 100%; }
 .fw .fw-text { min-height: 40px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px var(--shade); }
+.fw .fw-low > .fw-text { padding: 0 20px; border-radius: 999px; background: rgba(20, 24, 54, 0.42); }
 .fw-note { color: #fff; font-size: 14px; }
 .fw-dots { display: flex; gap: 7px; }
 .fw-dots i { width: 8px; height: 8px; border-radius: 50%; background: #ffdf96; animation: fw-dot 0.9s infinite; }
@@ -197,11 +199,9 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .how .kg-ja { font-size: 25px; line-height: 1.75; }
 .how small { font-size: 15px; color: var(--sub); }
 .how em { color: var(--good); margin-left: 6px; }
-.fw-how-drums { display: flex; gap: 14px; padding: 6px 0 52px; }
-.fw-how-drums b { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-family: var(--min); font-size: 28px; background: radial-gradient(#fffaf0, #eadcc0); box-shadow: inset 0 0 0 4px #c9d0e0; }
-.fw-how-drums .d1 { background: radial-gradient(#e4ffd9, #8fe08f); box-shadow: inset 0 0 0 4px #2fae68, 0 0 16px rgba(60, 200, 110, 0.7); }
-.fw-how-drums .d2 { box-shadow: inset 0 0 0 4px #46d6e8; }
-.fw-how-drums span { position: absolute; left: 14px; top: 40px; animation: fw-tap 1.15s ease-in-out infinite; }
+.fw-how-tower { position: relative; padding: 2px 0 10px; }
+.fw .fw-how-tower .fw-mini { width: 118px; height: auto; margin: 0; }
+.fw-how-tower span { position: absolute; left: 60%; top: 45%; animation: fw-tap 1.15s ease-in-out infinite; }
 /* Home */
 .fw .fw-title { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 9dvh); right: 8%; display: flex; flex-direction: row-reverse; gap: 2px; pointer-events: none; font-family: var(--min); font-weight: 700; font-size: clamp(46px, 15vw, 70px); line-height: 1.12; color: #fffaf0; text-shadow: 0 2px 26px rgba(18, 24, 66, 0.75), 0 0 3px rgba(18, 24, 66, 0.55); }
 .fw-title span { writing-mode: vertical-rl; }
@@ -223,9 +223,11 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .fw-quick { font-size: 32px; line-height: 1.6; display: flex; align-items: center; justify-content: center; gap: 12px; animation: fw-quick 0.14s ease-out; }
 .fw-quick .fw-chip { font-size: 17px; }
 @keyframes fw-quick { from { transform: translateX(22px); opacity: 0; } }
-.fw .fw-flash { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 9dvh); text-align: center; font-family: var(--min); font-weight: 700; font-size: 27px; line-height: 1.4; color: #fff; text-shadow: 0 2px 10px var(--shade), 0 0 3px var(--shade); pointer-events: none; animation: fw-flash 0.9s both; }
-.fw-flash rt { display: none; }
-@keyframes fw-flash { 60% { opacity: 1; transform: translateY(-3px); } 100% { opacity: 0; transform: translateY(-14px); } }
+/* The scales of the dragon that are painted */
+.fw-pips { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 5px; }
+.fw-pips svg { width: 30px; height: 22px; margin-right: 3px; }
+.fw-pips i { width: 15px; height: 7px; border-radius: 4px; background: rgba(120, 95, 50, 0.22); transition: background 0.2s; }
+.fw-pips i.on { background: #e0532f; }
 .fw .fw-shout { font-family: var(--min); font-weight: 700; font-size: 46px; line-height: 1.3; color: var(--shu); animation: fw-pop 0.4s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
 
 /* A new verb, a rule */
@@ -307,14 +309,18 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-grid small { font-size: 12px; color: var(--sub); }
 
 
-/* The rack, small, on a page */
-.fw-mini { display: grid; gap: 5px; justify-content: center; margin: 6px auto 12px; }
-.fw-mini div { display: flex; justify-content: center; gap: 6px; }
-.fw-mini span { width: 34px; height: 40px; display: grid; place-items: center; font-family: var(--min); font-weight: 700; font-size: 18px; color: #8d7f68; border-radius: 9px / 6px; background: linear-gradient(90deg, #efe2c2, #fffdf4 40%, #eddfbd); box-shadow: inset 0 3px 0 #c9b382, inset 0 -3px 0 #c9b382; }
-.fw-mini .k-ped { width: 74px; height: 30px; font-size: 15px; }
-.fw-mini .good { color: #fff; background: linear-gradient(90deg, #2b8f59, #5cbd85 40%, #2b8f59); box-shadow: inset 0 3px 0 #1c6b40, inset 0 -3px 0 #1c6b40; }
-.fw-mini s { text-decoration-color: var(--shu); text-decoration-thickness: 2.5px; }
-.fw-mini .good s { text-decoration-color: #ffe0a0; }
+/* The towers, small, on a page */
+.fw-mini { display: block; margin: 0 auto 10px; font-family: var(--min); font-weight: 700; font-size: 17px; overflow: visible; }
+.fw-mini .tile { fill: #3c4576; }
+.fw-mini .wall { fill: #8c2f24; }
+.fw-mini .stone { fill: #a79fb4; }
+.fw-mini .gold { fill: #d9a440; }
+.fw-mini .pane { fill: #fbf1d8; }
+.fw-mini .pane.good { fill: #2b9a5c; }
+.fw-mini text { fill: #7d705c; }
+.fw-mini text.good { fill: #fff; }
+.fw-mini .cut { fill: none; stroke: var(--shu); stroke-width: 2.4; }
+.fw-mini .cut.good { stroke: #ffe0a0; }
 
 /* Low screens */
 @media (max-height: 640px) {
@@ -339,7 +345,6 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 @media (orientation: landscape) {
   .fw-card.ask, .fw-card.volley { width: min(41%, 480px); margin: 0 0 0 18px; }
   .fw-low { right: 60%; }
-  .fw .fw-flash { left: 42%; }
   .fw-mid { max-width: 620px; }
   .fw-foot, .fw-dock { max-width: 420px; margin: 0 24px 0 auto; }
   .fw .fw-title { right: auto; left: 8%; }
@@ -348,9 +353,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
   .fw-mid { max-width: none; flex-direction: row; justify-content: center; padding: 44px 20px 0; }
   .fw-mid .fw-card { width: min(66%, 600px); }
   .fw-mid .fw-go { width: 150px; }
-  .rule .fw-mini { margin: 0 auto 4px; gap: 3px; }
-  .rule .fw-mini span { width: 28px; height: 30px; font-size: 15px; }
-  .rule .fw-mini .k-ped { height: 24px; }
+  .fw .rule .fw-mini { height: 116px; margin: 0 auto 2px; }
   .fw-dock .fw-cranes { padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
