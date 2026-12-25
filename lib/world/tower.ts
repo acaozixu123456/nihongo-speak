@@ -69,7 +69,7 @@ export class Rack {
   keys: Pane[] = [...ORDER];
   live = false;
   protected turn = { value: new THREE.Vector2(1, 0) };
-  protected pos = { value: new THREE.Vector4() };
+  protected pos = { value: new THREE.Vector4() }; // w: how much taller than it was built
   private dim = { value: 0 };
   protected lamp = { value: 1 }; // how brightly the lamps on it burn
   protected rise = { value: 0 };
@@ -90,6 +90,7 @@ export class Rack {
   lift = 0;
   base = 0; // how high the ground is that they stand on
   veiled = false; // there, but not to be seen yet
+  protected slim = 1; // narrower than it was built: what is written on it is not
   span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
   protected parts = {} as Record<Part, THREE.Group>;
   private of = "";
@@ -259,8 +260,8 @@ export class Rack {
       g.clip();
       g.translate(x, y);
       // What goes is written pale, and struck through in red, which is the second colour of the picture.
-      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = two ? 176 : 226;
-      g.scale(two ? 0.71 : 1, -1); // the picture is laid in bottom up; two kana stand narrow side by side
+      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = (two ? 176 : 226) * (this.slim < 1 ? 0.88 : 1);
+      g.scale((two ? 0.71 : 1) / Math.max(0.8, this.slim), -1); // the picture is laid in bottom up; two kana stand narrow side by side
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
       g.fillStyle = cut ? "#e40000" : "#f00";
       g.fillText(w1, 0, fs * 0.04);
@@ -362,8 +363,8 @@ export class Rack {
 }
 const TOWER_HALO = /* glsl */ `
 in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise, uLamp; out vec2 vQ; out vec3 vC; out vec3 vW;
-void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
-  vC=tint.rgb*on*uLamp*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
+void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; l.y*=1.+uRack.w; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
+  vC=tint.rgb*on*uLamp*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+uRack.w)*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 const HALO_IN = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;
 void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard; float a=pow(max(1.-r,0.),2.6)*.5+pow(max(1.-r*3.2,0.),2.)*.7; int i=-vW.z>uDoor?15:0; float d=distance(vW,uCam); a*=1.-airOf(i,vW,d)*.75; o=vec4(vC*a*AIR(i).z,0.); }`;

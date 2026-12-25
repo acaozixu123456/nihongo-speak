@@ -1,36 +1,14 @@
-// 一气呵成: a row of towers, and one line of light through all of them. The crane draws it, from window to window, and the
-// glass goes after it; then, from high up, all of the line is seen; and the crane flies it in one breath.
-// Here is what doesn't hang on the rest of the flight: the line itself, and where the glass is for it. Places are s along the
-// way, x across it and y up, as everywhere.
+// What the stages share: where the glass is and where it looks, and a thread of light through the air.
 import * as THREE from "three";
 import type { Engine } from "./engine";
 import type { P3 } from "./kit";
 
-export type Spot3 = { s: number; x: number; y: number };
-// A window that the line goes through: from its paper to where its hall ends.
-export type Stop = { from: number; to: number; x: number; y: number };
 // Where the glass is and where it looks: yaw to the right and pitch up; lens: how far the picture is slid; fov.
 export type Eye = { p: P3; yaw: number; pitch: number; lx: number; ly: number; fov: number; roll?: number };
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 export const ease = (k: number) => k * k * (3 - 2 * k);
 const N = 150; // pieces of the line
-
-// Straight before a window and through its hall, and in between from one to the next. It comes to a window in a straight
-// line, not in a bow: seen from below a bow ends over the window, and it looks as if the line went in one storey higher.
-export function along(from: Spot3, stops: Stop[], s: number, before = 1.6, after = 2): [number, number] {
-  let a = { s: from.s, x: from.x, y: from.y };
-  for (const q of stops) {
-    const b = Math.max(a.s + 1, q.from - before);
-    if (s < b) {
-      const u = clamp((s - a.s) / (b - a.s), 0, 1), k = ease(u), up = q.y > a.y ? u ** 1.12 : k;
-      return [a.x + (q.x - a.x) * (before > 4 ? k : (k + u) / 2), a.y + (q.y - a.y) * (before > 4 ? k : up)];
-    }
-    a = { s: q.to + after, x: q.x, y: q.y };
-    if (s < a.s) return [q.x, q.y];
-  }
-  return [a.x, a.y];
-}
 
 export const eyeOf = (cam: THREE.PerspectiveCamera, lx: number, ly: number): Eye => {
   const m = cam.matrixWorld.elements, d = [-m[8], -m[9], -m[10]];
@@ -41,19 +19,6 @@ export const blend = (a: Eye, b: Eye, k: number, look = k): Eye => ({
   p: [a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k],
   yaw: turn(a.yaw, b.yaw, look), pitch: a.pitch + (b.pitch - a.pitch) * look, lx: a.lx + (b.lx - a.lx) * look, ly: a.ly + (b.ly - a.ly) * look, fov: a.fov + (b.fov - a.fov) * look,
 });
-export const lookAt = (p: P3, at: P3, fov: number, ly = 0): Eye => {
-  const d = [at[0] - p[0], at[1] - p[1], at[2] - p[2]];
-  return { p, yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), lx: 0, ly, fov };
-};
-
-// Turned just so far that at is in the picture: not nearer than so much of half the page to its sides, x, or its foot, y.
-export const hold = (e: Eye, at: P3, asp: number, x: number, y: number): Eye => {
-  const d = [at[0] - e.p[0], at[1] - e.p[1], at[2] - e.p[2]], tan = Math.tan((e.fov * Math.PI) / 360), c = Math.cos(e.yaw), s = Math.sin(e.yaw), on = d[0] * s - d[2] * c;
-  if (on < 1) return e;
-  const side = (d[0] * c + d[2] * s) / on / tan / asp + e.lx, up = Math.tan(Math.atan2(d[1], on) - e.pitch) / tan - e.ly;
-  return { ...e, yaw: e.yaw + Math.atan((side - clamp(side, -x, x)) * tan * asp), pitch: e.pitch + Math.atan(Math.min(0, up + y) * tan) };
-};
-
 // The line: a ribbon that always shows its face, as wide as a thread of light is, never thinner than can be seen. Light
 // runs along it; what the crane has flown is gone.
 const VERT = /* glsl */ `

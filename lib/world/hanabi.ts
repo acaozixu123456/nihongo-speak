@@ -114,6 +114,14 @@ export class Hanabi {
   fall(p: P3, v: P3, life: number, wait = 0, size = 1) {
     this.one(p, v, this.e.u.uT.value + wait, life, [3.4, 3.6, 4.2], [1.6, 2.2, 4], size, 4);
   }
+  // What is in the sky goes out.
+  douse() {
+    const T = this.e.u.uT.value, [a, b] = this.a;
+    if (T >= this.last) return;
+    for (let i = 0; i < MAX; i++) b.setW(i, a.getW(i) > T ? 1e-3 : Math.min(b.getW(i), T - a.getW(i) + 0.3));
+    this.last = T + 0.3;
+    this.dirty = true;
+  }
   flush() {
     this.mesh.visible = this.e.u.uT.value < this.last;
     if (!this.dirty) return;

@@ -190,10 +190,10 @@ export class Wonders {
     const n = 2 * Math.round(6 + o.big * 5) + 1;
     this.flown = { t: 0, s: o.s, moon: o.moon, eye: 0 };
     this.birds = Array.from({ length: n }, (_, i) => {
-      const side = i % 2 ? 1 : -1, r = Math.ceil(i / 2), a = rand() * 6.28;
+      const side = i % 2 ? 1 : -1, r = Math.ceil(i / 2);
       return {
         b: newBird({ size: 0.01, cell: i % 4, beat: rand() * 6, tint: [1, 0.9, 0.7], glow: 0.2 }),
-        t: 0, late: r * 0.035 + rand() * 0.12, v: [0, 0, 0], at: [Math.cos(a) * (2.6 + rand() * 3) + o.x, Math.sin(a) * (1.4 + rand() * 1.6) + o.y, 2 + rand() * 6],
+        t: 0, late: r * 0.035 + rand() * 0.12, v: [0, 0, 0], at: [side * (3.8 + rand() * 4) + o.x, rand() * 2.8 - 0.4 + o.y, 3 + rand() * 7], // up from either side of the crane, which stays free
         // Behind the first of them, in two lines.
         lane: [side * r * 2.05 + (rand() - 0.5) * 0.6, 0.9 + r * 0.34 + (rand() - 0.5) * 0.9, -r * 0.95 + (rand() - 0.5) * 0.7],
       };

@@ -398,7 +398,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         if (to === "ten") {
           // Out above the clouds: something is swimming in them.
           flight.whaleUp(3, 1);
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, 700));
         }
         if (!alive.current) return;
         setBetween(false);
@@ -413,7 +413,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     await flight.door("asa");
     if (!alive.current) return;
     timer.current = setTimeout(done, flight.finale(plain(said)) * 1000);
-    spell.current = setTimeout(() => void sayText(said), 4300);
+    spell.current = setTimeout(() => void sayText(said), 3400);
     skip.current = done;
   }
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
