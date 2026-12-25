@@ -20,7 +20,7 @@ export type Hand = { current: ((k: Pane | null) => void) | null }; // what a fin
 // The towers for a card, put up while the sentence before it is still being said.
 export const pose = (flight: Flight, card: Play, voice: boolean, id: string) => {
   const { keys, labels } = signs(card, voice, id);
-  flight.ask(labels, { keys, blank: voice && !(card.word && card.tail), id, plain: readTaught().n < 4 });
+  flight.ask(labels, { keys, blank: voice && !(card.word && card.tail), id });
 };
 // The windows and what is on them. Where only the meaning is given, its own row doesn't tell which verb it is.
 function signs(card: Play, voice: boolean, id: string): { keys: Pane[]; labels: Partial<Record<Pane, string>> } {
@@ -109,7 +109,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     let raf = 0, t: ReturnType<typeof setTimeout> | undefined;
     const t0 = performance.now(), look = () => {
       if (!flight.legible && performance.now() - t0 < 3500) return void (raf = requestAnimationFrame(look));
-      const read = readMs(card) + (ghost ? 1300 : 0);
+      const read = ghost ? Math.max(readMs(card) + 1300, 2000) : readMs(card);
       if (ghost) hidOnce();
       upAt.current = performance.now();
       goAt.current = upAt.current + read;

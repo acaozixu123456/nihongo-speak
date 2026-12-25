@@ -220,6 +220,7 @@ void main(){
   { vec2 q=vA.xy*255.; if(q.x<127.){ vec2 u=q/110.; vec2 fw=fwidth(u)+1e-5; vec2 a=min(u,1.-u)/fw; ed=min(a.x,a.y); }
     else { vec2 u=(q-145.)/110.; float w=1.-u.x-u.y; ed=min(min(u.x/(fwidth(u.x)+1e-5),u.y/(fwidth(u.y)+1e-5)),w/(fwidth(w)+1e-5)); } }
   float edge=(1.-smoothstep(.2,1.5,ed))*exp(-dist*.018);
+  if(uRip>0.) edge*=.3;
   if(!leaf) base*=1.+edge*.42;
   // Not yet opened: a blank sheet in the dusk.
   float open=smoothstep(.2,.9,vK);
@@ -236,7 +237,7 @@ void main(){
   float em=vC.a; float fl=uStill>.5?1.:.93+.07*sin(uT*7.+vL.x*3.)*sin(uT*4.3+vL.z);
   c+=vC.rgb*vC.rgb*em*em*AIR(i).y*fl*smoothstep(.6,1.,vK);
   // On what hangs over the water plays the light that it throws back.
-  if(uRip>0.&&n.y<-.2){ float q=sin(vW.x*1.5+uT*.9+2.2*sin(vW.z*1.3-uT*.7))*sin(vW.z*1.9-uT*.8+2.2*sin(vW.x*1.1+uT*.5)); float ca=1.-abs(q); ca*=ca; ca*=ca; c+=(base*2.6+.012)*LAMP(i).rgb*ca*ca*uRip*smoothstep(-.2,-.75,n.y); }
+  if(uRip>0.&&n.y<-.2){ float q=sin(vW.x*1.5+uT*.9+2.2*sin(vW.z*1.3-uT*.7))*sin(vW.z*1.9-uT*.8+2.2*sin(vW.x*1.1+uT*.5)); float ca=1.-abs(q); ca*=ca; c+=(base*.55+.02)*LAMP(i).rgb*ca*uRip*smoothstep(-.2,-.75,n.y); }
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); float sd=sqrt(d2);
   c+=base*uStarC.rgb*uStar.w/(1.+d2*.055)*(leaf?.75:.35+.65*max(dot(n,e/sd),0.));
   e=uBurst.xyz-vW; d2=dot(e,e); sd=sqrt(d2);
@@ -533,7 +534,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v
   // Thin paper: what falls on the far side shines through.
   vec3 c=base*(amb*1.25+KEY(i).rgb*(smoothstep(-.2,1.,nl)+.55*smoothstep(.0,1.,-nl))+LAMP(i).rgb*.05);
   c+=base*vT.rgb*vH.z*(.55+.45*abs(dot(n,v)));
-  vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.5+vT.rgb*.12*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
+  vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.14+vT.rgb*.05*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
   float fr=pow(max(1.-abs(dot(n,v)),0.),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
   // Against the first sun white paper is lost, so there it is seen from its shaded side.
   c*=mix(vec3(1.),vec3(.60,.25,.36),smoothstep(.8,1.05,KEY(i).r));

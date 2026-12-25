@@ -619,6 +619,7 @@ export class Flight {
     const view = going || plain ? null : this.another();
     this.staged = going ? (["water", "peak", "front"] as const)[up] : (view?.stage ?? "front");
     this.bag.near = view?.near ?? "";
+    this.faces = flip ? -1 : 1;
     next.place(this.staged, flip, o.keys, Math.random() < 0.5);
     this.rack = next;
     this.frame();
@@ -656,6 +657,8 @@ export class Flight {
   }
   protected staged: StageId = "front";
   protected looked = 0;
+  protected askew = 0;
+  protected faces = 1; // to which side: towards the middle of the page
   // From where the next question is looked at: each country has its own places, and all have their turn before one comes again.
   protected another() {
     const c = this.staging ?? this.place, all = VIEWS[c], b = this.bag;
@@ -736,6 +739,9 @@ export class Flight {
   get legible() {
     if (!this.rack.live || this.rack.veiled || this.wonders?.leaps || this.e.lens.fade > 0.25 || (this.mode !== "seek" && this.mode !== "hang")) return false;
     if (this.breath?.stops.length) return !this.breath.back && (!this.breath.move || this.breath.move.t > this.breath.move.T * 0.84);
+    // What stands in the water itself is still before the windows from further away.
+    const n = this.nears[this.racks.indexOf(this.rack)];
+    if (n.stands && n.group.visible && this.rack.s - this.hold - this.s + this.behind > 1.2) return false;
     return this.mode === "hang" || (this.rack.up > (this.quickly ? 0.5 : 0.9) && this.hold / (this.rack.s - this.s + this.behind) > (this.quickly ? 0.55 : 0.66));
   }
   // Which question the towers ahead are for.
@@ -2687,11 +2693,13 @@ export class Flight {
       }
     } else if (this.breath?.run) this.breathing(dt);
     else if (this.mode === "seek" || this.mode === "hang") {
+      // Where a gate has to be reached before the windows are free, it goes there faster.
+      const soon = ["bridge", "gate", "torii"].includes(this.bag.near);
       const held = this.breath?.stops.length ? this.breath.from : null, left = held ? held.s - this.s : this.rack.s - this.hold + this.ahead - this.s;
-      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : 2.1), -7, this.quickly ? 150 : this.landing ? 80 : this.steps ? 58 : 50), this.quickly ? 24 : 6, dt);
+      this.vs = near(this.vs, clamp(left * (this.quickly ? 9 : soon ? 3.4 : 2.1), -7, this.quickly ? 150 : this.landing ? 80 : this.steps ? 58 : soon ? 66 : 50), this.quickly ? 24 : soon ? 9 : 6, dt);
       this.s += this.vs * dt;
       if (left < 1.2) this.mode = "hang";
-      this.want = { x: Math.sin(this.now * 0.8) * 0.35 - this.leftward * 3, y: (held?.y ?? this.sill) - (this.quickly ? 0.3 : 0) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
+      this.want = { x: Math.sin(this.now * 0.8) * 0.35 - this.leftward * 3 + this.faces * ({ ridge: 1.1, boat: -0.8 }[this.bag.near] ?? 0), y: (held?.y ?? this.sill) - (this.quickly ? 0.3 : 0) + Math.sin(this.now * 1.25) * 0.2 + (this.weighing ? 0.5 : 0) };
       this.x = near(this.x, this.want.x, this.quickly ? 9 : 3, dt);
       this.y = near(this.y, this.want.y, this.quickly ? 9 : 3, dt);
     } else if (this.mode === "dash" && this.dash) this.dashing(dt);
@@ -2728,7 +2736,9 @@ export class Flight {
     h.z = Z;
     // While it waits it is what the eye rests on after the windows, so it comes a little nearer.
     if (!lead) h.size = near(h.size, stands ? (this.quickly ? 1.36 : 2.5) : 0.98, stands ? 2 : 6, dt);
-    h.yaw = head * 1 - clamp(this.vx * 0.05, -0.6, 0.6);
+    // Waiting it stands a little askew, so that its head and its neck are seen.
+    this.askew = near(this.askew, stands && !this.quickly && !this.breath ? this.faces * 0.5 : 0, stands ? 2.2 : 7, dt);
+    h.yaw = head * 1 - clamp(this.vx * 0.05, -0.6, 0.6) + this.askew;
     h.pitch = clamp(this.vy * 0.07, -0.5, 0.6) + (this.mode === "hang" ? 0.16 : 0) - fast * 0.1 + (this.steps ? Math.atan((this.alt(this.s + 2) - this.alt(this.s - 2)) / 4) * 0.9 : 0);
     h.roll = clamp(-this.vx * 0.13, -1.1, 1.1) + this.spin;
     if (lead) {
@@ -2765,7 +2775,7 @@ export class Flight {
     this.racks.forEach((r, i) => {
       r.update(dt);
       this.boughs[i]?.step(this.s - this.behind, dt);
-      this.nears[i]?.step(-this.camP.z, dt, (this.mode === "seek" || this.mode === "hang") && r === this.rack && r.s - this.hold - this.s + this.behind < 5);
+      this.nears[i]?.step(-this.camP.z, dt);
       // What spans the way, or stands where a tower comes up, folds down to make room for it.
       const c = u.uClear.value[i];
       c.w = r.live ? Math.min(1, c.w + dt * 2.4) : this.s > c.y || this.s < c.x - 60 ? 0 : c.w;
@@ -2831,8 +2841,16 @@ export class Flight {
     const s = d.s0 + (sE - d.s0) * a;
     this.vs = clamp((s - this.s) / Math.max(dt, 1e-4), 0, 120);
     this.s = s;
-    this.x = d.x0 + (seat.x - d.x0) * q;
-    this.y = d.y0 + (seat.y - 0.12 - d.y0) * q;
+    let tx = seat.x, ty = seat.y - 0.12;
+    const h = this.hoop;
+    if (h?.from && !d.bump) {
+      // On the line from the glass to the window, where nothing that stands close by can hide it.
+      const u = clamp((s - d.c0) / Math.max(1, h.s - d.c0), 0, 1), [wx] = this.world(h.s, h.x, 0);
+      tx = h.from.x + (wx - h.from.x) * u - wayX(-s);
+      ty = h.from.y + (ty - h.from.y) * u;
+    }
+    this.x = d.x0 + (tx - d.x0) * q;
+    this.y = d.y0 + (ty - d.y0) * q;
     if (!d.bump && d.o.grade === "fast" && k < 0.9) this.spin = k * 6.283 * (seat.x < 0 ? 1 : -1) - (k > 0.89 ? 6.283 : 0);
     if (k < 1) return;
     const p = r.where(d.key);
@@ -3034,10 +3052,11 @@ export class Flight {
     this.camL.y = near(this.camL.y, ly, stand && this.quickly ? 20 : level ? 5 : 2.8, dt);
     this.camL.z = lz;
     if (Math.abs(this.camL.x - lx) > 30) this.camL.x = lx;
-    // On a right answer we go through the same ring as the crane does.
+    // On a right answer we go through the same ring as the crane does, slowly past what is close by.
+    const close = this.nears[this.racks.indexOf(this.rack)];
     const h = this.hoop;
     if (h) {
-      h.w = h.past ? Math.max(0, h.w - dt * (this.quickly ? 16 : 2.3)) : Math.min(1, Math.max(h.w, ease(clamp(((this.dash ? this.dash.t / this.dash.T : 1) - 0.2) / 0.72, 0, 1))));
+      h.w = h.past ? Math.max(0, h.w - dt * (this.quickly ? 16 : 2.3)) : Math.min(1, Math.max(h.w, ease(clamp(((this.dash ? this.dash.t / this.dash.T : 1) - 0.2) / 0.72, 0, 1)) ** (close.group.visible ? 1.4 : 1)));
       if (sc > h.s + 0.8) h.past = true;
       const w = h.past ? ease(h.w) : h.w, [hx] = this.world(sc, h.x, 0), [gx] = this.world(sc + ahead, h.x * 0.75, 0);
       if (h.from && !h.past && this.dash) {
@@ -3098,11 +3117,13 @@ export class Flight {
     this.e.cam.updateProjectionMatrix();
     this.shift(stand, dt, flown ? after : null);
     // The sheet has more on it than before, or less: what stands close by moves with the towers.
-    const close = this.nears[this.racks.indexOf(this.rack)], look = this.per * 7 + this.foot + this.W * 3;
+    const look = this.per * 7 + this.foot + this.W * 3;
     if (hang && !flown && close.group.visible && Math.abs(look - this.looked) > 0.5) {
       this.looked = look;
       close.fit(this.outlook());
     }
+    if (this.mode === "seek") close.ride(this.camP.x, this.camP.y, sc, (this.camL.x - this.camP.x) / Math.min(-1, this.camL.z - this.camP.z));
+    else close.alight(flown);
   }
 
   // For the tests: what is going on.
