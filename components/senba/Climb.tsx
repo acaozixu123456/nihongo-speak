@@ -102,7 +102,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     let raf = 0;
     const t0 = performance.now(), look = () => {
       const t = performance.now() - t0;
-      if (!(flight.posed === `climb${k + 1}` && flight.legible && t > 700) && t < 6000) return void (raf = requestAnimationFrame(look));
+      if (!(flight.posed === `climb${k + 1}` && flight.legible && t > 500) && t < 6000) return void (raf = requestAnimationFrame(look));
       missed.current = helped.current = false;
       setAt(null);
       setMade(null);
@@ -123,11 +123,11 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     let gone = false;
     from.current = performance.now();
     void (async () => {
-      const least = wait(2500);
+      const least = wait(1700);
       flight.linger(true);
-      await wait(650);
+      await wait(450);
       if (gone) return;
-      void wait(600).then(() => !gone && snipNow.current === "come" && cutting("told"));
+      void wait(450).then(() => !gone && snipNow.current === "come" && cutting("told"));
       await tell(of);
       await least;
       if (gone) return;
@@ -149,13 +149,14 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
         have.current = n;
         // The voice goes on while the next is asked already.
         said = tell(n);
-        await wait(850);
+        await wait(520);
         if (gone) return;
       }
-      await said;
+      // What is still being said goes on on the way down.
+      await Promise.race([said, wait(500)]);
       if (gone) return;
       flight.alike(false);
-      await wait(620);
+      await wait(300);
       if (!gone) dive();
     })();
     // Through the clouds the page goes on: what comes next is asked on the way down.

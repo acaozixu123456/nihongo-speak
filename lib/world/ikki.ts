@@ -209,8 +209,9 @@ export class Ikki {
   }
   // From where it is looked at.
   private over(q: Set3, page: Page): Eye {
-    const { sea, wide } = this.laid(page);
-    return { p: plus(plus(q.o, [0, 1, 0], EYE + Math.sin(this.now * 0.9) * 0.05), q.right, this.lean), yaw: q.yaw, pitch: 0, lx: wide ? page.slide : 0, ly: (2 * sea) / page.H - 1, fov: page.fov, roll: 0 };
+    const { sea, wide, per } = this.laid(page), last = (FAR[q.list.length - 1] * this.focal(page)) / per;
+    // With every window it draws a little to the side, about the last of them, and what stands one behind the other comes apart.
+    return { p: plus(plus(q.o, [0, 1, 0], EYE + Math.sin(this.now * 0.9) * 0.05), q.right, this.lean), yaw: q.yaw - Math.atan(this.lean / last), pitch: 0, lx: wide ? page.slide : 0, ly: (2 * sea) / page.H - 1, fov: page.fov, roll: 0 };
   }
   // Where the crane waits: over the water below them.
   private rest(q: Set3, page: Page): P3 {
@@ -234,6 +235,7 @@ export class Ikki {
   }
   // All of them: off. Seconds until each of the windows bursts. beat: so long from one to the next.
   fly(page: Page, first: number, beat: number): number[] {
+    this.lean = 0; // the next are looked at from the middle again
     const q = this.sets[this.i], n = q.towers.length, last = this.i + 1 >= this.words.length, hits = q.towers.map((_, i) => first + beat * i);
     const ways = q.towers.flatMap((r, i) => this.gate(r, q.keys[i])), fwd: P3 = [Math.sin(this.eye.yaw), 0, -Math.cos(this.eye.yaw)], f = q.towers[0], up = Math.atan2(ways[0][0][1] - this.p[1], apart(this.p, ways[0][0]));
     const reach = apart(q.o, ways[n * 2 - 1][0]), next = last ? null : this.sets[this.i + 1] ?? (this.sets[this.i + 1] = this.set3(this.i + 1, q.s + reach + 74));
@@ -270,7 +272,7 @@ export class Ikki {
     const q = this.sets[this.i];
     if (!this.ride && q) {
       const e = this.over(q, page);
-      this.lean = near(this.lean, (Math.min(q.keys.length, 2) - 1) * 0.7, 3, dt);
+      this.lean = near(this.lean, Math.min(q.keys.length, 2) * 1.9, 3.4, dt);
       this.eye = e;
       this.yaw = e.yaw;
       this.pitch = 0;
@@ -357,8 +359,9 @@ export class Ikki {
     }
     const f = q.towers[0], ways = q.keys.flatMap((k, i) => this.gate(q.towers[i], k)), next = q.towers[n];
     if (next) {
-      const d: P3 = [Math.sin(next.way), 0, -Math.cos(next.way)];
-      ways.push([plus(next.where("e"), d, -9 * next.g), d]);
+      // At the next of them it waits on the water at its foot: beside a window it would seem to mean that one.
+      const d: P3 = [Math.sin(next.way), 0, -Math.cos(next.way)], foot = plus([next.at.x, 0, next.at.z], d, -5.5 * next.g);
+      ways.push([[foot[0], 0.5 * next.g, foot[2]], d]);
     }
     const line = new Course([[this.p, [Math.sin(f.way), 0, -Math.cos(f.way)]], ...ways]);
     if (n === 1 && !this.tip) this.tip = 1;

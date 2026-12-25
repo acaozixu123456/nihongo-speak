@@ -19,7 +19,7 @@ export class Engine {
   readonly mirrorCam = new THREE.PerspectiveCamera();
   // Shared by every material.
   readonly u = {
-    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uT: { value: 0 }, uBend: { value: 1 }, uCam: { value: new THREE.Vector3() },
+    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uFlood: { value: 0 }, uT: { value: 0 }, uBend: { value: 1 }, uCam: { value: new THREE.Vector3() },
     uSkyA: { value: null as THREE.Texture | null }, uSkyB: { value: null as THREE.Texture | null }, uPaper: { value: null as THREE.Texture | null }, uWaves: { value: null as THREE.Texture | null },
     uClip: { value: 0 }, uFront: { value: 1e9 }, uSpan: { value: 46 }, uWind: { value: 1 }, uWave: { value: new THREE.Vector3() },
     uStar: { value: new THREE.Vector4(0, -99, 0, 0) }, uStarC: { value: new THREE.Vector4(1, 0.8, 0.5, 0) },
@@ -32,11 +32,11 @@ export class Engine {
     uEye: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, // where the windows are looked at from, and how far off
     uSill: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, // and they, as they lie in the picture there: left, right, lowest; how far back the last stands, in times of that way, 0 for none
     uPeak: { value: new THREE.Vector4(0, 1, 1, 0) }, // where a mountain comes up: along, its reach to the sides and along, how much
-    uWay: { value: new THREE.Vector4() }, uOpen: { value: 0 }, // the line that is flown to a window and out behind it, and how far what stands on it has folded away
+    uWay: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uVoid: { value: new THREE.Vector2(-1e9, -1e9) }, uBow: { value: new THREE.Vector4() }, // the line that is flown to a window and out behind it, and how far what stands on it has folded away
     uGap: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uGapOn: { value: 0 }, uHush: { value: 0 }, // how far the sky steps back behind the towers
-    uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
+    uOther: { value: 0 }, uSplit: { value: 0 }, uRiver: { value: 0 }, uInv: { value: new THREE.Matrix4() },
   };
-  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1 };
+  lens = { boost: 0, fade: 0, fadeC: new THREE.Color(1, 1, 1), dull: 0, exp: 1, moon: 0, other: 0 }; // moon: how near sun or moon has been drawn, 0 to 1; other: how far the water shows the second light instead of the first
   scale = 1; // of the full resolution
   private main!: THREE.WebGLRenderTarget;
   private mirror!: THREE.WebGLRenderTarget;
@@ -279,6 +279,18 @@ export class Engine {
   // Too far off to be missed in the water.
   notMirrored: THREE.Object3D[] = [];
   render() {
+    if (this.lens.moon <= 0) return this.make();
+    // Drawn near: larger, further to the middle, and not so sharp a light any more.
+    const P = this.u.P.value, k = this.lens.moon, was = P.slice(16, 24), full = P[23] > 0.5, r = Math.max(P[19] * 1.25, full ? 0.25 : 0.1), x = P[16] * (1 - 0.75 * k), y = P[17] + ((full ? 0.3 : 0.17) - P[17]) * k * 0.8, top = Math.max(P[20], P[21], P[22]);
+    P[16] = x;
+    P[17] = y;
+    P[18] = -Math.sqrt(Math.max(0.01, 1 - x * x - y * y));
+    P[19] += (r - P[19]) * k;
+    for (let i = 20; i < 23; i++) P[i] *= 1 + (Math.min(1, (full ? 1.15 : 2.2) / top) - 1) * k;
+    this.make();
+    P.set(was, 16);
+  }
+  private make() {
     const { gl, cam, u } = this;
     gl.info.reset();
     this.bake();
@@ -293,6 +305,7 @@ export class Engine {
       m.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
       m.matrixWorld.multiplyMatrices(this.R, cam.matrixWorld);
       m.matrixWorldInverse.copy(m.matrixWorld).invert();
+      u.uOther.value = this.lens.other;
       const y = u.uCam.value.y;
       u.uClip.value = 1;
       u.uCam.value.y = -y;
@@ -307,7 +320,12 @@ export class Engine {
       gl.setRenderTarget(this.mirror);
       gl.clear();
       this.onMirror?.(true);
+      const P = u.P.value, k = this.lens.other, n = PAL_N * 4, was = k > 0 ? P.slice(0, n) : null, sky = u.uSkyA.value;
+      if (k > 0) for (let i = 0; i < n; i++) P[i] += (P[n + i] - P[i]) * k;
+      if (k > 0.5) u.uSkyA.value = this.skies[1].texture;
       gl.render(this.scene, m);
+      if (was) P.set(was, 0);
+      u.uSkyA.value = sky;
       this.onMirror?.(false);
       this.water.visible = true;
       this.drift.visible = d;
@@ -321,6 +339,7 @@ export class Engine {
     gl.setRenderTarget(this.main);
     gl.clear();
     gl.render(this.scene, cam);
+    if (this.snaps) this.develop();
 
     // The lens: light spills, the sun throws rays.
     const { down, up, rays, lens } = this.fx;
@@ -366,6 +385,19 @@ export class Engine {
     this.after?.();
     // What is still to be seen in the thick of a cloud.
     if (this.over && this.lens.fade > 0.01 && this.over.on) this.over.draw(this.gl, cam, this.lens.fade);
+  }
+  // What is seen now, kept as a photograph.
+  shot: THREE.WebGLRenderTarget | null = null;
+  private snaps = false;
+  snap() {
+    this.snaps = true;
+    this.shot?.dispose();
+    this.shot = null;
+  }
+  private develop() {
+    this.snaps = false;
+    this.shot = new THREE.WebGLRenderTarget(this.main.width, this.main.height, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false });
+    this.copy(this.main, this.shot, 1);
   }
   over: { on: boolean; draw(gl: THREE.WebGLRenderer, cam: THREE.Camera, k: number): void } | null = null;
   private cp?: THREE.ShaderMaterial;

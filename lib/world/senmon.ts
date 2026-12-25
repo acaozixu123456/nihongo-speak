@@ -21,7 +21,7 @@ const GAP = 48; // from one wall of doors to the next
 const STEP = 3.7; // and from gate to gate
 const EACH = Math.round(GAP / STEP);
 const ROWS = 3; // after so many walls the gates leave off, and one is out on the open lake
-const OPEN = 15, AFTER = 3; // so many gates are missing there, and so many stand behind the last wall before it
+const OPEN = 20, AFTER = 3; // so many gates are missing there, and so many stand behind the last wall before it
 const LOW = 1.2, ROW = 3.36; // where the lowest doors begin, and how far one row is above the other
 const HALF = 7.9; // from the middle to the posts
 const POST = 0.72;
@@ -371,12 +371,31 @@ type Page = { W: number; H: number; sheet: number; tan: number; fov: number };
 const EYE = 5.8; // how high the glass is while one reads
 const bump = (x: number) => (x < 0 ? smooth(-21, -2.5, x) : 1 - smooth(1, 19, x));
 const soft = (x: number) => x * x * (3 - 2 * x);
-// Out on the open lake, never twice the same way: so far aside, so far up, and so far down or up the eyes.
-const LAKES = [
-  { wide: 13, up: 2.6, tilt: 0, v: 34 },
-  { wide: 6, up: 17, tilt: -0.3, v: 36 },
-  { wide: 19, up: -3.7, tilt: 0.05, v: 40 },
-  { wide: 9, up: 8, tilt: -0.12, v: 34 },
+// Out on the open lake one looks with other eyes each time: from the side, along all of them; from the water, up at them; from
+// high above, where the stars lie in the lake; and from ahead, to see the crane come out of them and fly past.
+// Where the glass is and what it looks at: along the way, aside and up. k: to which side there is more room.
+type View = { c: number; a: number; b: number; k: number; u: number; s: number; x: number; y: number };
+type Shot = {
+  v: number; // how fast
+  from: number; // so much of the way it takes to get there; 0: at once, it is another glass
+  till: number; // and from here on it is on its way back
+  fov: number;
+  roll: number;
+  eye: (q: View) => P3;
+  to: (q: View) => P3;
+  crane?: P3; // from the glass: how far, how far to that side, how far up. Without: on its way
+};
+const SHOTS: Shot[] = [
+  { v: 38, from: 0.36, till: 0.56, fov: 0, roll: 0.13, eye: (q) => [q.c + 4, 31 * q.k, 3.2], to: (q) => [q.c + 60, -3 * q.k, 8.5], crane: [12.5, 1.6, -1.5] },
+  { v: 33, from: 0.3, till: 0.7, fov: 12, roll: 0, eye: (q) => [q.c, -3.6 * q.k, 0.75], to: (q) => [q.c + 40, 0, 11], crane: [12, -1.8, 3.4] },
+  { v: 38, from: 0.38, till: 0.58, fov: 4, roll: 0.05, eye: (q) => [q.c + 2, 13 * q.k, 44], to: (q) => [q.b + 20 - 12 * q.u, 0, 0], crane: [15, 1.4, -15] },
+  {
+    v: 30, from: 0, till: 0.62, fov: 0, roll: 0, eye: (q) => [q.a + 46, 11 * q.k, 2.5],
+    to: (q) => {
+      const w = smooth(0.12, 0.42, q.u);
+      return [q.a - 6 + (q.s - q.a + 6) * w, q.x * w, 8.5 + (q.y + 2.6 - 8.5) * w];
+    },
+  },
 ];
 const OUT = 34, UP = 19, ASIDE = 46, DOWN = 0.12; // so far beyond the last gate, so high and so far to the side the glass is when it looks at all of them
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
@@ -602,10 +621,10 @@ export class Senmon {
     const open = this.rests.some((r) => !r.seen && r.a < this.c + 120) ? 1 : clamp((G.reach.value - this.c - 20) / 100, 0.16, 1); // never faster than they come up
     let to = next ? next.s - this.hold : this.c + 60, vmax = next ? 88 + Math.min(20, this.i * 2) : 46, k = 3.7;
     // Out on the open lake there is time to look: it swings out to the side, and in again before the first gate.
-    const lake = this.rests.find((r) => this.c > r.a - 3 && this.c < r.b - 9), u = lake ? (this.c - lake.a + 3) / (lake.b - lake.a - 6) : 0, wing = Math.sin(Math.PI * u) ** 2;
-    const way = LAKES[lake ? this.rests.indexOf(lake) % LAKES.length : 0], WIDE = way.wide, over = way.up * wing;
-    if (lake) {
-      vmax = way.v;
+    const lake = this.rests.find((r) => this.c > r.a - 3 && this.c < r.b - 9), u = lake ? (this.c - lake.a + 3) / (lake.b - lake.a - 6) : 0, shot = lake ? SHOTS[this.rests.indexOf(lake) % SHOTS.length] : null;
+    const other = shot && !this.back && !this.above ? soft(shot.from ? smooth(0, shot.from, u) : 1) * (1 - soft(smooth(shot.till, 1, u))) : 0;
+    if (lake && shot) {
+      vmax = shot.v;
       if (!this.wide) {
         const at = (s: number) => this.gates.spot(s)[0];
         this.wide = (at(lake.b) - (at(lake.a) + at(lake.b + 70)) / 2 > 0 ? 1 : -1) * (this.rests.indexOf(lake) % 2 ? -1 : 1);
@@ -629,8 +648,6 @@ export class Senmon {
       dx += q.x * d;
       dy += (q.y - EYE) * d;
     }
-    x += this.wide * WIDE * wing;
-    y += over;
     // Looking back it is in the middle of the way, and turns to the post that is meant.
     this.turnTo = (B && this.c > (last?.s ?? 0) + 10) || (this.above && !this.leaving) ? 1 : 0;
     this.round = clamp(this.round + (Math.sign(this.turnTo - this.round) * dt) / 1.15, Math.min(this.round, this.turnTo), Math.max(this.round, this.turnTo));
@@ -645,7 +662,7 @@ export class Senmon {
     const p = h.world(this.c, x + this.cx, y + Math.sin(this.now * 0.9) * 0.06), [ax, , az] = h.world(this.c + this.hold, x * 0.25, 0), [bx, , bz] = h.world(this.c - 20 - 100 * T, this.aim, 0);
     const yf = Math.atan2(ax - p[0], p[2] - az), yb = Math.atan2(bx - p[0], p[2] - bz), half = Math.atan2(Math.sin(yb - yf - Math.PI), Math.cos(yb - yf - Math.PI)) + Math.PI;
     const fast = clamp((this.v - 24) / 70, 0, 1) * (1 - T);
-    const eye: Eye = { p, yaw: yf + half * R, pitch: (clamp(dy * 0.34, -0.3, 0.3) + way.tilt * wing) * (1 - R) + 0.05 * R - DOWN * T, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off) * (1 - T), fov: page.fov + 17 * fast, roll: (clamp(-dx * 0.16, -0.16, 0.16) + this.wide * 0.11 * Math.sin(2 * Math.PI * u)) * (1 - R) };
+    const eye: Eye = { p, yaw: yf + half * R, pitch: clamp(dy * 0.34, -0.3, 0.3) * (1 - R) + 0.05 * R - DOWN * T, lx: lx * (1 - R * 0.6) * (1 - off), ly: (ly * (1 - R) + 0.2 * R) * (1 - off) * (1 - T), fov: page.fov + 17 * fast, roll: clamp(-dx * 0.16, -0.16, 0.16) * (1 - R) };
     if (this.came < 1) {
       const u = this.came * this.came * (3 - 2 * this.came), a = this.from, mixed = (q: number, r: number) => q + (r - q) * u;
       // The glass that was handed over goes on along the way with ours until it is ours.
@@ -654,6 +671,8 @@ export class Senmon {
     } else this.eye = eye;
     // ---- The crane ----
     const w = this.list.find((q) => !q.torn && q.s > this.s - 6), was = this.s;
+    if (this.plain) ({ s: this.s, x: this.x, y: this.y } = this.plain);
+    if (other > 0.03) hand = null; // there is nothing to steer at, and what the finger is on is another place now
     // On the line from the glass to a door it is seen before that door, however far from it it still is.
     const line = (tx: number, ty: number, s: number) => {
       const u = clamp((this.s - this.c) / Math.max(1, s - this.c), 0, 1), gx = x + this.cx;
@@ -688,14 +707,13 @@ export class Senmon {
     } else {
       // Before the wall it goes where the finger is; let alone, it waits low, between the doors.
       // Let alone it is low over the water, below the doors and before them, where it covers none.
-      const idle = !hand && !!w && !R && !off, lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, low = 1 + Math.max(0, over) * 0.8, foot = (y - low) / Math.tan(Math.atan((0.84 - eye.ly) * Math.tan((eye.fov * Math.PI) / 360)) - way.tilt * wing);
-      const swung = x - this.wide * WIDE * wing * 0.75 * Math.min(1, foot / this.hold); // out on the lake: where the glass looks
-      const free = hand ?? (w ? { x: swung + this.cx + Math.sin(this.now * 0.8) * 0.3, y: low + Math.sin(this.now * 1.7) * 0.14 } : { x: 0, y: 3.5 + Math.sin(this.now * 1.1) * 0.4 });
+      const idle = !hand && !!w && !R && !off, lead = (17 - 4.5 * fast) * (1 - off) + 7.6 * off, low = 1, foot = (y - low) / ((0.84 - eye.ly) * Math.tan((eye.fov * Math.PI) / 360));
+      const free = hand ?? (w ? { x: x + this.cx + Math.sin(this.now * 0.8) * 0.3, y: low + Math.sin(this.now * 1.7) * 0.14 } : { x: 0, y: 3.5 + Math.sin(this.now * 1.1) * 0.4 });
       const aim = Math.min(this.c + (idle ? clamp(foot, 8, 30) : lead), w ? w.s - 3.2 : 1e9);
       // It keeps its place before the glass, wherever that goes, and moves from there.
       const gx = x + this.cx - this.gx, gy = y - this.gy, q = hand ? 24 : 4.5;
-      this.x = near(this.x + gx, clamp(free.x, -7.4 - WIDE * wing, 7.4 + WIDE * wing), q, dt);
-      this.y = near(this.y + gy, clamp(free.y, 0.8, TOP + 0.6 + Math.max(0, over)), q, dt);
+      this.x = near(this.x + gx, clamp(free.x, -7.4, 7.4), q, dt);
+      this.y = near(this.y + gy, clamp(free.y, 0.8, TOP + 0.6), q, dt);
       // So far before the glass, whatever that does.
       this.s = this.c + near(this.s - this.c + this.v * dt, aim - this.c, 6, dt);
     }
@@ -710,15 +728,31 @@ export class Senmon {
       o.l = near(o.l, to.l + Math.sin(this.now * 0.7) * 0.3, f, dt);
       o.h = near(o.h, to.h + Math.sin(this.now * 1.1) * 0.25, f, dt);
       const gx = e.p[0] + sn * o.d + cs * o.l, gz = e.p[2] - cs * o.d + sn * o.l;
-      // Told by how far along the way that is, and how far aside.
-      let s = -gz;
-      for (let i = 0; i < 4; i++) {
-        const [ax, , az] = h.world(s, 0, 0), m = wayD(-s), n = Math.hypot(1, m);
-        this.x = (gx - ax - (gz - az) * m) / n;
-        s += (-(gz - az) - (gx - ax) * m) / (n * n);
-      }
-      this.s = s;
+      [this.s, this.x] = this.along(gx, gz);
       this.y = Math.max(0.8, e.p[1] + o.h);
+    }
+    // Out on the open lake: the other glass, and the crane at its place before it.
+    this.plain = null;
+    if (lake && shot && other > 0) {
+      this.plain = { s: this.s, x: this.x, y: this.y };
+      const q: View = { c: this.c, a: lake.a, b: lake.b, k: this.wide, u, ...this.plain }, e = this.eye, E1 = h.world(...shot.eye(q)), T1 = h.world(...shot.to(q));
+      const mix = (from: number, to: number) => from + (to - from) * other, dx = T1[0] - E1[0], dz = T1[2] - E1[2], yaw = Math.atan2(dx, -dz), turn = Math.atan2(Math.sin(yaw - e.yaw), Math.cos(yaw - e.yaw));
+      this.eye = {
+        p: [mix(e.p[0], E1[0]), mix(e.p[1], E1[1] + Math.sin(this.now * 0.9) * 0.05), mix(e.p[2], E1[2])],
+        yaw: e.yaw + turn * other,
+        pitch: mix(e.pitch, Math.atan2(T1[1] - E1[1], Math.hypot(dx, dz))),
+        lx: e.lx * (1 - other),
+        ly: mix(e.ly, 0.06),
+        fov: mix(e.fov, page.fov + shot.fov),
+        roll: (e.roll ?? 0) + this.wide * shot.roll * Math.sin(2 * Math.PI * u),
+      };
+      if (shot.crane) {
+        const [d, l, up] = shot.crane, side = l * this.wide + Math.sin(this.now * 0.8) * 0.5, sn = Math.sin(yaw), cs = Math.cos(yaw);
+        const [s, x] = this.along(E1[0] + sn * d + cs * side, E1[2] - cs * d + sn * side);
+        this.s = mix(this.s, s);
+        this.x = mix(this.x, x);
+        this.y = Math.max(0.8, mix(this.y, E1[1] + up + Math.sin(this.now * 1.5) * 0.25));
+      }
     }
     this.gx = x + this.cx;
     this.gy = y;
@@ -772,7 +806,7 @@ export class Senmon {
     G.doors.value.set(lit[0]?.s ?? -1e6, lit[1]?.s ?? -1e6);
     const shut = this.list.filter((q) => q.wall).map((q) => q.s);
     if (this.above) G.lay(Math.max(G.ends.value.x, E - (MANY - 2) * STEP), shut, this.rests, E, this.list);
-    else G.lay(this.c - (R > 0 ? 190 : 26), shut, this.rests);
+    else G.lay(this.c - (R > 0 ? 190 : lake ? 120 : 26), shut, this.rests);
     // ---- The flame ----
     if (this.burn && this.legible) this.fuel = Math.max(this.least, this.fuel - this.burn * dt);
     this.flare = Math.max(0, this.flare - dt * 2.4);
@@ -781,6 +815,17 @@ export class Senmon {
     this.fires.put(this.list.filter((q) => q.wall && q.wall.up > 0.9).map((q) => G.spot(q.s)));
   }
   moved = 0;
+  private plain: { s: number; x: number; y: number } | null = null; // where the crane would be if one looked as always
+  // A place in the world told by how far along the way it is, and how far aside.
+  private along(gx: number, gz: number): [s: number, x: number] {
+    let s = -gz, x = 0;
+    for (let i = 0; i < 4; i++) {
+      const [ax, , az] = this.h.world(s, 0, 0), m = wayD(-s), n = Math.hypot(1, m);
+      x = (gx - ax - (gz - az) * m) / n;
+      s += (-(gz - az) - (gx - ax) * m) / (n * n);
+    }
+    return [s, x];
+  }
   private held: { d: number; l: number; h: number } | null = null; // the crane, from the glass: how far, how far to the right, how far up
   // From above it is on that side of the picture where the gates are not.
   private beside(e: Eye) {

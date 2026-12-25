@@ -394,11 +394,12 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       const to = way.get(deck.current[pos + 1]);
       if (to && to !== flight.here) {
         setBetween(true);
-        await flight.door(to);
+        // The next question is asked through the opening doors, but not where one comes out above the clouds.
+        await flight.door(to, to !== "ten");
         if (to === "ten") {
           // Out above the clouds: something is swimming in them.
           flight.whaleUp(3, 1);
-          await new Promise((r) => setTimeout(r, 700));
+          await new Promise((r) => setTimeout(r, 400));
         }
         if (!alive.current) return;
         setBetween(false);
@@ -567,7 +568,7 @@ function Rule({ form, onNext }: { form: FormId; onNext: () => void }) {
   return (
     <div className="fw-mid">
       <div className="fw-card rule">
-        <h2><FormName f={form} /> <small lang="zh-Hans">{FORMS[form].zh}</small></h2>
+        <h2><FormName f={form} /> <small lang="zh-Hans">{{ te: "然后", ta: "了" }[form as string] ?? FORMS[form].zh}</small></h2>
         <MiniTowers lit={keysOf(rows)} />
         <RuleRows rows={rows.length > 8 ? rows.filter((_, i) => [0, 2, 3, 5, 6, 7, 9, 10].includes(i)) : rows} onHear={sayText} />
       </div>
