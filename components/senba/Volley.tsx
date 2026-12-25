@@ -6,7 +6,7 @@ import { countQuick, sayText, type Quick, type Verbs as Shop } from "@/lib/clien
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
 import type { Hand } from "./Ask";
-import { Form, RuleRows, Why, Word, labelsOf } from "./bits";
+import { RuleRows, Why, Word, labelsOf } from "./bits";
 
 // 连发: rack after rack against the clock, one verb to each, flown through as fast as they are answered, while a dragon of
 // blank paper waits ahead: each answer paints one part of it, and the last opens its eyes (画龙点睛). In the middle of a
@@ -133,7 +133,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
         <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
         {!open ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
-            <p className="kg-ja fw-quick" key={`q${k}`} lang="ja">{made ? <Form s={made} tone="ok" /> : <Word v={x.v} tail={x.tail} s={bad ? playKey(x.v, x.tail, bad) : undefined} look={bad ? "bad" : "ask"} />}{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
+            <p className="kg-ja fw-quick" key={`q${k}`} lang="ja"><Word v={x.v} tail={x.tail} s={made ?? (bad ? playKey(x.v, x.tail, bad) : undefined)} look={made ? "good" : bad ? "bad" : "ask"} />{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
             <p className={bad ? "fw-why" : "fw-zh"} lang="zh-Hans">{bad ? <Why text={whyWrong(x.v, x.tail, bad)} /> : x.v.zh}</p>
             <p className="fw-pips" aria-label={`${done % parts} / ${parts}`}><DragonSign />{Array.from({ length: parts }, (_, i) => <i key={i} className={i < (made && done % parts === 0 ? parts : done % parts) ? "on" : ""} />)}</p>
           </>

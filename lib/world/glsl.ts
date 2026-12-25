@@ -159,7 +159,7 @@ export const PAPER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux;
 uniform float uOff, uFront, uSpan, uWind, uStill; uniform vec4 uFree, uClear[2]; uniform vec4 uSight[2];
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
-bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k+1.6)<8.6+r*k; }
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
 void main(){
   vec3 p=position, q=piv; q.z+=uOff; float f=nor.w*127./32.; bool land=f>1.5&&f<2.5; bool still=f>2.5;
@@ -240,7 +240,7 @@ void main(){
 export const HALO_VERT = /* glsl */ `
 in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[2]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2];
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
-bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k+1.6)<8.6+r*k; }
+bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<10.8+r*k; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
   for(int k=0;k<2;k++){ vec4 c=uClear[k]; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&abs(s-c.z)<9.5)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(at.y>2.&&inSight(uSight[k],s,q.x,2.2))) on*=1.-c.w; } vQ=position.xy; vW=q;
@@ -528,16 +528,17 @@ vec3 stand(vec3 p, float ax, float az, float y0, int n, out float t){
 `;
 export const TOWER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
-// uAt: where its own tower stands this time, against where it was built; the number of its lowest storey.
+// uAt: where its own tower stands this time, against where it was built; the number of its lowest storey; how far it has sunk.
 uniform vec4 uAt;
 ${STAND}
-void main(){ int k=int(piv.z*100.+.5+uAt.z); float t; vec3 w=stand(position,piv.x+uAt.x,uAt.y,piv.y,k,t); vec3 n=nor.xyz; n.xz=facing()*n.xz; vec4 f=uFloor[k];
+void main(){ int k=int(piv.z*100.+.5+uAt.z); float t; vec3 w=stand(position,piv.x+uAt.x,uAt.y,piv.y,k,t); w.y-=uAt.w; vec3 n=nor.xyz; n.xz=facing()*n.xz; vec4 f=uFloor[k];
   vW=w; vN=n; vC=vec4(col.rgb,col.a*mix(1.,sqrt(max(f.x,0.)),.6)); vA=vec4(aux.xyz,aux.w*sqrt(max(f.x,0.))); vL=position+piv; vK=t; vS=999.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 // Its windows: paper with the light on behind it and one great kana.
+export const DEEP = 38; // how far down a tower goes that sinks
 export const WINDOW_VERT = /* glsl */ `
 in vec4 iAt; in vec4 iSize; in vec4 iHow; out vec2 vQ; out vec2 vM; out vec3 vW; out vec4 vH; out float vT; flat out vec4 vF;
 ${STAND}
-void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iHow.z),iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iSize.w,iAt.y,k,vT); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
+void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iHow.z),iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iSize.w,iAt.y,k,vT); w.y-=max(iHow.y-1.,0.)*float(${DEEP}); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
 export const WINDOW_FRAG = /* glsl */ `
 in vec2 vQ; in vec2 vM; in vec3 vW; in vec4 vH; in float vT; flat in vec4 vF; out vec4 o; uniform sampler2D uSigns, uPaper; uniform float uClip, uDim;
 void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam), br=vH.w;
