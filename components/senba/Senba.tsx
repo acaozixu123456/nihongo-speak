@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  chainDeck, count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
+  breathDeck, chainDeck, count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Chain, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -17,6 +17,7 @@ import { musicOn } from "@/lib/world/music";
 import { songFor, type Song } from "@/lib/world/songs";
 import { Cross } from "@/components/kintsugi/Signs";
 import Album, { FormPage, VerbPage, samples } from "./Album";
+import Breath from "./Breath";
 import Climb from "./Climb";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
@@ -212,6 +213,7 @@ const VOLLEY_AT = 5; // right in a row before a 连发, or
 const VOLLEY_BY = 8; // right in all since the last one: whoever slips now and then sees the dragon too
 const VOLLEY_SECS = 20;
 const CLIMB_AT = 0.45; // how far into a flight 登天 comes, once to each
+const BREATH_AT = 0.6; // and 一气呵成
 // The first dragons are soon done; those after them take more.
 const partsOf = (dragons: number) => (dragons < 2 ? 5 : dragons < 6 ? 6 : 8);
 
@@ -234,9 +236,10 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const [combo, setCombo] = useState(0);
   const [rush, setRush] = useState<Quick[] | null>(null);
   const [climb, setClimb] = useState<Chain | null>(null);
+  const [breath, setBreath] = useState<Chain[] | null>(null);
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
   const [last, setLast] = useState(false);
-  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, climbed: false });
+  const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, climbed: false, breathed: false });
   const parts = useRef(5);
   const ms = useRef<number[]>([]);
   const before = useRef<{ p: VerbsProgress; cards: Card[]; flown: (Flown | null)[] } | null>(null);
@@ -341,8 +344,21 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         return setClimb(chain);
       }
     }
+    if (breathNext()) {
+      const deck = breathDeck(shop.p);
+      if (deck.length > 1) {
+        s.breathed = true;
+        s.run = s.good = s.apart = 0;
+        return setBreath(deck);
+      }
+    }
     void step();
   }
+  // 一气呵成 comes later than that, on the last lake before the clouds.
+  const breathNext = () => {
+    const s = run.current, cs = deck.current;
+    return !first && !s.breathed && !s.due && s.apart > 1 && pos >= cs.length * BREATH_AT && !!cs[pos + 1] && flight.lakeside;
+  };
   // 登天 comes past the middle, not close on a 连发, and where there is a mountain with more of the country behind it.
   const upNext = () => {
     const s = run.current, cs = deck.current, on = cs[pos + 1], to = on && way.get(on);
@@ -351,7 +367,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   // What is asked next, if one flies straight on to it.
   const peek = () => {
     const n = deck.current[pos + 1], to = n && way.get(n);
-    return n?.k === "play" && !run.current.due && !upNext() && (!to || to === flight.here) ? { id: String(pos + 1), card: n } : null;
+    return n?.k === "play" && !run.current.due && !upNext() && !breathNext() && (!to || to === flight.here) ? { id: String(pos + 1), card: n } : null;
   };
   async function step() {
     if (pos + 1 < deck.current.length) {
@@ -398,17 +414,17 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       <header className="fw-bar">
         <button className="fw-x" aria-label="结束" onClick={onClose}><Cross /></button>
         <div className="fw-dots9" aria-label={`${flown.filter(Boolean).length} / ${slots}`}>
-          {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? "miss" : ""}${card.k === "play" && card.slot === i && !rush && !climb ? " at" : ""}`} />)}
+          {flown.map((f, i) => <i key={i} className={`${f ? f.grade ?? "miss" : ""}${card.k === "play" && card.slot === i && !rush && !climb && !breath ? " at" : ""}`} />)}
         </div>
         {/* Going up, and against the dragon, there are only the windows. */}
-        <div className={`fw-seg${rush || climb ? " out" : ""}`} role="group" aria-label="怎么回答">
+        <div className={`fw-seg${rush || climb || breath ? " out" : ""}`} role="group" aria-label="怎么回答">
           <button aria-pressed={!voice} onClick={() => voice && toggle()}>点</button>
           <button aria-pressed={voice} onClick={() => !voice && toggle()}>说</button>
         </div>
       </header>
       {name && <p className="fw-song" lang="ja">♪ {view.song.name}</p>}
       {note && <p className="fw-err">{note}</p>}
-      {combo >= 2 && !rush && !climb && !between && ready && card.k === "play" && <div className="fw-combo" data-rank={rankOf(combo)} key={combo}><b>{combo}</b><span>连</span></div>}
+      {combo >= 2 && !rush && !climb && !breath && !between && ready && card.k === "play" && <div className="fw-combo" data-rank={rankOf(combo)} key={combo}><b>{combo}</b><span>连</span></div>}
       {rush ? (
         <Volley
           deck={rush}
@@ -438,6 +454,19 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
             run.current.n = flight.combo;
             setCombo(flight.combo);
             setClimb(null);
+            void step();
+          }}
+        />
+      ) : breath ? (
+        <Breath
+          deck={breath}
+          shop={shop}
+          flight={flight}
+          hand={hand}
+          onDone={() => {
+            run.current.n = flight.combo;
+            setCombo(flight.combo);
+            setBreath(null);
             void step();
           }}
         />

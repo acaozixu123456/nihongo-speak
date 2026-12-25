@@ -93,9 +93,9 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sheet.current!;
-    flight.hangs = el.offsetTop + el.offsetHeight;
+    flight.hung(el);
     // What the answer adds below hangs over the towers, which are behind us by then.
-    if (phase !== "right" && phase !== "judge") flight.sheet = el.offsetTop + el.offsetHeight;
+    if (phase !== "right" && phase !== "judge") flight.sheet = flight.hangs;
   });
   // When it is to be said and the word or its ending has to be found, the drums don't give it away.
   const mute = voice && phase === "ask" && !(word && card.tail);

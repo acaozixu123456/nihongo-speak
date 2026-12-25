@@ -31,7 +31,7 @@ export type Begin = {
 
 // ---- Lanterns ----
 const LANTERN_VERT = /* glsl */ `
-in float h; in vec4 seed; uniform vec4 uGo, uHow; out vec3 vW; out float vH; out float vA1; flat out vec4 vR;
+in float h; in vec4 seed; uniform vec4 uGo, uHow; uniform float uAloof; out vec3 vW; out float vH; out float vA1; flat out vec4 vR;
 // uGo: from where, since when, how many of them (0 to 1), how brightly; uHow: over clouds, how wide the shore is, where the next towers stand, how far they have made room
 void main(){
   vR=seed; vH=h; vA1=atan(position.z,position.x); vW=vec3(0.);
@@ -44,6 +44,8 @@ void main(){
   vec3 p=position*(1.05+seed.w*.75)*vec3(open,.25+.75*open,open);
   float a=sin(uT*.9+seed.y*40.)*.13; p.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xy;
   vec3 c=vec3(x+wayX(z)+sin(uT*.5+seed.y*50.)*.5*min(up,2.),(uHow.x>.5?-3.:.25)+rise,z);
+  // Seen from high up none of them comes before the glass.
+  p*=mix(1.,smoothstep(24.,46.,length((viewMatrix*vec4(c,1.)).xyz)),uAloof);
   vW=c+p; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const LANTERN_FRAG = /* glsl */ `
 in vec3 vW; in float vH; in float vA1; flat in vec4 vR; out vec4 o; uniform vec4 uGo; uniform float uClip;
@@ -226,6 +228,7 @@ export class Wonders {
     this.round.fx("gust", 0.7, { rate: 1.1 });
   }
 
+  readonly aloof = { value: 0 }; // 1: the glass is high up, and has them round it
   hurry = false; // something greater is to come: under with it
   // A koi is in the air, or about to be.
   get leaps() {
@@ -359,7 +362,7 @@ export class Wonders {
     g.setIndex(ix);
     g.instanceCount = n;
     const go = new THREE.Vector4(0, 0, 0, 0), how = new THREE.Vector4(0, 0, 0, 0);
-    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + LANTERN_VERT, fragmentShader: COMMON + HAZE + LANTERN_FRAG, uniforms: { ...this.e.u, uGo: { value: go }, uHow: { value: how } } }));
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + LANTERN_VERT, fragmentShader: COMMON + HAZE + LANTERN_FRAG, uniforms: { ...this.e.u, uGo: { value: go }, uHow: { value: how }, uAloof: this.aloof } }));
     mesh.frustumCulled = false;
     this.e.scene.add(mesh);
     return { mesh, go, how };

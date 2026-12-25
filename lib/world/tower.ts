@@ -803,6 +803,11 @@ export class Rack {
   tear(k: Pane) {
     this.broken[ORDER.indexOf(k)] = 0.001;
   }
+  // A new sheet in it, still lit.
+  mend(k: Pane) {
+    this.broken[ORDER.indexOf(k)] = 0;
+    this.only = false;
+  }
   // The middle of a window in the world.
   where(k: Pane): P3 {
     const i = ORDER.indexOf(k), x = this.iAt.getX(i), z = this.iSize.getW(i) + ALL[i].w / 2, t = this.turn.value;

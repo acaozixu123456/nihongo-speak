@@ -146,7 +146,7 @@ export class Boughs {
   private up = 0;
   constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) }, uOpen: { value: 0 } }));
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) }, uOpen: { value: 0 } }));
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     this.group.visible = false;

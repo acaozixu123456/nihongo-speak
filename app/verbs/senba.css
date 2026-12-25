@@ -288,6 +288,13 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-mean em svg { width: 26px; height: 26px; }
 .fw .fw-mean.no { animation: fw-no 0.38s ease-in-out both; }
 .fw-card.climb.cut .fw-seal { top: 50%; bottom: auto; margin-top: -19px; }
+/* 一气呵成: what it is to mean, over the word that grows. While all of it is looked at and flown there is no sheet. */
+.fw .breath .fw-mean { font-size: 21px; min-height: 30px; }
+.fw .breath .fw-grow { line-height: 46px; height: 46px; }
+.fw .fw-card.breath { transition: opacity 0.22s; }
+.fw .fw-card.breath.fly { opacity: 0; }
+.fw .fw-card.breath.told { animation: fw-land 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fw .breath .fw-seal { top: 12px; bottom: auto; }
 /* The kana that the last kite may have: papers to be tapped */
 .fw-ends { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; justify-content: center; gap: 20px; pointer-events: none; }
 .fw .fw-ends button { position: relative; width: 76px; height: 82px; border-radius: 9px 9px 13px 13px; display: grid; place-items: center; font-family: var(--min); font-size: 46px; font-weight: 800; line-height: 1; color: #fff3da; background: linear-gradient(90deg, transparent calc(50% - 1px), rgba(255, 243, 218, 0.18) 0 calc(50% + 1px), transparent 0), linear-gradient(#cf4327, #b5301a); box-shadow: 0 12px 22px -6px rgba(14, 18, 48, 0.75), inset 0 0 0 3px #c03a20, inset 0 0 0 5.5px rgba(255, 243, 218, 0.85); pointer-events: auto; touch-action: manipulation; animation: fw-paper 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) both; }

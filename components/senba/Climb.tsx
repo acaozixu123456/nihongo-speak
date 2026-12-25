@@ -4,15 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
 import { askedAs, cutsBack, cutsOf, endsOf, putIn, towersOf, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
 import { BLACK, isOther, type Key, type Pane } from "@/lib/verbs-model";
-import { countCell, cutOnce, grewUp, learnt, readTaught, sayText, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
+import { countCell, cutOnce, grewUp, learnt, readTaught, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
-import { progress as soundAt } from "@/lib/client/player";
 import type { Flight } from "@/lib/world/flight";
-import type { Kana } from "@/lib/world/kites";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import type { Hand } from "./Ask";
 import Finger, { CutHand } from "./Finger";
 import { Tiles, Why } from "./bits";
+import { kanaOf, useTell } from "./tell";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -25,20 +24,6 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TITLE = 1900;
 type Phase = "title" | "ask" | "slip" | "right" | "over";
 type Put = { hit: string; tail: string };
-// The word after so many steps, each kana with the piece it came with. next: with the word that comes in by itself before
-// the next of them (書かなければ なる).
-const kanaOf = (c: Chain, k: number, next = false): Kana[] => {
-  let w: Kana[] = [], part = 0;
-  const put = (s: string) => ((w = [...w, ...[...s].map((ch) => ({ ch, part }))]), part++);
-  put(plain(c.v.src));
-  for (const l of c.links.slice(0, k)) {
-    if (l.join) put(l.join);
-    w = w.slice(0, [...plain(l.base)].length);
-    put(l.hit + l.tail);
-  }
-  if (next && c.links[k]?.join) put(c.links[k].join!);
-  return w;
-};
 export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Chain; shop: Shop; flight: Flight; hand: Hand; onDone: () => void }) {
   const { v, links } = chain, of = links.length;
   const [k, setK] = useState(0);
@@ -90,7 +75,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
-    flight.hangs = el.offsetTop + el.offsetHeight;
+    flight.hung(el);
     // The sheet stays as large as it is, so the towers know from the start what they have to keep clear of.
     if (phase !== "right" && phase !== "over") flight.sheet = flight.hangs;
   });
@@ -103,23 +88,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     look();
     return () => cancelAnimationFrame(raf);
   }, [phase, k, flight]);
-  // The kites hop one after the other as their kana are said.
-  const sung = useRef(0);
-  // steps: how many the word has that is said.
-  async function tell(steps: number) {
-    const me = ++sung.current, n = kanaOf(chain, steps).length;
-    let raf = 0;
-    const look = () => {
-      const a = soundAt();
-      if (sung.current !== me) return;
-      flight.sing(a.at > 0 && a.of ? ((a.at - 0.12) / Math.max(0.3, a.of - 0.4)) * n - 0.5 : -9);
-      raf = requestAnimationFrame(look);
-    };
-    look();
-    await Promise.race([sayText(steps ? links[steps - 1].src : v.src), wait(3500)]);
-    cancelAnimationFrame(raf);
-    if (sung.current === me) flight.sing(-9);
-  }
+  const { tell, still } = useTell(chain, flight);
   // What was right stays there until the next windows can be read: nothing is asked that can't be answered yet.
   useEffect(() => {
     if (phase !== "right" || k === of - 1) return;
@@ -192,8 +161,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     }, 60);
     return () => {
       gone = true;
-      sung.current++;
-      flight.sing(-9);
+      still();
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -424,7 +392,7 @@ const Scissors = () => (
   </svg>
 );
 // What stands there so far, its last kana in the box, and what is to be put on.
-function Grow({ l, s, look, late, box }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement> }) {
+export function Grow({ l, s, look, late, box }: { l: Link; s: Put | null; look: "ask" | "bad" | "wait" | "good"; late: boolean; box: React.Ref<HTMLSpanElement> }) {
   // The word that has just come in lands behind what stood there.
   const cut = l.join && !s ? 1 - [...l.join].length : l.base.length;
   return (

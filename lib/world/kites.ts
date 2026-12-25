@@ -21,8 +21,8 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 // Where the glass is and what it sees: camera's matrixWorld and projection; W, H: the page.
 export type Sight = { m: ArrayLike<number>; p: ArrayLike<number>; W: number; H: number };
 // from: where the string is tied; off: how far from the glass they stand; row: how far down the page, 0 to 1; tall: how
-// large one may be at most, in pixels; sway: how far the wind takes them, in pixels.
-export type Flying = { from: P3; off: number; row: number; tall: number; sway: number; sight: Sight };
+// large one may be at most, in pixels; sway: how far the wind takes them, in pixels; left: so much of the page's left is taken.
+export type Flying = { from: P3; off: number; row: number; tall: number; sway: number; left: number; sight: Sight };
 // How large they come out for a word of n.
 export const kiteSize = (n: number, W: number, tall: number) => Math.min(tall, (W * 0.9) / Math.max(1, n));
 
@@ -227,7 +227,7 @@ export class Kites {
     const P = this.paper, t = this.now;
     this.mesh.visible = (this.any && this.out > 0.02) || !!P || !!this.loose.length;
     if (!this.mesh.visible) return void (this.geo.instanceCount = 0);
-    const { m, p, W, H } = o.sight, N = Math.max(1, this.word.length), big = kiteSize(N, W, o.tall);
+    const { m, p, W, H } = o.sight, N = Math.max(1, this.word.length), big = kiteSize(N, W - o.left, o.tall);
     // Just cut, they hang still for a moment, until what was cut off is out of the way; then they draw together.
     const still = this.gap && this.out > 0.05, slow = t < this.waitTo ? 0 : 5;
     this.gap = still ? near(this.gap, big, slow, dt) : big;
@@ -255,7 +255,7 @@ export class Kites {
     const L = this.lean, whip = !L ? 0 : L.t === null ? 1 : Math.exp(-6.5 * (t - L.t)) * Math.cos(24 * (t - L.t));
     const spot = (i: number): [number, number] => {
       const c = i - this.mid, e = c / Math.max(2.5, this.mid + 0.5), d = this.pull ? i - this.pull.at + 0.5 : 0, near = L ? whip * Math.exp(-Math.abs(i + 0.5 - L.q) * 0.42) : 0;
-      return [W / 2 + c * g + o.sway + Math.sin(t * 1.3 + i * 0.4) * g * 0.05 + (this.pull ? Math.sign(d) * taut * Math.exp(-(Math.abs(d) - 0.5) * 0.45) : 0) + near * (L?.dx ?? 0), H * o.row + e * e * g * 0.34 + Math.sin(t * 2.3 - i * 0.62) * g * 0.13 + near * (L?.dy ?? 0)];
+      return [(W + o.left) / 2 + c * g + o.sway + Math.sin(t * 1.3 + i * 0.4) * g * 0.05 + (this.pull ? Math.sign(d) * taut * Math.exp(-(Math.abs(d) - 0.5) * 0.45) : 0) + near * (L?.dx ?? 0), H * o.row + e * e * g * 0.34 + Math.sin(t * 2.3 - i * 0.62) * g * 0.13 + near * (L?.dy ?? 0)];
     };
     const seat = (i: number): P3 => page(...spot(i), o.off + Math.sin(t * 1.9 - i * 0.5) * 0.12);
     this.seats = this.word.map((_, i) => spot(i));

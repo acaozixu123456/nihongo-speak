@@ -163,12 +163,13 @@ export function scaleForm(p: VerbsProgress): FormId {
 }
 
 // The first flight begins with one ending, 〜ない, on a few common verbs: two that move along the row, one that drops
-// its る, and one more. What has to be done is learned before what is right.
+// its る, and one more. What has to be done is learned before what is right: none of those that only look as if they
+// dropped it, 帰る, and not 買う to 買わ before anything else.
 function firstCards(p: VerbsProgress, used: Map<string, number>, last: { v: string }): Card[] {
-  const from = pool(p).filter((v) => v.known).flatMap((v) => can(v, p)).filter((c) => c.frame && c.form === "nai");
+  const from = pool(p).filter((v) => v.known).flatMap((v) => can(v, p)).filter((c) => c.frame && c.form === "nai" && !(c.v.cls === "5" && c.v.fam === "る"));
   const fams = new Set<string>();
-  return (["5", "5", "1", "5"] as const).flatMap((cls) => {
-    const [c] = draw(from.filter((x) => x.v.cls === cls && !fams.has(x.v.fam)), 1, (x) => (x.frame === "nai" ? 3 : 0), used, last);
+  return (["5", "5", "1", "5"] as const).flatMap((cls, i) => {
+    const [c] = draw(from.filter((x) => x.v.cls === cls && !fams.has(x.v.fam) && (i || x.v.fam !== "う")), 1, (x) => (x.frame === "nai" ? 3 : 0), used, last);
     if (c) fams.add(c.v.fam);
     return c ? [{ ...card(c, p, "warm", true), tail: true }] : [];
   });
@@ -301,11 +302,13 @@ export const cutOnce = () => {
 export type Quick = { v: Verb; tail: string; form: FormId };
 const PLAIN: Record<FormId, string> = { nai: "ない", pass: "れる", caus: "せる", masu: "ます", tai: "たい", ren: "ながら", dic: "る", pot: "える", ba: "ば", imp: "ろ", vol: "う", te: "て", ta: "た" };
 export const plainTail = (f: FormId) => PLAIN[f];
+// Whether anyone says it with nothing behind it. 遅れたくない is said, 遅れたい isn't.
+const said = (v: Verb, f: FormId) => f !== "tai" || [...v.frames.map((x) => FRAMES[x.id].tail), ...v.story.map((l) => l.tail)].some((t) => t.startsWith("たい"));
 export function quickDeck(p: VerbsProgress): Quick[] {
   const vs = pool(p);
   // Not the plain form (there is nothing to do), nor endings a verb never takes: 要られる, 分かろ.
   const forms = openForms(p).filter((f) => f !== "dic");
-  const all = vs.flatMap((v) => forms.filter((f) => can(v, p).some((c) => c.form === f)).map((form) => ({ v, form, tail: PLAIN[form] })));
+  const all = vs.flatMap((v) => forms.filter((f) => said(v, f) && can(v, p).some((c) => c.form === f)).map((form) => ({ v, form, tail: PLAIN[form] })));
   const out: Quick[] = [];
   for (const x of shuffle(all)) if (out.at(-1)?.v !== x.v && out.at(-1)?.form !== x.form) out.push(x);
   return out;
@@ -315,7 +318,7 @@ export function quickDeck(p: VerbsProgress): Quick[] {
 export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
   const other = shuffle(openForms(p).filter((f) => f !== "dic" && f !== form)).sort((a, b) => Number(FORMS[a].row === FORMS[form].row) - Number(FORMS[b].row === FORMS[form].row));
   const forms = [form, ...other.slice(0, 2)];
-  const all = pool(p).flatMap((v) => can(v, p).filter((c, i, l) => forms.includes(c.form) && l.findIndex((x) => x.form === c.form) === i).map(({ form }): Quick => ({ v, form, tail: PLAIN[form] })));
+  const all = pool(p).flatMap((v) => can(v, p).filter((c, i, l) => forms.includes(c.form) && said(v, c.form) && l.findIndex((x) => x.form === c.form) === i).map(({ form }): Quick => ({ v, form, tail: PLAIN[form] })));
   const out: Quick[] = [], of = all.length > 5 ? Math.min(60, all.length * 4) : 0;
   let bag: Quick[] = [];
   const pick = () => {
@@ -361,6 +364,38 @@ export function chainDeck(p: VerbsProgress): Chain | null {
     return { c, fresh: lvs.filter((x) => !x).length, k: worth + Math.random() * 1.4 + (c.v.known ? 0.4 : 0) - (seen < 0 ? 0 : 5 - seen) - (g.last.length < 2 && c.links.length > 3 ? 4 : 0) };
   });
   return of.filter((x) => x.fresh < 2).sort((a, b) => b.k - a.k)[0]?.c ?? null;
+}
+// 一气呵成: three words of that kind, each in one breath. Of ways one has climbed before, and with other verbs than there: what
+// is wanted is the way, not the word. The easiest comes first, the longest last.
+const BREATHED = "nihongo-speak:senba-breath";
+const readBreath = (): string[] => {
+  try {
+    return (JSON.parse(localStorage.getItem(BREATHED) ?? "null") as string[] | null) ?? [];
+  } catch {
+    return [];
+  }
+};
+export function breathed(c: Chain, clean: boolean) {
+  try {
+    const was = readBreath().filter((w) => w !== c.way);
+    localStorage.setItem(BREATHED, JSON.stringify(clean ? [...was, c.way] : [c.way, ...was]));
+  } catch {}
+}
+export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
+  const open = openForms(p), met = pool(p), g = readGrown(), was = readBreath();
+  if (!g.last.length) return [];
+  const ways = WAYS.map((w) => {
+    const all = verbsOf(w).filter((v) => met.includes(v)).map((v) => ({ v, way: w.id, links: grow(v, w) })).filter((c) => c.links.every((l) => !l.cell || (open.includes(l.cell.form) && cellLevel(p.c[cellKey(l.cell.form, l.cell.fam)]) > 0)));
+    // Climbed already counts for most, and what hasn't been flown for the longest.
+    return { all: shuffle(all), k: (g.last.includes(w.id) ? 0 : 3) + (was.indexOf(w.id) + 1) * 0.5 + Math.random() };
+  }).filter((x) => x.all.length).sort((a, b) => a.k - b.k);
+  const out: Chain[] = [];
+  for (const { all } of ways) {
+    const c = all.find((x) => !out.some((o) => o.v === x.v) && x.v.id !== g.slipped?.verb) ?? all[0];
+    out.push(c);
+    if (out.length === of) break;
+  }
+  return out.sort((a, b) => a.links.length - b.links.length || a.links.at(-1)!.ja.length - b.links.at(-1)!.ja.length);
 }
 // A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it
 // can make a time better, never settle it.
