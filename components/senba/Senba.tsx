@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  climbDeck, count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
-  type Card, type Play, type Quick, type Result, type Verbs as Shop,
+  chainDeck, count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
+  type Card, type Chain, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
@@ -233,7 +233,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
   const now = useRef(flown);
   const [combo, setCombo] = useState(0);
   const [rush, setRush] = useState<Quick[] | null>(null);
-  const [climb, setClimb] = useState<Quick[] | null>(null);
+  const [climb, setClimb] = useState<Chain | null>(null);
   const [between, setBetween] = useState(false); // on the way through the great doors, or home: nothing to read
   const [last, setLast] = useState(false);
   const run = useRef({ n: 0, run: 0, good: 0, volleys: 0, due: false, dragons: 0, apart: 0, climbed: false });
@@ -334,11 +334,11 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
       }
     }
     if (upNext()) {
-      const items = climbDeck(shop.p);
-      if (items.length) {
+      const chain = chainDeck(shop.p);
+      if (chain) {
         s.climbed = true;
         s.run = s.good = s.apart = 0;
-        return setClimb(items);
+        return setClimb(chain);
       }
     }
     void step();
@@ -430,7 +430,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
         />
       ) : climb ? (
         <Climb
-          deck={climb}
+          chain={climb}
           shop={shop}
           flight={flight}
           hand={hand}

@@ -6,7 +6,8 @@ import {
   FORMS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
   rightKey, rightShapes, shape, whyWrong,
 } from "../lib/verbs-model";
-import { climbDeck } from "../lib/client/verbs";
+import { chainDeck, openForms, quickKey, volleyDeck } from "../lib/client/verbs";
+import { WAYS, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -93,16 +94,53 @@ is([playedVerb(s, false, "2026-01-05", 4).days, playedVerb(s, false, "2026-01-05
 is(mergeVerbs({ ...emptyVerbs(), v: { a: { ...s, at: 5 } } }, { ...emptyVerbs(), v: { a: { ...s, days: 9, at: 4 } } }).v.a.days, 2, "newer wins");
 is(mergeVerbs({ ...emptyVerbs(), dragons: 4 }, { ...emptyVerbs(), dragons: 2 }).dragons, 4, "a dragon once awake stays");
 
-// 登天: one verb, three endings, each in another window; whoever hasn't had enough endings right yet isn't sent up.
-is(climbDeck(emptyVerbs()).length, 0, "nothing said right yet");
+// 连变: written by hand, one word to each way of growing, and one that drops its る.
+const GROWN: Record<string, string> = {
+  takunakatta: "書く:書きたい 書きたくない 書きたくなかった|起きる:起きたい 起きたくない 起きたくなかった|読む:読みたい 読みたくない 読みたくなかった",
+  nakereba: "書く:書かない 書かなければ 書かなければならない 書かなければならなかった|食べる:食べない 食べなければ 食べなければならない 食べなければならなかった|買う:買わない 買わなければ 買わなければならない 買わなければならなかった",
+  enakatta: "行く:行ける 行けない 行けなかった|食べる:食べられる 食べられない 食べられなかった|待つ:待てる 待てない 待てなかった",
+  teinakatta: "飲む:飲んでいる 飲んでいない 飲んでいなかった|泳ぐ:泳いでいる 泳いでいない 泳いでいなかった|見る:見ている 見ていない 見ていなかった|話す:話している 話していない 話していなかった",
+  yasukunatta: "読む:読みやすい 読みやすくなる 読みやすくなった|食べる:食べやすい 食べやすくなる 食べやすくなった",
+  sugite: "飲む:飲みすぎる 飲みすぎてしまう 飲みすぎてしまった|寝る:寝すぎる 寝すぎてしまう 寝すぎてしまった",
+  temitakatta: "行く:行ってみる 行ってみたい 行ってみたかった|着る:着てみる 着てみたい 着てみたかった",
+  aretakunakatta: "怒る:怒られる 怒られたくない 怒られたくなかった|見る:見られる 見られたくない 見られたくなかった",
+  sarenakatta: "待つ:待たされる 待たされない 待たされなかった|書く:書かされる 書かされない 書かされなかった",
+  setemorau: "休む:休ませる 休ませてもらう 休ませてもらえない 休ませてもらえなかった|食べる:食べさせる 食べさせてもらう 食べさせてもらえない 食べさせてもらえなかった",
+  teokitakatta: "買う:買っておく 買っておきたい 買っておきたかった|読む:読んでおく 読んでおきたい 読んでおきたかった",
+  enakunatta: "走る:走れる 走れない 走れなくなる 走れなくなった|食べる:食べられる 食べられない 食べられなくなる 食べられなくなった",
+};
+let grown = 0;
+for (const w of WAYS) {
+  for (const t of (GROWN[w.id] ?? fail(`连变 ${w.id}: not written out by hand`) ?? "").split("|").filter(Boolean)) {
+    const [id, want] = t.split(":");
+    is(grow(VERB.get(id)!, w).map((l) => l.ja).join(" "), want, `连变 ${w.id} ${id}`);
+  }
+  for (const v of verbsOf(w)) {
+    if (!v) fail(`连变 ${w.id}: a verb that isn't there`);
+    else
+      for (const l of grow(v, w)) {
+        const { keys, labels } = towersOf(l), same = keys.filter((k) => putIn(l, k).ja === l.ja);
+        grown++;
+        if (!keys.includes(l.key) || !labels[l.key]) fail(`连变 ${l.ja}: no window for it`);
+        if (same.length > 1 && !(l.cls === "1" && l.add.startsWith("れ"))) fail(`连变 ${l.ja}: ${same.join(" and ")} both make it`);
+        if ([...l.ja].length > 15) fail(`连变 ${l.ja}: too long for the kites`);
+        if (/[＿()]/.test(l.zh)) fail(`连变 ${l.ja}: ${l.zh}`);
+      }
+  }
+}
 let known = emptyVerbs();
 for (const f of ["nai", "te", "masu", "ba"] as const) known = { ...known, c: { ...known.c, ...Object.fromEntries(VERB_LIST.map((v) => [cellKey(f, v.fam), playedCell(undefined, true, 1500, 1)])) } };
 for (let i = 0; i < 60; i++) {
-  const d = climbDeck(known), keys = d.map((x) => rightKey(x.v, x.form));
-  if (d.length !== 3 || new Set(keys).size !== 3 || new Set(d.map((x) => x.v.id)).size !== 1 || d[0].v.cls !== "5") fail(`登天: ${d.map((x) => `${x.v.id} ${x.form}`).join(", ")}`);
-  if (d.filter((x) => ["nai", "te", "masu", "ba"].includes(x.form)).length < 2) fail(`登天, too much that is new: ${d.map((x) => x.form).join(", ")}`);
+  const c = chainDeck(known), open = openForms(known);
+  if (!c || c.links.length < 3) fail("登天: nothing to grow");
+  else if (c.links.some((l) => l.cell && !open.includes(l.cell.form))) fail(`登天, not open yet: ${c.links.map((l) => l.ja).join(" ")}`);
+  // 画龙: that ending and two more, and never the same window twice running.
+  const d = volleyDeck(known, "te");
+  if (d.length < 30 || new Set(d.map((x) => x.form)).size !== 3) fail(`画龙: ${d.length} of ${[...new Set(d.map((x) => x.form))].join(" ")}`);
+  const twice = d.filter((x, n) => n && (x.v === d[n - 1].v || quickKey(x) === quickKey(d[n - 1]))).length;
+  if (twice > 1) fail(`画龙: the same twice running, ${twice} times`);
 }
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
-console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms: ${bad ? `${bad} problems` : "all good"}`);
+console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms, ${grown} steps of 连变: ${bad ? `${bad} problems` : "all good"}`);
 process.exit(bad ? 1 : 0);

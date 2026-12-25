@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import {
-  FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
+  FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
+import { WAYS, grow, verbsOf, type Link } from "@/lib/verbs-chain";
 import { shuffle } from "./kintsugi";
 import { play, preload, ttsUrl } from "./player";
 import type { HeardVerb } from "@/app/api/verbs/hear/route";
@@ -83,6 +84,7 @@ const VOICE = "ja-JP-Nanami:DragonHDLatestNeural|ja-JP-NanamiNeural";
 const url = (text: string) => ttsUrl(text, VOICE);
 export const sayAsk = (a: Ask) => play(url(spoken(a))).catch(() => {});
 export const sayText = (src: string) => play(url(plain(src))).catch(() => {});
+export const warmSay = (words: string[]) => preload(words.map(url));
 export const warmDeck = (cards: Card[]) => preload(cards.flatMap((c) => (c.k === "play" ? [url(spoken(c.ask))] : c.k === "meet" ? [url(c.v.id)] : [])));
 
 // ---- A sitting ----
@@ -265,22 +267,30 @@ export const drilled = (p: VerbsProgress, cards: Card[]): VerbsProgress => {
 // ---- Knowing how to play ----
 // How many drums were ever touched rightly on this phone, and whether the one without る was: until then a hand shows it.
 const TAUGHT = "nihongo-speak:senba-taught";
-export type Taught = { n: number; ped: boolean };
+// hid: how many cards there were with only the meaning of the verb: at first it is shown for a moment.
+export type Taught = { n: number; ped: boolean; hid: number };
 export function readTaught(): Taught {
   try {
     const t = JSON.parse(localStorage.getItem(TAUGHT) ?? "null") as Taught | null;
-    return { n: t?.n ?? 0, ped: !!t?.ped };
+    return { n: t?.n ?? 0, ped: !!t?.ped, hid: t?.hid ?? 0 };
   } catch {
-    return { n: 0, ped: false };
+    return { n: 0, ped: false, hid: 0 };
   }
 }
-export function learnt(key: Key): Taught {
-  const t = readTaught(), q = { n: Math.min(99, t.n + 1), ped: t.ped || key === "ped" };
+const keep = (q: Taught): Taught => {
   try {
     localStorage.setItem(TAUGHT, JSON.stringify(q));
   } catch {}
   return q;
-}
+};
+export const learnt = (key: Key) => {
+  const t = readTaught();
+  return keep({ ...t, n: Math.min(99, t.n + 1), ped: t.ped || key === "ped" });
+};
+export const hidOnce = () => {
+  const t = readTaught();
+  return keep({ ...t, hid: Math.min(99, t.hid + 1) });
+};
 
 // ---- 60 秒快弹 ----
 export type Quick = { v: Verb; tail: string; form: FormId };
@@ -295,29 +305,63 @@ export function quickDeck(p: VerbsProgress): Quick[] {
   for (const x of shuffle(all)) if (out.at(-1)?.v !== x.v && out.at(-1)?.form !== x.form) out.push(x);
   return out;
 }
-// 连发: one ending, verb after verb.
+// 连发: that ending and two others, verb after verb: never the same window twice running, so that where it was the last
+// time tells nothing.
 export function volleyDeck(p: VerbsProgress, form: FormId): Quick[] {
-  const from = pool(p).filter((v) => can(v, p).some((c) => c.form === form));
-  const out: Quick[] = [];
-  while (from.length > 1 && out.length < 60) out.push(...shuffle(from).filter((v, i) => i || v !== out.at(-1)?.v).map((v) => ({ v, form, tail: PLAIN[form] })));
+  const other = shuffle(openForms(p).filter((f) => f !== "dic" && f !== form)).sort((a, b) => Number(FORMS[a].row === FORMS[form].row) - Number(FORMS[b].row === FORMS[form].row));
+  const forms = [form, ...other.slice(0, 2)];
+  const all = pool(p).flatMap((v) => can(v, p).filter((c, i, l) => forms.includes(c.form) && l.findIndex((x) => x.form === c.form) === i).map(({ form }): Quick => ({ v, form, tail: PLAIN[form] })));
+  const out: Quick[] = [], of = all.length > 5 ? Math.min(60, all.length * 4) : 0;
+  let bag: Quick[] = [];
+  const pick = () => {
+    const was = out.at(-1), free = bag.filter((x) => x.v !== was?.v && (!was || quickKey(x) !== quickKey(was)));
+    return free.find((x) => x.form !== was?.form) ?? free[0];
+  };
+  while (out.length < of) {
+    let x = pick();
+    // What is left all goes to one window: shuffled anew.
+    if (!x) (bag = shuffle(all)), (x = pick() ?? bag[0]);
+    bag.splice(bag.indexOf(x), 1);
+    out.push(x);
+  }
   return out;
 }
-// 登天: one verb in three forms, a different window for each. A verb whose kana moves, met before, and of its endings those
-// that have come right already, the slowest first; at most one of the three is new.
-export function climbDeck(p: VerbsProgress): Quick[] {
-  const forms = openForms(p).filter((f) => f !== "dic");
-  const tries = shuffle(pool(p).filter((v) => v.cls === "5")).map((v) => {
-    const of = shuffle(forms).map((form) => ({ v, form, tail: PLAIN[form], n: lv(p, form, v) })), used = new Set<Key>();
-    const got = of.sort((a, b) => (a.n ? a.n : 4) - (b.n ? b.n : 4)).filter((x) => !used.has(rightKey(v, x.form)) && used.add(rightKey(v, x.form))).slice(0, 3);
-    return { got, k: got.filter((x) => x.n).length * 2 + (v.known ? 1 : 0) };
+// 登天: a word that grows. Of all the ways it can, one whose steps are practice of what has come right already, the slowest
+// first, with at most one new; never one of the last few, but one that slipped the last time comes again.
+const GROWN = "nihongo-speak:senba-grown";
+type Grown = { last: string[]; slipped?: { way: string; verb: string } };
+const readGrown = (): Grown => {
+  try {
+    const g = JSON.parse(localStorage.getItem(GROWN) ?? "null") as Grown | null;
+    return { last: g?.last ?? [], slipped: g?.slipped };
+  } catch {
+    return { last: [] };
+  }
+};
+export type Chain = { v: Verb; way: string; links: Link[] };
+export function grewUp(c: Chain, clean: boolean) {
+  try {
+    localStorage.setItem(GROWN, JSON.stringify({ last: [c.way, ...readGrown().last].slice(0, 5), ...(!clean && { slipped: { way: c.way, verb: c.v.id } }) } satisfies Grown));
+  } catch {}
+}
+export function chainDeck(p: VerbsProgress): Chain | null {
+  const open = openForms(p), met = new Set(pool(p)), g = readGrown();
+  const all = WAYS.flatMap((w) => verbsOf(w).filter((v) => met.has(v)).map((v) => ({ v, way: w.id, links: grow(v, w) }))).filter((c) => c.links.every((l) => !l.cell || open.includes(l.cell.form)));
+  const back = all.find((c) => c.way === g.slipped?.way && c.v.id === g.slipped.verb);
+  if (back) return back;
+  const of = all.map((c) => {
+    const lvs = c.links.flatMap((l) => (l.cell ? [cellLevel(p.c[cellKey(l.cell.form, l.cell.fam)])] : []));
+    // A step said slowly so far is worth the most; the first two flights up have three of them.
+    const worth = lvs.reduce<number>((n, x) => n + [0.4, 2, 1.4, 0.6][x], 0) / lvs.length, seen = g.last.indexOf(c.way);
+    return { c, fresh: lvs.filter((x) => !x).length, k: worth + Math.random() * 1.4 + (c.v.known ? 0.4 : 0) - (seen < 0 ? 0 : 5 - seen) - (g.last.length < 2 && c.links.length > 3 ? 4 : 0) };
   });
-  const best = tries.filter((t) => t.got.length === 3 && t.got.filter((x) => x.n).length > 1).sort((a, b) => b.k - a.k)[0];
-  return best ? shuffle(best.got).map(({ v, form, tail }) => ({ v, form, tail })) : [];
+  return of.filter((x) => x.fresh < 2).sort((a, b) => b.k - a.k)[0]?.c ?? null;
 }
 // A quick one tells how fast the ending comes, but not when it is given alone that it would in a sentence: it
 // can make a time better, never settle it.
-export function countQuick(p: VerbsProgress, x: Quick, took: number | null): VerbsProgress {
-  const k = cellKey(x.form, x.v.fam);
+export const countQuick = (p: VerbsProgress, x: Quick, took: number | null) => countCell(p, x.form, x.v.fam, took);
+export function countCell(p: VerbsProgress, form: FormId, fam: string, took: number | null): VerbsProgress {
+  const k = cellKey(form, fam);
   const c = p.c[k] ?? { ms: 0, n: 0, ok: 0, run: 0, at: 0 };
   const ms = took === null ? c.ms : c.ms ? Math.round(c.ms + (Math.min(took, 6000) - c.ms) / 6) : Math.round(Math.min(took, 6000));
   return { ...p, c: { ...p.c, [k]: { ms, n: c.n + 1, ok: c.ok + (took === null ? 0 : 1), run: took === null ? 0 : c.run + (c.run ? 0 : 1), at: Date.now() } } };
