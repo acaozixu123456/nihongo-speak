@@ -36,8 +36,13 @@ function sheet(): THREE.BufferGeometry {
     const t = (a: Pt, b: Pt, c: Pt) => (s > 0 ? tri(a, b, c) : tri(q(a), q(c), q(b)));
     // Wing, in strips so it can bend; the fold under its leading and trailing edges.
     const n = 6;
-    // It stays broad for long and then runs out quickly: a point of paper, and not a wire.
-    const wide = (x: Pt, k: number): Pt => (k > 0.99 ? x : { ...x, p: [x.p[0], x.p[1], W.p[2] * k + ((x.p[2] - W.p[2] * k) * (1 - k ** 2.2)) / (1 - k)] });
+    // It stays broad for long and then runs out quickly, and is turned a little towards who flies behind it: a point of paper,
+    // and not a wire.
+    const wide = (x: Pt, k: number): Pt => {
+      if (k > 0.99) return x;
+      const z = ((x.p[2] - W.p[2] * k) * (1 - k ** 2.6)) / (1 - k);
+      return { ...x, p: [x.p[0], x.p[1] - z * 0.75 * k * k, W.p[2] * k + z] };
+    };
     for (let i = 0; i < n; i++) {
       const a = i / n, b = (i + 1) / n, B = 0.03;
       const f0 = wide(lerp(RF, W, a, B), a), f1 = wide(lerp(RF, W, b, B), b), b0 = wide(lerp(RB, W, a, B), a), b1 = wide(lerp(RB, W, b, B), b);

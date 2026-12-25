@@ -18,6 +18,7 @@ uniform vec3 uL[4]; uniform vec4 uUp; // creases: across them, and how far off; 
 uniform vec3 uM[2]; uniform vec2 uUp2; // the same for what is folded once already
 uniform vec4 uAt; // the sheet's size, its turn, and where its middle is
 uniform vec4 uRip; // how far down it is torn, how wide it gapes there, how far the halves have turned, and gone
+uniform vec4 uTorn; // no two tears are one: where in the noise, how slanting, how far out of the middle; and from below, or the broad side changed
 uniform vec3 uDye, uLine; uniform float uKind, uBad, uOn; uniform vec4 uBird;
 const float F=900.; const vec3 SUN=vec3(-.36,-.52,.775);
 float rect(vec2 p){ vec2 d=max(-p,p-uS); return max(d.x,d.y); }
@@ -30,7 +31,7 @@ vec3 over(vec2 p, vec3 l, float a){ float t=l.z-dot(p,l.xy), sa=sin(a), u=t/(cos
 // Where the tear runs, and what lies at a place of either half.
 float h1(float n){ return fract(sin(n*91.345)*4758.545); }
 float n1(float x){ float i=floor(x), f=x-i; f=f*f*(3.-2.*f); return mix(h1(i),h1(i+1.),f)-.5; }
-float jag(float y){ return uS.x*.5+uS.x*.07*n1(y/170.+3.)+26.*n1(y/71.+9.)+11.*n1(y/27.+4.)+4.6*n1(y/11.)+2.4*n1(y/4.6+7.)+1.2*n1(y/2.1+1.); }
+float jag(float y){ float w=min(uS.x,uS.y); y+=uTorn.x; return uS.x*.5+w*(uTorn.z+uTorn.y*((y-uTorn.x)/uS.y-.5))+w*.07*n1(y/170.+3.)+26.*n1(y/71.+9.)+11.*n1(y/27.+4.)+4.6*n1(y/11.)+2.4*n1(y/4.6+7.)+1.2*n1(y/2.1+1.); }
 vec2 half_(vec2 p, float d){ p-=vec2(d,.62)*uRip.w*uS.x; float a=-d*uRip.z, c=cos(a), s=sin(a); vec2 v=vec2(uS.x*.5,uS.y*1.12); p=v+mat2(c,s,-s,c)*(p-v); float o=max(0.,uRip.x-p.y); p.x-=d*uRip.y*o*(.35+.65*o/max(uRip.x,1.)); return p; }
 float aa(float d){ return clamp(.5+d*uAt.x/uPx,0.,1.); }
 float hair(float d, float w){ return smoothstep(w+.7,w-.5,abs(d)); }
@@ -65,12 +66,13 @@ void main(){
   if(uUp2.x>=0.&&left2(q)>0.) { float k=0.; for(int i=0;i<2;i++){ vec3 r=over(q,uM[i],uUp2[i]); k=max(k,aa(-left1(r.xy))*aa(r.z)); } all=max(lies,k); }
   if(uRip.x>0.){
     // Torn: two halves. Along the tear the white inside of the paper shows, broad on the one half, narrow on the other.
+    bool low=uTorn.w>1.5; if(low){ q.y=uS.y-q.y; sun.y=-sun.y; } float wide_=mod(uTorn.w,2.);
     all=0.; vec3 rim=mix(vec3(.98,.95,.87),vec3(.86,.22,.15),uBad*.85); float dim=0.;
     for(int i=0;i<2;i++){ float d=float(i)*2.-1.; vec2 r=half_(q,d), w=half_(q+sun*(7.+uRip.y*60.+uRip.w*70.),d);
       dim=max(dim,.5*exp(-max(max(rect(w),-d*(w.x-jag(w.y))),0.)/(6.+34.*uRip.w)));
       float e=d*(r.x-jag(r.y))+3.*smoothstep(-6.,2.,r.y-uRip.x), k=aa(min(e,-rect(r))), f=texture(uFibre,r/120.).r; if(k<=0.) continue;
-      vec3 t=texture(uA,vec2(r.x/uS.x,1.-r.y/uS.y)).rgb; t=mix(t,rim*(.82+.36*f),smoothstep(3.2,2.,-rect(r))*.9);
-      float open_=smoothstep(0.,14.,uRip.x-r.y), wide=i==0?2.2+3.*(n1(r.y/19.+5.)+.5)+1.6*n1(r.y/5.):6.+11.*(n1(r.y/31.)+.5)+4.*n1(r.y/9.)+2.*n1(r.y/3.);
+      vec3 t=texture(uA,vec2(r.x/uS.x,low?r.y/uS.y:1.-r.y/uS.y)).rgb; t=mix(t,rim*(.82+.36*f),smoothstep(3.2,2.,-rect(r))*.9);
+      float open_=smoothstep(0.,14.,uRip.x-r.y), wide=float(i)==wide_?2.2+3.*(n1(r.y/19.+5.)+.5)+1.6*n1(r.y/5.):6.+11.*(n1(r.y/31.)+.5)+4.*n1(r.y/9.)+2.*n1(r.y/3.);
       // The torn fibres lie thin towards the edge, and the coloured skin ends in a small step above them.
       t*=1.-.3*open_*exp(-max(e-wide,0.)/14.); vec3 core=rim*(.86+.34*(f-.5)-.16*smoothstep(wide*.55,wide,e)+.05*n1(r.y/2.+r.x*.4)); t=mix(t,core,open_*smoothstep(wide+.7,wide-.7,e));
       top=mix(all>0.?top:t,t,k); all=max(all,k); }
@@ -122,7 +124,7 @@ export class Folio {
       uniforms: {
         uA: { value: null }, uB: { value: null }, uFibre: e.u.uPaper, uS: { value: new THREE.Vector2(1, 1) },
         uL: { value: [v3(), v3(), v3(), v3()] }, uUp: { value: new THREE.Vector4(-1, -1, -1, -1) }, uM: { value: [v3(), v3()] }, uUp2: { value: new THREE.Vector2(-1, -1) },
-        uAt: { value: new THREE.Vector4(1, 0, 0, 0) }, uRip: { value: v4() }, uDye: { value: v3() }, uPx: { value: 1 }, uLine: { value: v3() }, uKind: { value: 0 }, uBad: { value: 0 }, uOn: { value: 0 }, uBird: { value: new THREE.Vector4(0, 0, 1, 0) },
+        uAt: { value: new THREE.Vector4(1, 0, 0, 0) }, uRip: { value: v4() }, uTorn: { value: v4() }, uDye: { value: v3() }, uPx: { value: 1 }, uLine: { value: v3() }, uKind: { value: 0 }, uBad: { value: 0 }, uOn: { value: 0 }, uBird: { value: new THREE.Vector4(0, 0, 1, 0) },
       },
     });
     this.size();
@@ -191,17 +193,24 @@ export class Folio {
     this.mat.dispose();
     this.made.forEach((m) => m.dispose());
   }
-  // What is on the glass now is a sheet from here on; the next picture made is what lies under it.
-  take(d: Dye) {
-    [this.a, this.b] = [this.b, this.a];
+  // What is on the glass now is a sheet from here on; the next picture made is what lies under it. again: the sheet hadn't come
+  // back yet when the finger was on it once more; what is on the glass is what lies under it then, and it is the same sheet still.
+  take(d: Dye, again = false) {
+    if (!again) [this.a, this.b] = [this.b, this.a];
     const u = this.mat.uniforms;
     u.uOn.value = 1;
     u.uDye.value.set(...d.c);
     u.uLine.value.set(...d.line);
     u.uKind.value = d.kind;
     u.uBad.value = 0;
+    const r = () => Math.random() - 0.5;
+    if (!again) u.uTorn.value.set(Math.random() * 4000, 0.5 * r(), 0.24 * r(), (Math.random() < 0.34 ? 2 : 0) + (Math.random() < 0.5 ? 1 : 0));
     this.flat();
     u.uOn.value = 1;
+  }
+  // It is torn from below, and its halves go up and away.
+  get low() {
+    return this.mat.uniforms.uTorn.value.w > 1.5;
   }
   flat() {
     const u = this.mat.uniforms;

@@ -58,7 +58,7 @@ export const LIGHTS: Record<Season, Light> = {
     zen: [0x050a2c, 0.95], stars: 1.1, mid: [0x1a2470, 0.9], milky: 0.9, low: [0x6c68d0, 0.52], clouds: 0, glow: [0xb4a8ff, 0.24], tight: 13,
     sun: dir(-2, 10.6), r: 0.235, disc: [0xffe6c2, 1.22], moon: 0.74, cLit: [0x8f98f0, 0.7], cOp: 0.5, cDrk: [0x20205e, 0.7], cSize: 1.0,
     sky: [0x6a70e0, 0.38], haze: 0.0026, gnd: [0x3a3c8c, 0.36], key: [0xf0e4ff, 0.74], rim: 1.3, deep: [0x05061f, 0.6], mirror: 0.5, lamp: [0xffb45a, 1.2],
-    exp: 1.04, sat: 1.12, bloom: 0.6, hazeH: 0.014, glowK: 2.7, halo: 0.9, wave: 0.4, river: 1,
+    exp: 1.04, sat: 1.12, bloom: 0.6, hazeH: 0.014, glowK: 2.7, halo: 0.9, wave: 0.9, river: 1,
   },
   // The first sunrise.
   asa: {
@@ -75,6 +75,15 @@ export const LIGHTS: Record<Season, Light> = {
     exp: 1.0, sat: 1.14, bloom: 0.5, hazeH: 0.015, glowK: 2.4, halo: 0.9, wave: 0.8,
   },
 };
+
+// The same hour on a night without a moon: only the glow is left where it was.
+const bare = new Map<Season, Light>();
+export function moonless(s: Season): Light {
+  if (!bare.has(s)) bare.set(s, { ...LIGHTS[s], r: 0.0001 });
+  return bare.get(s)!;
+}
+// The same, with sun or moon standing so far round to the right of where it was.
+export const turnedTo = (l: Light, a: number): Light => ({ ...l, sun: [l.sun[0] * Math.cos(a) - l.sun[2] * Math.sin(a), l.sun[1], l.sun[2] * Math.cos(a) + l.sun[0] * Math.sin(a)] });
 
 const lin = (c: C): [number, number, number] => {
   const [hex, k] = typeof c === "number" ? [c, 1] : c;

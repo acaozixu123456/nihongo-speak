@@ -5,18 +5,20 @@ import type { Country } from "./land";
 import type { Season } from "./light";
 
 // kind: which of a country's three pieces of land; at: how far into it; y, turn, pitch: how high the glass is, and where it looks;
-// bird: how far the crane keeps out of the middle, in widths and heights of the glass, so that it isn't before what one came to see.
-export type Page = { c: Country; kind: number; at: number; y: number; turn: number; pitch: number; bird: [number, number]; light?: Season };
-const LEVEL = [4.6, 0, -0.02] as const, HIGH = [15, 0.1, -0.22] as const, LOW = [1.7, -0.28, 0.1] as const;
-const page = (c: Country, kind: number, half: 0 | 1, [y, turn, pitch]: readonly [number, number, number], bird: [number, number] = [0, 0], light?: Season): Page => ({ c, kind, at: 8 + half * 48, y, turn, pitch, bird, light });
+// bird: how far the crane keeps out of the middle, in widths and heights of the glass, so that it isn't before what one came to see;
+// sun: how much farther round to the right sun or moon stands than in that light, and Fuji with them.
+export type Page = { c: Country; kind: number; at: number; y: number; turn: number; pitch: number; bird: [number, number]; light?: Season; sun?: number };
+const LEVEL = [4.6, 0, -0.02] as const, HIGH = [15, 0.1, -0.22] as const, LOW = [1.7, -0.28, 0.1] as const, HILL = [11, 0.1, -0.11] as const;
+const page = (c: Country, kind: number, at: number, [y, turn, pitch]: readonly [number, number, number], bird: [number, number], light?: Season, sun?: number): Page => ({ c, kind, at, y, turn, pitch, bird, light, sun });
+// Each has something that none of the others has: a round bridge and lanterns; gates without end; a waterfall between red trees;
+// houses and towers in the snow; the great moon; Fuji and the first sun. On five of the six there is no moon at all.
 export const VIEWS: Partial<Record<Country, Page[]>> = {
-  haru: [page("haru", 1, 1, HIGH, [0.2, -0.06]), page("haru", 0, 0, LEVEL, [0, 0.02]), page("haru", 2, 0, LOW, [0.1, -0.09]), page("haru", 1, 0, LEVEL, [0.12, -0.04]), page("haru", 0, 0, LOW, [0.17, -0.08])],
-  natsu: [page("natsu", 0, 0, LEVEL), page("natsu", 1, 0, LOW), page("natsu", 2, 0, LEVEL), page("natsu", 2, 0, LOW)],
-  aki: [page("aki", 0, 1, LOW, [0.1, -0.03]), page("aki", 2, 1, LEVEL), page("aki", 0, 0, LEVEL), page("aki", 2, 1, LOW, [0.18, -0.06])],
-  fuyu: [page("fuyu", 1, 0, LOW, [0.16, -0.03]), page("fuyu", 2, 0, HIGH, [0.12, -0.1]), page("fuyu", 2, 0, LEVEL), page("fuyu", 0, 0, HIGH, [0, 0.03]), page("fuyu", 2, 0, LOW, [-0.02, -0.07])],
-  // Here it is before the moon, and nowhere else.
-  ten: [page("ten", 2, 0, LOW, [0.16, -0.02], "tsuki"), page("ten", 0, 0, [1.7, -0.06, 0.1], [0.17, -0.02], "tsuki"), page("ten", 2, 1, LEVEL, [0, 0], "tsuki")],
-  asa: [page("asa", 2, 0, LEVEL, [0.2, -0.03]), page("asa", 2, 1, HIGH, [-0.16, 0]), page("asa", 2, 1, LEVEL, [0.17, -0.05])],
+  haru: [page("haru", 1, 56, HIGH, [0.2, -0.06]), page("haru", 0, 8, LEVEL, [0, 0.045]), page("haru", 2, 32, HIGH, [0.16, -0.02]), page("haru", 0, 32, LOW, [0.18, 0]), page("haru", 0, 8, HIGH, [0.2, 0.04])],
+  natsu: [page("natsu", 2, 32, LEVEL, [-0.17, 0.02]), page("natsu", 1, 56, LOW, [-0.12, 0]), page("natsu", 0, 80, LEVEL, [0.18, 0.02]), page("natsu", 2, 8, LOW, [-0.14, 0])],
+  aki: [page("aki", 1, 56, HIGH, [-0.18, 0]), page("aki", 0, 80, LOW, [0.18, -0.06]), page("aki", 1, 80, HIGH, [-0.16, 0]), page("aki", 2, 32, LOW, [0.18, -0.06])],
+  fuyu: [page("fuyu", 0, 80, LOW, [0.18, -0.05]), page("fuyu", 0, 56, HIGH, [0.08, -0.02]), page("fuyu", 1, 8, HIGH, [-0.14, -0.02]), page("fuyu", 0, 56, LOW, [0.24, -0.1])],
+  ten: [page("ten", 0, 32, LOW, [0.02, -0.04], "tsuki", 0.06), page("ten", 1, 80, LOW, [0.18, 0.05], "tsuki", -0.29), page("ten", 0, 80, LOW, [-0.1, -0.06], "tsuki", -0.05), page("ten", 2, 8, LOW, [0.2, -0.02], "tsuki", -0.21)],
+  asa: [page("asa", 2, 56, HILL, [-0.18, 0], undefined, 0.07), page("asa", 1, 80, LEVEL, [0.06, 0.02], undefined, -0.29), page("asa", 1, 32, HILL, [0.1, 0.02], undefined, -0.24), page("asa", 0, 56, HILL, [-0.18, 0], undefined, 0.05)],
 };
 // So that no two after each other are of one colour or of one kind: rose, night, gold, dawn, ice, green.
 const ROUND: Country[] = ["haru", "ten", "aki", "asa", "fuyu", "natsu"];

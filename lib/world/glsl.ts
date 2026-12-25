@@ -303,6 +303,13 @@ void main(){
   m/=tw;
   vec3 deep=DEEP(i).rgb;
   vec3 L=SUN(i).xyz;
+  // The great moon doesn't lie on the water as a plate: it is broken into light on the backs of the ripples and dark between
+  // them, more and more towards its edge and towards us.
+  float big=smoothstep(.13,.2,SUN(i).a);
+  if(big>0.){ float ca=acos(clamp(dot(-v,vec3(L.x,-L.y,L.z)),-1.,1.))/SUN(i).a;
+    vec2 q=vec2(p.x*.42,p.y*.95); float g=vn(q*1.1+vec2(uT*.12,uT*.5))*.5+vn(q*2.7+vec2(-uT*.2,uT*.9))*.32+vn(q*6.1+vec2(uT*.3,uT*1.5))*.18*smoothstep(40.,8.,dist)+.09*smoothstep(8.,40.,dist);
+    float cut=.40+.16*smoothstep(.2,1.,ca)+.10*smoothstep(30.,6.,dist), w=mix(.05,.12,smoothstep(10.,60.,dist));
+    m*=mix(1.,mix(.20,1.22,smoothstep(cut-w,cut+w,g)),big*smoothstep(1.25,.95,ca)); }
   if(sky>0.) deep=mix(DEEP(0).rgb,starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky),in1);
   vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
   // Glitter where the light comes from.
@@ -389,22 +396,30 @@ void main(){
 
 // ---- Falling water ----
 export const FALL_VERT = /* glsl */ `
-in vec3 at; in vec4 how; uniform float uOff, uFront, uSpan; out vec2 vQ; out vec3 vW; out vec2 vS;
+in vec3 at; in vec4 how; uniform float uOff, uFront, uSpan; out vec2 vQ; out vec3 vW; out vec3 vS;
 void main(){ vec3 q=at; q.z+=uOff; float s=-q.z; float on=smoothstep(0.,uSpan*.8,uFront-s-6.);
   float H=how.x*on, u=position.x, v=position.y; vec2 f=vec2(sin(how.z),cos(how.z)), r=vec2(f.y,-f.x);
   // It leaves the lip level and leans out as it drops.
   float out1=1.3*(1.-pow(v,3.)); vec3 p=vec3(0.,v*H,0.); p.xz+=r*u*how.y*.5*(1.+.12*(1.-v))+f*(out1+position.z*.35+sin(u*9.+uT*3.+v*6.)*.05);
   float m=wayD(q.z), l=inversesqrt(1.+m*m); vec3 w=vec3(q.x+wayX(q.z),q.y*on+p.y,q.z); w.xz+=vec2(1.,-m)*l*p.x+vec2(m,1.)*l*p.z;
-  vQ=vec2(u,v); vS=vec2(how.x,how.w); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+  vQ=vec2(u,v); vS=vec3(how.xyw); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 export const FALL_FRAG = /* glsl */ `
-in vec2 vQ; in vec3 vW; in vec2 vS; out vec4 o; uniform float uClip;
-void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float H=vS.x;
-  float y=(1.-vQ.y)*H; float t=uT*7.5; float fallen=sqrt(max(y+.4,0.))*2.6;
-  float n=vn(vec2(vQ.x*7.+vS.y*9.,fallen*1.6-t*.42))*.55+vn(vec2(vQ.x*19.+3.,fallen*3.4-t*.8))*.45;
-  float str=smoothstep(.28,.85,n); float ed=smoothstep(1.,.72,abs(vQ.x)+(.5-n)*.24);
-  float a=ed*(.62+.38*str)*smoothstep(0.,.05,y+.2);
-  float foam=smoothstep(4.5,0.,H-y); a=max(a,foam*smoothstep(1.,.5,abs(vQ.x))*.9);
-  vec3 lit=ASKY(i).rgb*1.5+KEY(i).rgb*.9+DISC(i).rgb*.02; vec3 c=lit*(.42+.75*str+.6*foam);
+in vec2 vQ; in vec3 vW; in vec3 vS; out vec4 o; uniform float uClip;
+void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float H=vS.x, W=vS.y*.5, s0=fract(vS.z)*17.;
+  // Threads of it: each hangs from the lip, is drawn out the longer the farther it has fallen, and has a pace of its own.
+  float y=(1.-vQ.y)*H, t=uT, f=sqrt(max(y+.35,0.))*2.6;
+  float x=vQ.x*W+(vn(vec2(vQ.x*1.6+s0,y*.16-t*.35))-.5)*.10*min(y,6.);
+  float fw=fwidth(x), n=vn(vec2(x*2.6+s0,f*.42-t*1.5))*.44+vn(vec2(x*7.3+s0*3.,f*.62-t*2.3))*mix(.32,.16,smoothstep(.05,.16,fw))+vn(vec2(x*19.+s0*5.,f*.95-t*3.4))*.24*smoothstep(.06,.02,fw);
+  n/=.44+mix(.32,.16,smoothstep(.05,.16,fw))+.24*smoothstep(.06,.02,fw);
+  float white=smoothstep(.40,.74,n), foam=smoothstep(3.6,0.,H-y+vn(vec2(x*1.3,t*1.1))*1.6-.8);
+  // Where stones stand in the lip it is parted, and closes again under them.
+  float part=0.; if(vS.z>=1.) for(int k=0;k<3;k++){ float c=(k==0?-.52:k==1?.10:.62)*W, r=(k==1?.52:.40)*(1.-.55*smoothstep(0.,3.4,y)); part=max(part,smoothstep(r,r*.45,abs(x-c))*smoothstep(3.8,.8,y)); }
+  float edge=abs(vQ.x)+(.5-vn(vec2(vQ.x*5.+s0,f*.8-t*1.6)))*.34;
+  float a=smoothstep(1.02,.80,edge)*(.40+.60*smoothstep(.24,.52,n+.22*smoothstep(1.4,0.,y)))*smoothstep(0.,.04,y+.2)*(1.-.92*part);
+  a=max(a,foam*smoothstep(1.,.45,abs(vQ.x))*.85);
+  // Clear and dark at the lip, where it only bends; white where it breaks.
+  vec3 lit=ASKY(i).rgb*1.35+KEY(i).rgb*.95+DISC(i).rgb*.02, low=mix(ASKY(i).rgb*.62,DEEP(i).rgb,.25);
+  vec3 c=mix(low,lit*1.18,clamp(white*smoothstep(-.3,1.6,y)*.92+.5*foam+.30*part*smoothstep(1.2,.2,y),0.,1.));
   float d=distance(vW,uCam); c=mix(c,hazeOf(i,normalize(vW-uCam)),airOf(i,vW,d)); o=vec4(c*a,a); }`;
 // Mist: a soft ball of it, uneven. What was thrown up never closes in on the glass.
 export const MIST_VERT = /* glsl */ `

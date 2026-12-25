@@ -530,6 +530,8 @@ export function crag(m: Mesher, w: number, h: number, back: number, cols: RGB[],
     m.leaves(s * (w / 2 + 1.5), h + 1.9, 0.2, 2.1, 1.3, 90, 0.42, leaf, { glow: 0.2 });
     m.leaves(s * (w / 2 + 3.2), h * (0.5 + R() * 0.16), 1.5, 1.5, 1.1, 54, 0.38, leaf, { glow: 0.2 });
   }
+  // Three stand in its lip, and the water goes over between them: see FALL_FRAG, which parts there.
+  [[-0.26, 0.5], [0.05, 0.62], [0.31, 0.46]].forEach(([x, r], i) => m.color(mix(cols[(i + 1) % cols.length], [0.1, 0.12, 0.25], 0.25)).lump(x * w, h - 0.02, 0.35, r, r * 0.95, 0.2, 1));
   // One in its way: the water breaks on it.
   m.color(cols[2]).lump(w * (R() < 0.5 ? 0.2 : -0.2), h * 0.4, -0.1, 0.95, 0.8, 0.2, 1);
 }

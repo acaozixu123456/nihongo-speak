@@ -139,10 +139,14 @@ const FOLDED: Record<string, string> = {
   "f-nakunarimashita": "飲む:飲まない 飲まなくなりました:tap up|食べる:食べない 食べなくなりました:cut up",
   "f-takunarimashita": "帰る:帰りたい 帰りたくなりました:left up|寝る:寝たい 寝たくなりました:cut up",
   "f-toomoimasu": "行く:行こう 行こうと思います:down left|作る:作ろう 作ろうと思います:down left|食べる:食べよう 食べようと思います:cut left",
+  "f-toomotta": "書く:書こう 書こうと思った:down tap|買う:買おう 買おうと思った:down tap|帰る:帰ろう 帰ろうと思った:down tap|変える:変えよう 変えようと思った:cut tap|休む:休もう 休もうと思った:down tap",
   "f-bayokatta": "書く:書けば 書けばよかった:right tap|食べる:食べれば 食べればよかった:right tap",
-  "f-teimasen": "書く:書いている 書いていません:left cut|話す:話している 話していません:right cut|飲む:飲んでいる 飲んでいません:up cut|待つ:待っている 待っていません:tap cut|食べる:食べている 食べていません:cut cut|泳ぐ:泳いでいる 泳いでいません:left cut",
-  "f-temitai": "行く:行ってみる 行ってみたい:tap cut|飲む:飲んでみる 飲んでみたい:up cut|着る:着てみる 着てみたい:cut cut",
-  "f-teshimatta": "忘れる:忘れてしまう 忘れてしまった:cut tap|飲む:飲んでしまう 飲んでしまった:up tap|話す:話してしまう 話してしまった:right tap",
+  "f-teimasen": "書く:書いている 書いていません:right cut|話す:話している 話していません:left cut|飲む:飲んでいる 飲んでいません:up cut|待つ:待っている 待っていません:tap cut|食べる:食べている 食べていません:cut cut|泳ぐ:泳いでいる 泳いでいません:right cut",
+  "f-temitai": "行く:行ってみる 行ってみたい:tap cut|飲む:飲んでみる 飲んでみたい:up cut|着る:着てみる 着てみたい:cut cut|切る:切ってみる 切ってみたい:tap cut",
+  "f-temiyou": "飲む:飲んでみる 飲んでみよう:up cut|書く:書いてみる 書いてみよう:right cut|話す:話してみる 話してみよう:left cut|食べる:食べてみる 食べてみよう:cut cut",
+  "f-teokou": "買う:買っておく 買っておこう:tap down|読む:読んでおく 読んでおこう:up down|直す:直しておく 直しておこう:left down|調べる:調べておく 調べておこう:cut down",
+  "f-temoraitai": "手伝う:手伝ってもらう 手伝ってもらいたい:tap left|書く:書いてもらう 書いてもらいたい:right left|運ぶ:運んでもらう 運んでもらいたい:up left|教える:教えてもらう 教えてもらいたい:cut left",
+  "f-teshimatta": "忘れる:忘れてしまう 忘れてしまった:cut tap|飲む:飲んでしまう 飲んでしまった:up tap|話す:話してしまう 話してしまった:left tap",
   "f-sugita": "飲む:飲みすぎる 飲みすぎた:left cut|食べる:食べすぎる 食べすぎた:cut cut",
   "f-tasou": "行く:行きたい 行きたそう:left cut|食べる:食べたい 食べたそう:cut cut",
   "f-nakerebayokatta": "買う:買わない 買わなければ 買わなければよかった:tap right tap|見る:見ない 見なければ 見なければよかった:cut right tap",
@@ -150,7 +154,7 @@ const FOLDED: Record<string, string> = {
   "f-takunakereba": "飲む:飲みたい 飲みたくない 飲みたくなければ:left up right",
   "f-nakerebanarimasen": "行く:行かない 行かなければ 行かなければなりません:tap right left|覚える:覚えない 覚えなければ 覚えなければなりません:cut right left",
   "f-enakatta": "行く:行ける 行けない 行けなかった:right cut tap|食べる:食べられる 食べられない 食べられなかった:cut cut tap",
-  "f-teinakatta": "聞く:聞いている 聞いていない 聞いていなかった:left cut tap|寝る:寝ている 寝ていない 寝ていなかった:cut cut tap",
+  "f-teinakatta": "聞く:聞いている 聞いていない 聞いていなかった:right cut tap|寝る:寝ている 寝ていない 寝ていなかった:cut cut tap",
 };
 for (const w of FOLDS) {
   for (const t of (FOLDED[w.id] ?? fail(`一指成词 ${w.id}: not written out by hand`) ?? "").split("|").filter(Boolean)) {
