@@ -310,11 +310,13 @@ export function aki(seed: number, kind: number): Mesher {
       if (!at) continue;
       const near = Math.abs(at[0]) < 26, foot = low(g, ...at, 1.4), drop = g(at[0] + s * 1.4, at[1]) - g(at[0] - s * 1.4, at[1]);
       // On a steep place it holds on to a rock that juts out.
+      m.obj(at[0], foot, at[1], 0, GROW);
       if (near && drop > 1.6) {
-        m.obj(at[0] - s * 0.7, foot - 0.75, at[1], R() * 6, GROW);
+        m.push().turn(-s * 0.7, -0.75, 0, R() * 6);
         T.rock(m, 1.7 + R() * 0.5, pick(R, stone), { tall: 0.62 });
+        m.pop();
       }
-      m.obj(at[0], foot, at[1], R() * 6, GROW);
+      m.turn(0, 0, 0, R() * 6);
       T.crownTree(m, (near ? 6.5 : 8) + R() * 4, rgb(0x3e2a2c), c, mix(c[2], [0, 0, 0], 0.15), near ? 6 : 5, near ? 84 : 40, near ? 0.42 : 0.72);
     }
     for (let i = 0; i < 12; i++) {

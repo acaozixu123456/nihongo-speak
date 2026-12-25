@@ -126,13 +126,15 @@ export class Engine {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    const at = new Float32Array(lamps.length * 4), c = new Float32Array(lamps.length * 4);
+    const at = new Float32Array(lamps.length * 4), c = new Float32Array(lamps.length * 4), of = new Float32Array(lamps.length * 3);
     lamps.forEach((l, i) => {
       at.set([l.x, l.y, l.z, l.s * 1.35], i * 4);
       c.set([l.c[0] ** 2.2 * l.k, l.c[1] ** 2.2 * l.k, l.c[2] ** 2.2 * l.k, 1], i * 4);
+      of.set([l.of[0], l.of[2], l.far ?? 0], i * 3);
     });
     g.setAttribute("at", new THREE.InstancedBufferAttribute(at, 4));
     g.setAttribute("tint", new THREE.InstancedBufferAttribute(c, 4));
+    g.setAttribute("of", new THREE.InstancedBufferAttribute(of, 3));
     g.instanceCount = lamps.length;
     const m = new THREE.Mesh(g, this.glow(HALO_VERT.replace("uniform vec3 uCam; ", ""), HALO_FRAG, { uOff: off }, {}));
     // The vertex stage has no haze, so it needs the camera declared by itself.
@@ -335,7 +337,7 @@ export class Engine {
     const L = this.v3.set(this.u.P.value[16], this.u.P.value[17], this.u.P.value[18]).multiplyScalar(900).add(u.uCam.value).project(cam);
     const seen = L.z < 1 && Math.abs(L.x) < 1.5 && Math.abs(L.y) < 1.5;
     rays.uniforms.uTex.value = this.chain[2].texture;
-    rays.uniforms.uAt.value.set(L.x * 0.5 + 0.5, L.y * 0.5 + 0.5, seen ? Math.max(0, 1 - Math.max(Math.abs(L.x), Math.abs(L.y)) * 0.5) * 2.2 : 0);
+    rays.uniforms.uAt.value.set(L.x * 0.5 + 0.5, L.y * 0.5 + 0.5, seen ? Math.max(0, 1 - Math.max(Math.abs(L.x), Math.abs(L.y)) * 0.5) * 1.7 : 0);
     rays.uniforms.uAsp.value = cam.aspect;
     this.pass(rays, this.rays);
     up.uniforms.uK.value = 1;
