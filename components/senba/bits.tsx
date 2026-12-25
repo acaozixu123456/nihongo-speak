@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { rich, type Src } from "@/lib/kintsugi-model";
 import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, rightKey, shape, stemOf, tailLabel, turned, whyWrong, type Ask, type FormId, type Key, type Shape, type Turned, type Verb } from "@/lib/verbs-model";
 import { isFast, plainTail } from "@/lib/client/verbs";
+import type { Climate } from "@/lib/world/gunto";
 import { seedOf, washi } from "@/lib/world/washi";
 import { Bits } from "@/components/kintsugi/Ja";
 import { Cross } from "@/components/kintsugi/Signs";
@@ -13,6 +14,24 @@ import { Cross } from "@/components/kintsugi/Signs";
 export const Tiles = ({ src, at = 0, cuts }: { src: Src; at?: number; cuts?: number[] | null }) => (
   <>{rich(src).map((t, i) => <Fragment key={i}>{cuts?.includes(at + i) && <br />}<span className="kg-t"><Bits tile={t} /></span></Fragment>)}</>
 );
+// An island as it is on the sea, small: what grows on it, how high, and whether it is dry. Not met yet: a bare rock.
+const LEAF: Record<Climate, string> = { haru: "#f7a8c0", natsu: "#3f9a5c", aki: "#ee6230", fuyu: "#e9f2fd", kin: "#f3bf38", fuji: "#a98be8" };
+const TURF: Record<Climate, string> = { haru: "#a6c882", natsu: "#6aa864", aki: "#d79e52", fuyu: "#f4f8ff", kin: "#dcc362", fuji: "#9c92c8" };
+export function IsleSign({ climate: c, days, dry, met }: { climate: Climate; days: number; dry: boolean; met: boolean }) {
+  const h = 13 + Math.min(4, days) * 5, y = 44 - h, r = 6 + Math.min(4, days) * 2;
+  return (
+    <svg className="fw-isle" viewBox="0 0 64 64" width="64" height="64" aria-hidden>
+      <path d="M2 53h60" stroke="#b9a6d8" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+      {met ? <path d="M7 46l6 9h38l6-9z" fill="#e6d6be" /> : <path d="M15 48l5 7h24l5-7z" fill="#ddd2c0" />}
+      {met && <path d="M5 46q12-6 27-6t27 6z" fill={TURF[c]} />}
+      {met && <path d={`M32 44V${y + 3}M32 ${y + r}l-${r * 0.7} -${r * 0.6}M32 ${y + r * 0.8}l${r * 0.7} -${r * 0.6}`} stroke={dry ? "#8b7466" : "#6b4a42"} strokeWidth={2.4} strokeLinecap="round" fill="none" />}
+      {met && !dry && (c === "fuyu" ? <path d={`M32 ${y - 4}l${r} ${h * 0.62}h-${r * 2}zM32 ${y + 4}l${r * 1.25} ${h * 0.72}h-${r * 2.5}z`} fill="#3c7680" stroke="#f4f8ff" strokeWidth="1.6" strokeLinejoin="round" /> : <g fill={LEAF[c]}><circle cx={32 - r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx={32 + r * 0.7} cy={y + r * 0.35} r={r * 0.75} /><circle cx="32" cy={y - r * 0.15} r={r * 0.85} /></g>)}
+      {dry && <path d="M50 8c2.600 5 6.400 8 6.400 12.300a6.400 6.400 0 0 1-12.800 0C43.600 16 47.400 13 50 8z" fill="#3b8fe8" />}
+    </svg>
+  );
+}
+// A drop of water: this is about to be forgotten.
+export const Drop = () => <svg className="fw-drop" viewBox="0 0 20 24" width="13" height="16" aria-hidden><path d="M10 1C13 6.500 18 10.500 18 15.500a8 8 0 0 1-16 0C2 10.500 7 6.500 10 1z" fill="#3b8fe8" /><path d="M6 16a4 4 0 0 0 3 4" fill="none" stroke="#d8efff" strokeWidth="1.8" strokeLinecap="round" /></svg>;
 export const secs = (ms: number) => (ms / 1000).toFixed(1);
 
 // What came out, with the kana the key gave standing out: 飲 ま ない.

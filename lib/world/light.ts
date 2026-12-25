@@ -9,7 +9,7 @@ export type Light = {
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
-export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake" | "shiro";
+export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake" | "shiro" | "shima";
 
 // Angle round (0 = straight ahead, right is plus) and up, in degrees.
 const dir = (az: number, el: number): P3 => {
@@ -66,6 +66,13 @@ export const LIGHTS: Record<Season, Light> = {
     sun: dir(-7, 6.5), r: 0.03, disc: [0xfff0c8, 6], moon: false, cLit: [0xffc090, 1.05], cOp: 0.9, cDrk: [0xa866a0, 0.6], cSize: 1.0,
     sky: [0x9a96e0, 0.5], haze: 0.0022, gnd: [0xc87890, 0.3], key: [0xffb070, 1.05], rim: 1.1, deep: [0x4a4a86, 0.6], mirror: 0.32, lamp: [0xffb060, 0.6],
     exp: 0.96, sat: 1.12, bloom: 0.42, hazeH: 0.014, glowK: 2.4, halo: 0.6, wave: 0.8, river: 0.5,
+  },
+  // The same sunrise over the sea of islands: seen from above, so there is more light on what stands with its back to it.
+  shima: {
+    zen: [0x4a78d4, 0.85], stars: 0, mid: [0xf0a0b8, 0.7], milky: 0, low: [0xffc79a, 0.86], clouds: 0.5, glow: [0xff9450, 0.42], tight: 13,
+    sun: dir(-9, 8.5), r: 0.03, disc: [0xfff0c8, 6], moon: false, cLit: [0xffd0ac, 1.05], cOp: 0.9, cDrk: [0xb078b0, 0.62], cSize: 1.0,
+    sky: [0xe0d0f4, 0.92], haze: 0.0021, gnd: [0xf0b8a8, 0.62], key: [0xffc088, 1.1], rim: 1.1, deep: [0x3a5a9c, 0.62], mirror: 0.32, lamp: [0xffb060, 0.7],
+    exp: 0.94, sat: 1.1, bloom: 0.36, hazeH: 0.012, glowK: 2.0, halo: 0.5, wave: 0.6,
   },
   // Before the sun is up, looking away from it: the moon goes down, large and pale, into rose and blue.
   ake: {

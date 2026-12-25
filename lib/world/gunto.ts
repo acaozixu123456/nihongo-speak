@@ -1,0 +1,827 @@
+// 群島. Every verb is an island in one sea. Those that change in the same way lie together and have one season; the tree on an
+// island grows with the days its verb was remembered, and each ending one can say has put something of its own there.
+import * as THREE from "three";
+import type { FormId } from "../verbs-model";
+import { Cranes, newBird, type Bird, type Bits } from "./crane";
+import type { Engine } from "./engine";
+import { toGeo } from "./geo";
+import { COMMON, HAZE } from "./glsl";
+import { bridge, carp, crane, photo, pine, splash } from "./isles";
+import { GROW, LAND, Mesher, mix, rgb, rng, type Fold, type P3, type RGB, type Rnd } from "./kit";
+import * as T from "./things";
+
+export type Climate = "haru" | "natsu" | "aki" | "fuyu" | "kin" | "fuji";
+// days: how often it was remembered; fog: it is time to come back to it; known: it has been met at all.
+export type Plot = { id: string; climate: Climate; has: FormId[]; days: number; fog: boolean; known: boolean };
+
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const ease = (k: number) => k * k * (3 - 2 * k);
+const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
+const D = 0.5; // so much of that is newer than the bridge
+const pick = <V,>(R: Rnd, a: V[]) => a[Math.floor(R() * a.length)];
+
+const G = 1.1; // how much higher the ground is than it was drawn for
+const WHITE = rgb(0xfdf8ee), GOLD = rgb(0xf0b850), WOOD = rgb(0x6a4a3e), BARK = rgb(0x54383a), SNOW = [rgb(0xf2f7ff), rgb(0xe4eefb), rgb(0xfafcff)];
+// Pale rock, as in Matsushima.
+const CLIFF = [rgb(0xe9dcc8), rgb(0xdccbb4), rgb(0xf2e8d6), rgb(0xcdb9a4)], WET = rgb(0x8c7c80);
+type Look = { top: RGB[]; low: RGB[]; leaf: RGB[]; inner: RGB; dye: RGB };
+export const LOOK: Record<Climate, Look> = {
+  haru: { top: [rgb(0xaccb86), rgb(0xbfd896), rgb(0x9abf80)], low: [rgb(0xffc4d4), rgb(0xffe0e8), rgb(0x8fb878)], leaf: [rgb(0xffc4d4), rgb(0xffaec4), rgb(0xffdce6), rgb(0xfff0f4)], inner: rgb(0xe884a4), dye: [0.72, 0.1, 0.2] },
+  natsu: { top: [rgb(0x63a262), rgb(0x78b26a), rgb(0x4f905a)], low: [rgb(0x7a9cf4), rgb(0xa6b8ff), rgb(0x3f8450)], leaf: [rgb(0x2f8054), rgb(0x449a5e), rgb(0x62b46a), rgb(0x256a4a)], inner: rgb(0x2c7a4c), dye: [0.02, 0.3, 0.16] },
+  aki: { top: [rgb(0xd2984e), rgb(0xe0ae5c), rgb(0xbc7e46)], low: [rgb(0xe8602c), rgb(0xf2a03c), rgb(0xb04a30)], leaf: [rgb(0xf0502a), rgb(0xff7630), rgb(0xd42f28), rgb(0xffa044)], inner: rgb(0xa02822), dye: [0.7, 0.09, 0.02] },
+  fuyu: { top: SNOW, low: [rgb(0xc8dcf4), rgb(0xfafcff), rgb(0x9cbce0)], leaf: SNOW, inner: rgb(0x9cbce0), dye: [0.08, 0.22, 0.6] },
+  kin: { top: [rgb(0xdcc262), rgb(0xe8d27a), rgb(0xc8a850)], low: [rgb(0xffd860), rgb(0xfff0a8), rgb(0xb89c48)], leaf: [rgb(0xffcf3e), rgb(0xffe070), rgb(0xf2b428), rgb(0xffec9c)], inner: rgb(0xd08e1c), dye: [0.62, 0.32, 0.01] },
+  fuji: { top: [rgb(0x9a90c4), rgb(0xaca2d4), rgb(0x8278b0)], low: [rgb(0xc8a8ff), rgb(0xe6d6ff), rgb(0x7a6cb0)], leaf: [rgb(0xb692f4), rgb(0xceb2ff), rgb(0x9672e0), rgb(0xe8dcff)], inner: rgb(0x6844ac), dye: [0.24, 0.08, 0.55] },
+};
+
+// ---- The land ----
+type On = { m: Mesher; R: Rnd; at: (x: number, y: number, z: number, ry?: number, fold?: Fold) => Mesher; look: Look; flip: number; c: Climate; x: number };
+// A piece of land: sheer sides pleated as paper is, eaten away where the water stands, a lip of grass, and ground that rises to
+// where the tree is. hill: how high that is; cove: how far the rim comes down to the water in front, with sand there.
+type Land = { x: number; y: number; z: number; rx: number; rz: number; h: number; top: RGB[]; n?: number; hill?: number; cove?: number; sides?: RGB[] };
+const SAND = [rgb(0xf6e4c0), rgb(0xecd6ae), rgb(0xfbeed2)], FOAM = rgb(0xfffaf4);
+const MOUND: [number, number] = [0.4, -1.7];
+function land(o: On, l: Land): (x: number, z: number) => number {
+  const { m, R } = o, { rx, rz, h, top } = l, n = l.n ?? 22, hill = l.hill ?? 0, cove = l.cove ?? 0, sides = l.sides ?? CLIFF, f1 = R() * 6.283, f2 = R() * 6.283, f3 = R() * 6.283;
+  // Bays and heads: only ever wider than it has to be, so that nothing on it stands in the air.
+  const wide = (a: number) => 1 + 0.09 * (1 + Math.sin(2 * a + f1)) + 0.06 * (1 + Math.sin(3 * a + f2)), low = (a: number) => {
+    const d = Math.abs(Math.atan2(Math.sin(a - 1.5), Math.cos(a - 1.5)));
+    return cove * ease(clamp((0.5 - d) / 0.3, 0, 1));
+  };
+  // The ground at q of the way out to the rim.
+  const lie = (a: number, q: number) => {
+    const w = wide(a), x = Math.cos(a) * rx * w * q, z = Math.sin(a) * rz * w * q, d = Math.hypot((x - MOUND[0]) / (rx * 0.88), (z - MOUND[1]) / (rz * 0.84));
+    return h + 0.26 * (1 - q ** 4) + hill * Math.exp(-1.1 * d * d) - low(a) * (0.35 * q + 0.65 * q ** 2.2) * (h - 0.12);
+  };
+  const ground = (x: number, z: number) => {
+    const a = Math.atan2(z / rz, x / rx);
+    return lie(a, Math.min(1, Math.hypot(x / rx, z / rz) / wide(a)));
+  };
+  o.at(l.x, l.y, l.z, 0, LAND);
+  m.foot = 0;
+  m.jitter = 0.035;
+  const col = Array.from({ length: n }, (_, i) => ({ a: ((i + (R() - 0.5) * 0.5) / n) * 6.283, k: (i % 2 ? 0.965 : 1.03) + (R() - 0.5) * 0.05, c: sides[(i * 3 + Math.floor(R() * 2)) % sides.length] })), jag = Array.from({ length: n * 8 }, () => (R() - 0.5) * 0.12);
+  // Its sides, from under the water to the grass: how far out, and how high of the way up to the rim.
+  const steep = h > 5, rows: [number, number][] = steep ? [[1.1, -1], [0.98, 0.01], [1.1, 0.1], [0.92, 0.25], [0.8, 0.43], [0.84, 0.6], [0.98, 0.78], [1, 0.95]] : [[1, -1], [0.885, 0.03], [0.93, 0.2], [0.985, 0.56], [0.99, 0.88]], up = rows.length - 1;
+  const side = (i: number, j: number): P3 => {
+    const { a, k } = col[i % n], g = j > 1 && j < up ? jag[(i % n) * 8 + j] : 0, w = wide(a) * k * rows[j][0] * (steep ? 1 + g * 1.5 : 1), e = lie(a, 1), y = j ? e * clamp(rows[j][1] + g * (steep ? 0.7 : 1), 0, 1) : -1.5;
+    return [Math.cos(a) * rx * w, y, Math.sin(a) * rz * w];
+  };
+  const rim = (i: number, q = 1.025, dy = 0): P3 => {
+    const { a, k } = col[i % n], w = wide(a) * (1 + (k - 1) * 0.6) * q;
+    return [Math.cos(a) * rx * w, lie(a, 1) + dy, Math.sin(a) * rz * w];
+  };
+  for (let i = 0; i < n; i++) {
+    const c = col[i].c, beach = low(col[i].a) > 0.5 && low(col[(i + 1) % n].a) > 0.5;
+    for (let j = 0; j < up; j++) {
+      const t = j ? 0.84 + (0.22 * j) / up : 0.8, v = 0.8 + (0.26 * (j + 1)) / up;
+      m.color(beach ? SAND[1] : j ? (j % 2 ? c : mix(c, sides[(i + j) % sides.length], 0.5)) : mix(WET, c, 0.35)).quad(side(i + 1, j), side(i, j), side(i, j + 1), side(i + 1, j + 1), [t, t, v, v]);
+    }
+    // The turf hangs over the edge a little.
+    m.color(beach ? SAND[0] : mix(top[i % top.length], [0, 0, 0], 0.22)).quad(side(i + 1, up), side(i, up), rim(i), rim(i + 1), [0.72, 0.72, 1, 1]);
+    // Where the water breaks on it.
+    if (R() < 0.72) {
+      const p = side(i, 1), q = side(i + 1, 1), e = 1.05 + R() * 0.06, u = 1.012;
+      m.color(FOAM, 0.22).quad([p[0] * e, 0.05, p[2] * e], [p[0] * u, 0.06, p[2] * u], [q[0] * u, 0.06, q[2] * u], [q[0] * (1.03 + R() * 0.05), 0.05, q[2] * (1.03 + R() * 0.05)]);
+    }
+  }
+  m.plain = true;
+  // The ground: rings with ever fewer corners, sewn to each other, so that no line runs from the middle to the rim.
+  const small = n < 12, qs = small ? [1.025, 0.6] : [1.025, 0.84, 0.64, 0.44, 0.23], f4 = R() * 6;
+  const ring = qs.map((q, j) => {
+    if (!j) return col.map((c, i) => ({ a: c.a, p: rim(i) }));
+    const k = Math.max(4, Math.round(n * (small ? 0.6 : [1, 0.86, 0.68, 0.5, 0.32][j]))), a0 = R() * 6.283;
+    return Array.from({ length: k }, (_, i) => {
+      const a = (a0 + ((i + (R() - 0.5) * 0.6) / k) * 6.283) % 6.283, w = q * (1 + (R() - 0.5) * 0.16);
+      return { a, p: [Math.cos(a) * rx * wide(a) * w, lie(a, w) + (R() - 0.5) * 0.1, Math.sin(a) * rz * wide(a) * w] as P3 };
+    }).sort((x, y) => x.a - y.a);
+  });
+  const face = (a: P3, b: P3, c: P3) => {
+    const x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3, an = Math.atan2(z / rz, x / rx), q = Math.hypot(x / rx, z / rz) / wide(an), s = low(an) * q;
+    // In patches, not one by one; paler as it rises; sand where it comes down to the water.
+    const g = 0.5 + 0.5 * Math.sin(x * 0.62 + f3) * Math.cos(z * 0.8 + f4), t = g < 0.4 ? top[2 % top.length] : g < 0.66 ? top[0] : top[1 % top.length], up = 0.9 + 0.13 * (1 - q);
+    const sand = s > 0.4 && q > 0.86;
+    m.color(sand ? SAND[Math.floor(R() * 3)] : s > 0.3 && q > 0.72 ? mix(t, SAND[1], 0.4) : q > 0.86 ? mix(t, [0, 0, 0], 0.07) : t, sand ? 0.16 : 0).tri(a, b, c, [up, up, up]);
+  };
+  for (let j = 0; j + 1 < ring.length; j++) {
+    const A = ring[j], B = ring[j + 1], on = (r: typeof A, i: number) => r[((i % r.length) + r.length) % r.length], ang = (r: typeof A, i: number) => on(r, i).a + Math.floor(i / r.length) * 6.283;
+    let b0 = 0;
+    for (let i = 1; i < B.length; i++) if (Math.abs(B[i].a - A[0].a) < Math.abs(B[b0].a - A[0].a)) b0 = i;
+    let i = 0, k = b0;
+    while (i < A.length || k < b0 + B.length) {
+      const a = on(A, i).p, b = on(B, k).p;
+      if (k >= b0 + B.length || (i < A.length && ang(A, i + 1) <= ang(B, k + 1))) face(a, b, on(A, ++i).p);
+      else face(a, b, on(B, ++k).p);
+    }
+  }
+  const last = ring[ring.length - 1], mid: P3 = [0, lie(0, 0) + 0.04, 0];
+  last.forEach((q, i) => face(q.p, mid, last[(i + 1) % last.length].p));
+  m.plain = false;
+  return ground;
+}
+// The tree of the verb itself.
+// dry: it is about to be forgotten.
+const DRY = [rgb(0x9c8068), rgb(0xb08e6a), rgb(0x86705e)];
+function tree(o: On, x: number, y: number, z: number, h: number, dry = false) {
+  const { m, look, c } = o;
+  if (dry && c === "fuyu") return void T.cedar(o.at(x, y, z), h * 1.05, h * 0.24, rgb(0x8a7262), { tiers: 5, snow: 0, from: 0.2, sides: 7 });
+  if (dry) return void T.crownTree(o.at(x, y, z, o.R() * 6), h * 0.94, rgb(0x74625c), DRY, DRY[0], h > 4 ? 7 : 4, 5, 0.17 + h * 0.03);
+  if (c === "fuyu") {
+    T.cedar(o.at(x, y, z), h * 1.12, h * 0.34, rgb(0x2f6470), { tiers: 6, snow: 1, from: 0.12, sides: 9 });
+    if (h > 5) (T.cedar(o.at(x - 2.1, y - 0.3, z + 0.5), h * 0.72, h * 0.25, rgb(0x3a7078), { tiers: 5, snow: 1, from: 0.12 }), T.cedar(o.at(x + 1.9, y - 0.3, z + 0.9), h * 0.56, h * 0.21, rgb(0x2a5a68), { tiers: 4, snow: 1, from: 0.12 }));
+    return;
+  }
+  const big = h > 4;
+  T.crownTree(o.at(x, y, z, o.R() * 6), h, BARK, look.leaf, look.inner, big ? 7 : 4, big ? 84 : 40, 0.17 + h * 0.036);
+  m.sway = 0;
+}
+// Low things that make a ground a place: bushes and flowers, thickest along the edge, and never where something stands or will stand.
+function scatter(o: On, n: number, rx: number, rz: number, ground: (x: number, z: number) => number) {
+  const { m, R, look, at, c: land } = o, taken = [...Object.values(THINGS).map((t) => t.at), [MOUND[0], 0, MOUND[1]]], free = (x: number, z: number, d: number) => !taken.some(([u, , w]) => Math.hypot(u - x, w - z) < d);
+  for (let i = 0; i < n; i++) {
+    const a = R() * 6.283, edge = i % 3 > 0, q = edge ? 0.8 + R() * 0.12 : 0.2 + 0.5 * Math.sqrt(R()), x = Math.cos(a) * rx * q, z = Math.sin(a) * rz * q, s = (edge ? 0.34 : 0.22) + R() * 0.44;
+    if (!free(x, z, 1.7) || (z > 1.6 && x > -2 && x < 3)) continue;
+    const c = pick(R, look.low), p = at(x, ground(x, z) - 0.1, z);
+    m.sway = 0.05;
+    m.foot = 0.2;
+    p.color(c, 0.03).lump(0, s * 0.42, 0, s, s * 0.8, 0.12, 1);
+    if (edge && R() < 0.6) p.color(pick(R, look.low), 0.03).lump(s * 0.9, s * 0.26, 0.2, s * 0.62, s * 0.5, 0.12, 1);
+  }
+  // Grass, three blades at a time.
+  for (let i = 0; i < 46; i++) {
+    const a = R() * 6.283, q = Math.sqrt(R()) * 0.97, x = Math.cos(a) * rx * q, z = Math.sin(a) * rz * q;
+    if (!free(x, z, 1) || (z > 1.6 && x > -2 && x < 3)) continue;
+    const p = at(x, ground(x, z) - 0.05, z, R() * 3), h = 0.24 + R() * 0.34, g = land === "fuyu" ? rgb(0xc2d4ea) : mix(pick(R, look.top), R() < 0.5 ? WHITE : [0, 0, 0], 0.16);
+    m.sway = 0.3;
+    m.foot = 0;
+    for (const [d, w] of [[-0.12, -0.5], [0, 0.05], [0.12, 0.55]]) p.color(g, 0.04).tri([d - 0.07, 0, 0], [d + 0.07, 0, 0], [d + w * h * 0.7, h * (1.1 - Math.abs(w) * 0.5), 0.04]);
+  }
+  // Stones to step on, from the water up to the tree, and one side way to the house.
+  for (const [u, w, r] of [[0.9, 0.93, 0.4], [0.45, 0.76, 0.36], [0.85, 0.58, 0.38], [0.3, 0.42, 0.34], [0.55, 0.25, 0.36], [-0.7, 0.32, 0.32], [-1.6, 0.24, 0.32], [-2.5, 0.2, 0.3]]) {
+    const z = w * rz;
+    at(u, ground(u, z) - 0.03, z).color(pick(R, land === "fuyu" ? [CLIFF[0], CLIFF[3]] : CLIFF), 0.02).lump(0, 0, 0, r, 0.15, 0.1, 1);
+  }
+  m.sway = 0;
+}
+// A pillar of rock in the water behind it; from there, once the verb is known well, water comes down.
+function spire(o: On, x: number, z: number, r: number, h: number, wet: boolean) {
+  const { m, look, R, at } = o;
+  land(o, { x, y: 0, z, rx: r * 0.9, rz: r * 0.72, h, top: look.top, n: 10 });
+  land(o, { x: x + r * 0.95, y: 0, z: z + 0.5, rx: r * 0.64, rz: r * 0.52, h: h * 0.62, top: look.top, n: 9 });
+  // Pines hold on to it, as they do there.
+  const needles = o.c === "fuyu" ? [SNOW[0], SNOW[1], rgb(0x4c7c84)] : [rgb(0x2f7450), rgb(0x3f8a5a), rgb(0x265c44)];
+  pine(at(x - r * 0.25, h + 0.1, z, 0.4), 3.2 + R(), needles);
+  pine(at(x + r * 0.4, h, z + r * 0.2, 2.6), 2.2 + R() * 0.6, needles);
+  pine(at(x + r, h * 0.62, z + 0.4, 3.6), 2.1, needles);
+  if (wet) m.falls.push({ x: o.x + (x + r * 0.1) * o.flip, y0: 0, y1: h + 0.1, z: z + r * 0.86, w: r * 0.32, yaw: 0 });
+}
+
+// ---- What each ending has put there ----
+// Where they stand is the same on every island, only the other way round on some: so one learns where to look.
+// at: where its middle is, for the finger and for the word that is shown there.
+type Thing = { at: P3; draw: ((o: On) => void) | null };
+export const THINGS: Record<FormId, Thing> = {
+  // As it is in the book: its house, with a light on.
+  dic: { at: [-4.3, 4.6, -1.4], draw: ({ at }) => T.machiya(at(-4.3, 1.9 + G, -1.4, 0.3), 2.5, 1.9, { wall: rgb(0xf6e6cc), wood: rgb(0x8a5a44), tile: rgb(0xa88466), cloth: rgb(0xc8402c), lit: 0.9 }, false) },
+  // And then: a bridge to the next.
+  te: { at: [10.4, 2.6, 1.2], draw: (o) => {
+    land(o, { x: 14.8, y: 0, z: 1.2, rx: 2.1, rz: 1.8, h: 1.75 + D, top: o.look.top, n: 12 });
+    bridge(o.at(10.6, 1.8 + D, 1.2), 6.2, 1.5, 1.5, () => true);
+    T.stoneLantern(o.at(15.4, 1.9 + D, 1.7), 0.9);
+    o.m.sway = 0;
+    T.crownTree(o.at(14.7, 1.9 + D, 0.2), 2.8, BARK, o.c === "fuyu" ? SNOW : o.look.leaf, o.look.inner, 3, 26, 0.3);
+  } },
+  // It was: a photograph.
+  ta: { at: [-2.1, 4.6, 3.7], draw: ({ at }) => {
+    photo(at(-2.1, 1.5 + G, 3.7, 0.12).turn(0, 0, 0, 0, -0.1, 0, 0.4), false);
+    at(-2.1, 1.55 + G, 3.7, 0.12).color(WOOD).stick([0, 1.7, -0.2], [0, -0.3, -1.2], 0.06, 0.06, 4);
+  } },
+  // Not: a gate out in the water that leads to nothing, with a rope across it.
+  nai: { at: [6.6, 3.4, 8.9], draw: ({ at }) => {
+    T.torii(at(6.6, 0, 8.9, -0.5), 3.1, 3.7, 0.19, {});
+    const m = at(6.6, 0, 8.9, -0.5), y = (u: number) => 1.75 - 0.5 * (1 - (2 * u - 1) ** 2), N = 8;
+    m.foot = 0;
+    for (let i = 0; i < N; i++) m.color(rgb(0xe6d6a8), 0.05).stick([-1.5 + (3 * i) / N, y(i / N), 0.05], [-1.5 + (3 * (i + 1)) / N, y((i + 1) / N), 0.05], 0.085, 0.085, 5);
+    // White paper hangs from it, folded once this way and once that.
+    for (const u of [0.22, 0.5, 0.78]) for (let k = 0; k < 3; k++) {
+      const x = -1.5 + 3 * u + (k % 2 ? 0.1 : -0.06), t = y(u) - 0.05 - k * 0.24;
+      m.color(WHITE, 0.3).quad([x - 0.13, t - 0.26, 0.1], [x + 0.13, t - 0.2, 0.1], [x + 0.13, t, 0.1], [x - 0.13, t - 0.06, 0.1]);
+    }
+  } },
+  // Politely: a pagoda.
+  masu: { at: [5.5, 6.2, -1.7], draw: ({ at }) => T.pagoda(at(5.5, 1.8 + G, -1.7, 0.2), 1.75, 3, { body: rgb(0xd04a34), tile: rgb(0x4c5c9c), lit: 0.95 }) },
+  // Wished for: the thin moon one makes a wish on, low over the roof.
+  tai: { at: [-5, 9.7, -2.2], draw: ({ m, at, flip }) => {
+    at(-5, 9.7, -2.2).turn(0, 0, 0, 0, 0, 0.5 * flip);
+    m.foot = 0;
+    const N = 16, p = (i: number, q: number, z: number): P3 => {
+      const a = -2.1 + (4.2 * i) / N, w = 0.62 * Math.cos((a * Math.PI) / 4.2);
+      return [Math.cos(a) * (1.55 - q * w), Math.sin(a) * (1.55 - q * w * 0.4), z];
+    };
+    for (let i = 0; i < N; i++) m.color(rgb(0xfff0c4), 0.98).quad(p(i, 1, 0.12), p(i, 0, 0), p(i + 1, 0, 0), p(i + 1, 1, 0.12)).quad(p(i + 1, 1, -0.12), p(i + 1, 0, 0), p(i, 0, 0), p(i, 1, -0.12)).quad(p(i + 1, 1, 0.12), p(i + 1, 1, -0.12), p(i, 1, -0.12), p(i, 1, 0.12));
+    m.lamp([1, 0, 0], 0.9, 8, [1, 0.86, 0.56], 1.5);
+  } },
+  // It can: gold, with its wings up.
+  pot: { at: [3.3, 5, 3.6], draw: ({ m, at }) => {
+    crane(at(3.3, 3.3 + G, 3.6, -0.5), 1.5, rgb(0xffc65a), { up: 1.1, wing: rgb(0xffe2a0) });
+    for (const x of [-0.26, 0.26]) at(3.3 + x, 1.3 + G, 3.6).color(rgb(0xd8932a)).stick([0, 1.7, 0], [0, 0, 0.1], 0.06, 0.06, 5);
+    m.lamp([0, 2, 1], 0.7, 4, [1, 0.72, 0.34], 0);
+  } },
+  // If: beside it, where it might be winter; and where it is winter, spring.
+  ba: { at: [-11.6, 3.4, -2], draw: (o) => {
+    const winter = o.c === "fuyu";
+    land(o, { x: -11.6, y: 0, z: -2, rx: 2.6, rz: 2.1, h: 1.5, top: winter ? LOOK.haru.top : SNOW, n: 13 });
+    if (winter) T.crownTree(o.at(-11.6, 1.6, -2), 4.6, BARK, LOOK.haru.leaf, LOOK.haru.inner, 5, 40, 0.42);
+    else for (const [x, z, h] of [[-12.3, -2.4, 5], [-10.5, -1.6, 3.6], [-12.4, -0.6, 2.6]] as const) T.cedar(o.at(x, 1.6, z), h, h * 0.31, rgb(0x34606a), { tiers: 5, snow: 1, from: 0.1 });
+  } },
+  // Done to it: rain, from a cloud that is there for nobody else.
+  pass: { at: [9.6, 7, 4.6], draw: ({ m, at, R }) => {
+    at(9.6, 0, 4.6);
+    m.foot = 0;
+    for (const [x, y, z, r] of [[-1.3, 7.6, 0, 1.1], [0.1, 8, -0.2, 1.5], [1.4, 7.7, 0.1, 1.15], [0.5, 7.3, 0.5, 1.05]] as const) m.color(mix(rgb(0x5a6488), rgb(0x8a94b8), R())).lump(x, y, z, r, r * 0.6, 0.1, 1);
+    for (let i = 0; i < 26; i++) {
+      const x = -1.9 + R() * 3.8, z = -1 + R() * 2, y = 1 + R() * 5.6;
+      m.color(rgb(0xb8d4ff), 0.2).stick([x, y, z], [x - 0.08, y - 0.7 - R() * 0.5, z], 0.025, 0.015, 3);
+    }
+  } },
+  // Made to: up it leaps.
+  caus: { at: [-4, 2.6, 9.2], draw: ({ at }) => {
+    carp(at(-4, 1.5, 9.2, 0.3), 1.05);
+    splash(at(-5.4, 0, 9), 1, 11);
+    splash(at(-2, 0, 9.4), 0.6, 7);
+  } },
+  // At one word: struck.
+  imp: { at: [0.2, 6, -4.8], draw: ({ m, at }) => {
+    const z: P3[] = [[1.2, 11, 0], [0.2, 7.6, 0], [1, 7, 0], [-0.1, 3.8, 0], [0.6, 3.3, 0], [0, 0.6, 0]];
+    at(0.2, 1.8 + G, -4.8);
+    m.foot = 0;
+    for (let i = 0; i < 5; i++) m.color(rgb(0xffe49a), 1).stick(z[i], z[i + 1], 0.24 - i * 0.03, 0.21 - i * 0.03, 4);
+    m.lamp([0, 2, 0.6], 1, 6, [1, 0.8, 0.42], 0);
+  } },
+  // These two are alive, see flocks().
+  vol: { at: [0, 13.5, 1], draw: null },
+  ren: { at: [0.2, 3.3, 8.4], draw: null },
+};
+// How high the tree is after so many days.
+const HIGH = [3, 4.4, 5.8, 7, 8.2];
+const grounds = (p: Plot, R: Rnd) => (p.known ? { rx: 7.6 + Math.min(4, p.days) * 0.22 + R() * 0.5, rz: 5.1 + R() * 0.5, h: 1.25 + G } : { rx: 3.6 + R() * 1.6, rz: 2.8 + R() * 1.1, h: 0.8 + R() * 0.7 });
+
+type Made = { all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[] };
+type Isle = {
+  p: Plot; x: number; z: number; flip: number; all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; rise: { value: number }; up: number; made: boolean; seen: boolean;
+  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; haze: { value: number };
+};
+
+const CELL: [number, number] = [100, 256], GRID: [number, number] = [20, 5], WIDE = 2.5;
+const FLAG_VERT = /* glsl */ `
+in vec4 aAt, aCell, aDye, aLive; uniform vec3 uCam; uniform float uFace; out vec2 vQ, vU; out vec3 vW, vN; out vec3 vDye; out vec2 vLive;
+// aAt: x, height of its bar, z, how long the cloth is. aLive: how far it is let down, how brightly it is lit, how faded it is, its own number.
+void main(){ float u=position.x, v=position.y, k=aLive.x; k=1.-(1.-k)*(1.-k)*(1.-k);
+  float c=cos(uFace), s=sin(uFace); vec2 X=vec2(c,-s), Z=vec2(s,c);
+  float a=u*(.35+.65*v)*.5, ph=uT*2.4-u*2.2+v*3.8+aLive.w*6.3, w=sin(ph)*a, d=cos(ph)*a;
+  vec3 p=vec3(aAt.x,mix(aAt.y*.5,aAt.y,k)-v*aAt.w*k,aAt.z); p.xz+=X*(u*${WIDE.toFixed(2)}+.12-.1*w)+Z*(w*.9+.05);
+  vQ=vec2(u,v); vU=vec2(aCell.x+u*aCell.y,aCell.z+v*aCell.w); vDye=aDye.rgb; vLive=vec2(aLive.y,aLive.z); vW=p; vN=normalize(vec3(Z.x-X.x*d*.9,.1*w,Z.y-X.y*d*.9));
+  gl_Position=k<.02?vec4(0.,0.,-9.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
+const FLAG_FRAG = /* glsl */ `
+in vec2 vQ, vU; in vec3 vW, vN, vDye; in vec2 vLive; out vec4 o; uniform sampler2D uWords; uniform float uClip;
+void main(){ if(uClip>.5&&vW.y<0.) discard; int i=side(vW); vec3 v=uCam-vW; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)<0.) n=-n;
+  vec4 t=texture(uWords,vU); float nl=dot(n,SUN(i).xyz); vec3 light=mix(AGND(i).rgb,ASKY(i).rgb,n.y*.5+.5)*1.15+KEY(i).rgb*(.55+.45*max(nl,0.)+.5*max(-nl,0.));
+  float hem=max(step(vQ.y,.05),step(.975,vQ.y)); vec3 c=mix(t.rgb*t.rgb,vDye,min(hem,1.)); c=mix(c,vec3(dot(c,vec3(.3,.55,.15)))*vec3(.86,.9,1.)*.8+.08,vLive.y);
+  c*=light*.85+.18+vLive.x*vec3(.9,.6,.3); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*.8); o=vec4(c,1.); }`;
+
+// Water is wanted here: a drop in a bubble over the dry tree, as large on the page from anywhere.
+const DROP_VERT = /* glsl */ `
+in vec4 aAt; uniform float uSign; out vec2 vP; out float vK;
+void main(){ vP=position.xy; vec4 v=viewMatrix*vec4(aAt.xyz,1.); float d=-v.z, k=aAt.w*uSign*smoothstep(190.,120.,d); vK=k;
+  v.xy+=position.xy*vec2(1.,1.)*clamp(d*.03,1.7,3.4)*k; v.y+=.22*sin(uT*2.4+aAt.x)+.6; gl_Position=k<.02?vec4(0.,0.,-9.,1.):projectionMatrix*v; }`;
+const DROP_FRAG = /* glsl */ `
+in vec2 vP; in float vK; out vec4 o; uniform float uClip;
+void main(){ if(uClip>.5) discard; vec2 p=vP*1.12, q=p-vec2(0.,.14); float w=fwidth(p.x)*1.2, tail=max(abs(p.x)-.26*(p.y+1.02),p.y+.55), b=min(length(q)-.8,tail), a=smoothstep(w,-w,b); if(a<.01) discard;
+  vec2 e=q+vec2(0.,.1); float t=clamp((e.y+.02)/.62,0.,1.), g=e.y>0.?abs(e.x)-.34*(1.-t)*sqrt(1.-t*.55):length(e)-.34; float dr=smoothstep(w,-w,g), hi=smoothstep(w,-w,length(e-vec2(-.11,-.08))-.07);
+  vec3 c=mix(vec3(.98,.94,.86),vec3(.05,.34,.86),dr); c=mix(c,vec3(.8,.93,1.),hi*dr); c=mix(c,vec3(.55,.62,.75),smoothstep(-.07-w,-.07+w,b)*.35); o=vec4(c,a); }`;
+
+const STEP = 29; // from one island to the next
+const FLAT = 0.2; // risen so far they still lie flat on the water, and are not shown
+const START = -46; // here the first of them lie low in the picture
+const ORDER: Climate[] = ["haru", "natsu", "aki", "fuyu", "kin"];
+// Where they all lie: five seas, one behind the other, four and five islands wide. The two odd verbs are in the midst of the first.
+function chart(plots: Plot[]): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [], R = rng(77), odd = plots.flatMap((p, i) => (p.climate === "fuji" ? [i] : []));
+  let z = 0, row = 0;
+  for (const c of ORDER) {
+    const own = plots.flatMap((p, i) => (p.climate === c ? [i] : []));
+    if (c === "haru") own.splice(6, 0, ...odd);
+    for (let k = 0; k < own.length; row++) {
+      const m = Math.min(row % 2 ? 5 : 4, own.length - k);
+      for (let j = 0; j < m; j++, k++) out[own[k]] = { x: (j - (m - 1) / 2) * STEP * 1.06 + (R() - 0.5) * 8, z: z + (R() - 0.5) * 9 };
+      z -= STEP * 0.76;
+    }
+    z -= 8;
+  }
+  return out;
+}
+
+export class Gunto {
+  readonly group = new THREE.Group();
+  readonly list: Isle[] = [];
+  private flags!: THREE.Mesh;
+  private drops!: THREE.Mesh;
+  private dropAt!: THREE.InstancedBufferAttribute;
+  private sign = { value: 1 };
+  signs = true; // whether what is dry says so
+  private live!: THREE.InstancedBufferAttribute;
+  private tex: THREE.CanvasTexture;
+  private face = { value: 0 };
+  private flock: Cranes;
+  private hero: Cranes;
+  private me = newBird({ size: 1.6, glow: 0.3 });
+  // ---- where the glass is ----
+  private at = { x: 0, z: START }; // what lies in the middle of the picture
+  private v = { x: 0, z: 0 };
+  private end = 0;
+  private held = false;
+  private to: { i: number; k: number; dir: 1 | -1; yaw: number; turn: number; from: { x: number; z: number }; out?: { x: number; z: number } } | null = null;
+  private sway = 0;
+  tall = 27;
+  lift = 0; // how far up the page the island one is at is moved, in heights of it
+  wide = 30; // how much is seen beside the island one is at
+  private lifted = 0;
+  private aim = 0; // how far to the side the glass turns, for what stands out there
+  private aimed = 0;
+  private next: number | null = null;
+  private via: { P: THREE.Vector3; L: THREE.Vector3; k: number } | null = null;
+  private now = 0;
+  private P = new THREE.Vector3();
+  private L = new THREE.Vector3();
+  private fogs: THREE.Mesh | null = null;
+  private fogAt!: THREE.InstancedBufferAttribute;
+  private fogHow!: THREE.InstancedBufferAttribute;
+
+  constructor(private e: Engine, plots: Plot[], own: THREE.Texture, private bits: Bits, private fx: (name: "unfold" | "gold" | "tear", k: number, rate: number) => void) {
+    const where = chart(plots);
+    plots.forEach((p, i) => {
+      let h = 7;
+      for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      this.list.push({ p, x: where[i].x, z: where[i].z, flip: h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, haze: { value: 1 } });
+    });
+    this.end = Math.min(...where.map((w) => w.z)) + 10;
+    // First of all over the finest of one's own.
+    const best = this.list.filter((l) => l.p.known).reduce<Isle | null>((a, b) => (a && this.worth(a) >= this.worth(b) ? a : b), null);
+    if (best) this.at = { x: best.x * 0.86, z: Math.min(START, best.z + 14) };
+    this.tex = this.words();
+    this.makeFlags();
+    this.makeFog();
+    this.makeDrops();
+    const white = new THREE.DataTexture(new Uint8Array([252, 246, 236, 255]), 1, 1);
+    white.needsUpdate = true;
+    this.flock = new Cranes(e, 120, white, 1);
+    this.hero = new Cranes(e, 1, own, 1);
+    this.group.add(this.flock.mesh, this.hero.mesh);
+    e.scene.add(this.group);
+  }
+  private worth = (l: Isle) => l.p.has.length + l.p.days * 1.5 - (l.p.fog ? 3 : 0);
+  private words() {
+    const c = document.createElement("canvas"), [w, h] = CELL;
+    c.width = w * GRID[0];
+    c.height = h * GRID[1];
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fbf5e8";
+    g.fillRect(0, 0, c.width, c.height);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    this.list.forEach((l, i) => {
+      const cs = [...l.p.id], X = (i % GRID[0]) * w, Y = Math.floor(i / GRID[0]) * h, step = Math.min(72, (h - 30) / cs.length);
+      g.font = `900 ${step * 1.02}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
+      g.fillStyle = "#1c1418";
+      cs.forEach((ch, k) => g.fillText(ch, X + w / 2, Y + 20 + step * (k + 0.5)));
+    });
+    const t = new THREE.CanvasTexture(c);
+    t.flipY = false;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 4;
+    return t;
+  }
+  private makeFlags() {
+    const grid = new THREE.PlaneGeometry(1, 1, 5, 8).translate(0.5, 0.5, 0), g = new THREE.InstancedBufferGeometry(), n = this.list.length, at = new Float32Array(n * 4), cell = new Float32Array(n * 4), dye = new Float32Array(n * 4);
+    g.setIndex(grid.index);
+    g.setAttribute("position", grid.getAttribute("position"));
+    this.list.forEach((l, i) => {
+      const cs = [...l.p.id].length, step = Math.min(72, (CELL[1] - 30) / cs), px = Math.min(CELL[1], 20 + step * cs + 12), k = l.p.known ? 1 : 0.72, long = (px / CELL[0]) * WIDE;
+      // At the shore on the left, or on the right.
+      const x = l.x - (l.p.known ? l.flip * 6.7 : 2.6) - WIDE / 2, z = l.z + (l.p.known ? 6.3 : 3), bar = long * 1 + (l.p.known ? 3.1 : 1.9);
+      l.flag = [x, bar, z];
+      l.tops = bar;
+      at.set([x, bar, z, long], i * 4);
+      cell.set([(i % GRID[0]) / GRID[0], 1 / GRID[0], Math.floor(i / GRID[0]) / GRID[1], px / CELL[1] / GRID[1]], i * 4);
+      dye.set([...LOOK[l.p.climate].dye, k], i * 4);
+    });
+    const put = (n: string, a: Float32Array) => g.setAttribute(n, new THREE.InstancedBufferAttribute(a, 4));
+    put("aAt", at);
+    put("aCell", cell);
+    put("aDye", dye);
+    this.live = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    this.live.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("aLive", this.live);
+    g.instanceCount = n;
+    this.flags = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: COMMON + FLAG_VERT, fragmentShader: COMMON + HAZE + FLAG_FRAG, uniforms: { ...this.e.u, uWords: { value: this.tex }, uFace: this.face } }));
+    this.flags.frustumCulled = false;
+    this.group.add(this.flags);
+  }
+  private makeDrops() {
+    const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2);
+    g.setIndex(q.index);
+    g.setAttribute("position", q.getAttribute("position"));
+    this.dropAt = new THREE.InstancedBufferAttribute(new Float32Array(this.list.flatMap((l) => [l.x + 0.3 * l.flip, 3 + G + HIGH[clamp(l.p.days, 0, 4)], l.z - 1.7, 0])), 4);
+    this.dropAt.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("aAt", this.dropAt);
+    g.instanceCount = this.list.length;
+    this.drops = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, vertexShader: COMMON + DROP_VERT, fragmentShader: COMMON + DROP_FRAG, uniforms: { ...this.e.u, uSign: this.sign } }));
+    this.drops.frustumCulled = false;
+    this.drops.renderOrder = 64;
+    this.group.add(this.drops);
+  }
+  // Where a verb is about to be forgotten there is mist.
+  private makeFog() {
+    const at: number[] = [], how: number[] = [], R = rng(9);
+    this.list.forEach((l) => {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * 6.283 + R() * 0.5, q = i % 3 ? 1 : 0.4;
+        at.push(l.x + Math.cos(a) * 10.4 * q, 0.7 + R() * 1.3 + (i % 3 ? 0 : 2.6), l.z + Math.sin(a) * 7.4 * q + 1, 3.8 + R() * 2);
+        how.push(0, R(), 0, 0);
+      }
+    });
+    this.fogs = this.e.mist(at, how, { value: 0 }, true);
+    const g = this.fogs.geometry;
+    this.fogAt = g.getAttribute("at") as THREE.InstancedBufferAttribute;
+    this.fogHow = g.getAttribute("how") as THREE.InstancedBufferAttribute;
+    this.group.add(this.fogs);
+  }
+  // Folded only when it is about to be seen.
+  private make(l: Isle) {
+    l.made = true;
+    const m = new Mesher(rng(l.seed)), R = m.rnd, look = LOOK[l.p.climate], g = grounds(l.p, R);
+    const at: On["at"] = (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold);
+    const o: On = { m, R, at, look, flip: l.flip, c: l.p.climate, x: l.x };
+    if (l.p.known) {
+      const ground = land(o, { x: 0, y: 0, z: 0, rx: g.rx, rz: g.rz, h: g.h, top: look.top, n: 24, hill: 0.86, cove: l.seed % 3 ? 0.96 : 0 });
+      if (l.seed % 5 < 2 && l.z < -34) spire(o, 9.6, -5.4, 1.7 + R() * 0.5, 7 + R() * 3.4, l.p.days >= 3);
+      scatter(o, 26, g.rx, g.rz, ground);
+      // A few stones that have come off it.
+      for (let i = 0; i < 4; i++) {
+        const a = 0.4 + R() * 5.4, x = Math.cos(a) * g.rx * 1.42, z = Math.sin(a) * g.rz * 1.5;
+        if ([...Object.values(THINGS).map((t) => t.at), [-7, 0, 6.3], [14.8, 0, 1.2]].some(([u, , w]) => Math.hypot(u - x, w - z) < 2.9)) continue;
+        land(o, { x, y: 0, z, rx: 0.5 + R() * 0.6, rz: 0.4 + R() * 0.45, h: 0.4 + R() * 0.8, top: look.top, n: 7 });
+      }
+      this.plantWood(l, l.p.fog, l.rise);
+      for (const f of l.p.has) THINGS[f].draw?.(o);
+    } else {
+      land(o, { x: 0, y: 0, z: 0, rx: g.rx * 0.9, rz: g.rz * 0.9, h: g.h, top: [mix(look.top[0], CLIFF[1], 0.55), mix(look.top[1], CLIFF[1], 0.6), CLIFF[3]], n: 14 });
+      for (let i = 0; i < 3; i++) o.at((R() - 0.5) * 3, g.h + 0.22, (R() - 0.5) * 2).color(mix(pick(R, look.low), CLIFF[1], 0.3)).lump(0, 0.1, 0, 0.3 + R() * 0.3, 0.26, 0.1, 1);
+    }
+    // The staff of its banner.
+    const [fx, fy, fz] = l.flag;
+    m.obj(fx, 0, fz - l.z).color(WOOD).stick([0, -1.2, 0], [0, fy + 0.35, 0], 0.1, 0.07, 6).stick([0, fy, 0], [WIDE + 0.25, fy, 0], 0.045, 0.04, 4);
+    m.color(GOLD, 0.15).lump(0, fy + 0.5, 0, 0.2, 0.2, 0, 1);
+    this.put(l, m, l.rise);
+  }
+  // Its tree, and a small wood after some days. Dry while the verb is about to be forgotten; for that it is apart from the rest.
+  private plantWood(l: Isle, dry: boolean, rise: { value: number }) {
+    const m = new Mesher(rng(l.seed + 5)), R = m.rnd, o: On = { m, R, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x, at: (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold) };
+    tree(o, 0.3, 2.3 + G, -1.7, HIGH[clamp(l.p.days, 0, 4)] * (0.94 + R() * 0.12), dry);
+    if (l.p.days > 1) tree(o, -1.9, 1.9 + G, -3.7, HIGH[1] * 0.92, dry);
+    if (l.p.days > 2) tree(o, 2.7, 1.9 + G, -3.9, HIGH[1] * 0.78, dry);
+    l.wood = this.put(l, m, rise);
+  }
+  // It is said again: the dry tree goes, and it comes up in bloom.
+  private bloom(l: Isle) {
+    if (!l.made || !l.wood) return;
+    const w = l.wood, gone = <V,>(a: V[], b: V[]) => a.filter((q) => !b.includes(q)), rise = { value: -1e9 };
+    w.all.forEach((q) => this.group.remove(q));
+    [...w.geo, ...w.mats].forEach((q) => q.dispose());
+    l.all = gone(l.all, w.all);
+    l.geo = gone(l.geo, w.geo);
+    l.mats = gone(l.mats, w.mats);
+    this.plantWood(l, false, rise);
+    l.extra.push({ rise, t: FLAT + 0.1 });
+    const c = LOOK[l.p.climate].leaf[0], y = 3 + HIGH[clamp(l.p.days, 0, 4)];
+    this.bits.burst([l.x, y, l.z - 1], 60, 8, [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2], { kind: 0, size: 0.3, life: 2, k: 1.1, r: 1.6, v: [0, 2.2, 0] });
+    this.bits.burst([l.x, y - 1, l.z], 26, 6, [1, 0.8, 0.36], { kind: 1, size: 0.15, life: 1.2, k: 1.6, r: 1, v: [0, 3, 0] });
+  }
+  // What has changed on them since.
+  keep(plots: Plot[]) {
+    plots.forEach((p, i) => {
+      const l = this.list[i], more = p.has.filter((f) => !l.p.has.includes(f)), was = l.p;
+      if (was.known && more.length) this.grow(i, more, true);
+      l.p = { ...p, has: [...p.has] };
+      if (!l.made) return;
+      if (was.known !== p.known || (p.fog && !was.fog)) this.fold(l);
+      else if ((was.fog && !p.fog) || was.days !== p.days) this.bloom(l);
+    });
+    return this;
+  }
+  private fold(l: Isle) {
+    l.all.forEach((q) => this.group.remove(q));
+    [...l.geo, ...l.mats].forEach((q) => q.dispose());
+    l.all = [];
+    l.geo = [];
+    l.mats = [];
+    l.made = false;
+    l.wood = null;
+    l.extra = [];
+  }
+  // Something new comes up on it.
+  grow(i: number, forms: FormId[], quiet = false) {
+    const l = this.list[i];
+    for (const f of forms) {
+      if (l.p.has.includes(f)) continue;
+      l.p.has.push(f);
+      if (!l.made) continue;
+      const m = new Mesher(rng(l.seed + f.length * 7)), at: On["at"] = (x, y, z, ry = 0, fold = GROW) => m.obj(l.x + x * l.flip, y, z, ry * l.flip, fold), rise = { value: -1e9 };
+      THINGS[f].draw?.({ m, R: m.rnd, at, look: LOOK[l.p.climate], flip: l.flip, c: l.p.climate, x: l.x });
+      if (m.n) this.put(l, m, rise);
+      l.extra.push({ rise, t: FLAT });
+      if (!quiet) this.touch(f, i);
+    }
+  }
+  // Light falls on one of its things, and gold flies up from it.
+  touch(f: FormId, i = this.to?.i) {
+    if (i === undefined) return;
+    const l = this.list[i], [x, y, z] = THINGS[f].at, p: P3 = [l.x + x * l.flip, y, l.z + z], u = this.e.u;
+    u.uBurst.value.set(p[0], p[1] + 1.5, p[2] + 3, 5);
+    u.uBurstC.value.set(0.5, 0.38, 0.2, 0);
+    if (this.to?.i === i) this.aim = Math.abs(x) > 6 ? x * l.flip * 0.42 : 0;
+    this.bits.burst(p, 46, 7, [1, 0.8, 0.36], { kind: 1, size: 0.16, life: 1.1, k: 1.6, r: 0.8, v: [0, 3.4, 0] });
+    this.bits.burst([p[0], p[1] - 1, p[2]], 16, 5, [1, 0.95, 0.85], { kind: 0, size: 0.24, life: 1.3, k: 1.4, r: 1, v: [0, 2.6, 0] });
+    this.fx("gold", 0.34, 0.9 + 0.12 * (Object.keys(THINGS).indexOf(f) % 6));
+  }
+  private put(l: Isle, m: Mesher, rise: { value: number }): Made {
+    const n = [l.all.length, l.geo.length, l.mats.length];
+    const off = { value: l.z }, raw = m.raw(), geo = toGeo(raw), mat = this.e.paper({ uOff: off, uFront: rise, uThin: l.haze }), body = new THREE.Mesh(geo, mat), lamps = raw.lamps.filter((q) => q.s > 0);
+    l.all.push(body);
+    l.geo.push(geo);
+    l.mats.push(mat);
+    if (lamps.length) {
+      const h = this.e.halos(lamps, off);
+      (h.material as THREE.ShaderMaterial).uniforms.uFront = rise;
+      l.all.push(h);
+      l.geo.push(h.geometry);
+      l.mats.push(h.material as THREE.Material);
+    }
+    const all: THREE.Object3D[] = l.all;
+    if (raw.falls.length) {
+      const f = this.e.falls(raw.falls, off);
+      f.traverse((q) => {
+        const { geometry: g, material: k } = q as THREE.Mesh;
+        if (g) (l.geo.push(g), l.mats.push(k as THREE.Material), ((k as THREE.ShaderMaterial).uniforms.uFront = rise));
+        // Its spray is soft where it lies on the water.
+        const free = k && (k as THREE.ShaderMaterial).uniforms.uFreeM;
+        if (free) free.value = 1;
+      });
+      all.push(f);
+    }
+    all.forEach((q) => ((q.frustumCulled = false), this.group.add(q)));
+    return { all: l.all.slice(n[0]), geo: l.geo.slice(n[1]), mats: l.mats.slice(n[2]) };
+  }
+
+  // ---- The finger ----
+  grab() {
+    this.held = true;
+    this.v.x = this.v.z = 0;
+  }
+  private get fov() {
+    return this.e.cam.aspect > 1 ? 44 : 55;
+  }
+  private get deep() {
+    return this.tall * 2.9;
+  }
+  drag(dx: number, dy: number, H: number, dt = 1 / 60) {
+    if (this.to) return void (this.to.yaw = clamp(this.to.yaw - dx * 0.006, -1.1, 1.1));
+    const per = (2 * Math.hypot(this.tall, this.deep) * Math.tan((this.fov * Math.PI) / 360)) / H, x = -dx * per, z = -dy * per * 1.9;
+    this.at.x += x;
+    this.at.z += z;
+    this.v.x += (x / dt - this.v.x) * 0.35;
+    this.v.z += (z / dt - this.v.z) * 0.35;
+  }
+  loose() {
+    this.held = false;
+  }
+  // Which island is there on the page, 0 to 1 each way from the left and the top.
+  hit(px: number, py: number): number | null {
+    let best = -1, d0 = 1e9;
+    const cam = this.e.cam, q = new THREE.Vector3();
+    this.list.forEach((l, i) => {
+      if (l.up < 0.3) return;
+      const put = (x: number, y: number, z: number) => (q.set(x, y, z).project(cam), [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5, q.z] as const);
+      const r = l.p.known ? 8.5 : 5, [cx, cy, cz] = put(l.x, 2.5, l.z), [ex] = put(l.x + r, 2.5, l.z), [, ty] = put(l.x, l.tops + 1, l.z);
+      if (cz > 1) return;
+      const w = Math.max(0.05, Math.abs(ex - cx)), up = Math.max(0.03, cy - ty), y = py < cy ? (cy - py) / up : (py - cy) / (w * cam.aspect * 0.62), x = (px - cx) / w, d = Math.hypot(x, y);
+      if (d < 1.15 && d + cz * 0.5 < d0) (d0 = d + cz * 0.5), (best = i);
+    });
+    return best < 0 ? null : best;
+  }
+  // yaw, turn: from which side at first, and how fast it goes round it.
+  goTo(i: number, soon = false, yaw = 0, turn = 0) {
+    const l = this.list[i], was = this.to;
+    if (was?.i === i) return void (was.dir = 1);
+    // From one straight to another: over from where the glass is now.
+    if (was) (this.via = { P: this.P.clone(), L: this.L.clone(), k: 0 }), (this.at = { x: l.x, z: l.z });
+    this.to = { i, k: soon || was ? 1 : 0, dir: 1, yaw, turn, from: { ...this.at } };
+    this.v.x = this.v.z = this.aim = 0;
+    l.lit = 1;
+  }
+  // Up again, over where it was or over somewhere else.
+  leave(over?: { x: number; z: number }) {
+    if (this.to) (this.to.dir = -1), (this.to.out = over);
+    else if (over) this.at = over;
+  }
+  // It will be gone to next: what is around it is made while there is time.
+  ready(i: number | null) {
+    this.next = i;
+  }
+  // The glass over this place.
+  see(x: number, z: number) {
+    this.at = { x, z };
+  }
+  // The island that is seen best, to show a hand on it.
+  nearest(): [number, number] | null {
+    const q = new THREE.Vector3(), c = this.e.cam;
+    let best: [number, number] | null = null, d0 = 0.5;
+    for (const l of this.list) {
+      if (!l.p.known || l.up < 1 || this.to) continue;
+      q.set(l.x, 3, l.z).project(c);
+      const d = Math.hypot(q.x, q.y + 0.1);
+      if (q.z < 1 && d < d0) (d0 = d), (best = [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5]);
+    }
+    return best;
+  }
+  // It is not about to be forgotten any more.
+  clear(i: number) {
+    const l = this.list[i];
+    if (!l.p.fog) return;
+    l.p.fog = false;
+    l.lit = 1;
+    this.bloom(l);
+    this.fx("unfold", 0.36, 1.2);
+  }
+  // Everything that is new, everywhere at once.
+  all(plots: Plot[]) {
+    const n = plots.map((p, i) => [p, this.list[i]] as const).filter(([p, l]) => l.made && (p.has.length > l.p.has.length || (l.p.fog && !p.fog)));
+    for (const [, l] of n) (l.lit = 1), this.bits.burst([l.x, 5, l.z], 36, 11, [1, 0.8, 0.36], { kind: 1, size: 0.5, life: 1.7, k: 1.1, r: 3, v: [0, 8, 0] });
+    if (n.length) this.fx("gold", 0.4, 1);
+    this.keep(plots);
+  }
+  get arrived() {
+    return !!this.to && this.to.dir > 0 && this.to.k > 0.8 && !this.via;
+  }
+  get landed() {
+    return this.to && this.to.dir > 0 ? this.to.i : null;
+  }
+  // Which of the seas one is over.
+  get sea(): Climate {
+    const n = (l: Isle) => Math.hypot(l.x - this.at.x, (l.z - this.at.z) * 1.2);
+    return this.list.reduce((a, b) => (n(b) < n(a) ? b : a)).p.climate;
+  }
+  // Where a thing of the island one is at lies on the page.
+  spot(f: FormId): [number, number] | null {
+    const i = this.to?.i;
+    if (i === undefined) return null;
+    const l = this.list[i], [x, y, z] = THINGS[f].at, q = new THREE.Vector3(l.x + x * l.flip, y, l.z + z).project(this.e.cam);
+    return [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5];
+  }
+
+  // ---- One moment ----
+  step(dt: number) {
+    this.now += dt;
+    const e = this.e, w = this.at;
+    if (!this.held && !this.to) {
+      w.x += this.v.x * dt;
+      w.z += this.v.z * dt;
+      const q = Math.exp(-2.4 * dt);
+      this.v.x *= q;
+      this.v.z *= q;
+    }
+    const last = this.end, X = 66;
+    if (!this.held) (w.x = near(w.x, clamp(w.x, -X, X), 6, dt)), (w.z = near(w.z, clamp(w.z, last, START), 6, dt));
+    // From above, and beside one of them.
+    const t = this.to;
+    if (t) {
+      t.k = clamp(t.k + (dt / 1.5) * t.dir, 0, 1);
+      t.yaw = clamp(t.yaw + t.turn * dt, -1.1, 1.1);
+      const l = this.list[t.i];
+      if (t.dir < 0) t.from = t.out ?? { x: l.x, z: l.z + 4 };
+      if (t.k <= 0) {
+        this.at = { ...t.from };
+        this.to = null;
+      }
+    }
+    const k = this.to ? ease(this.to.k) : 0, from = this.to ? this.to.from : w;
+    const P = this.P.set(from.x * 0.94, this.tall, from.z + this.deep), L = this.L.set(from.x, e.cam.aspect > 1 ? 8 : 4.6, from.z);
+    if (this.to) {
+      const l = this.list[this.to.i], yaw = this.to.yaw + 0.13 * Math.sin(this.now * 0.21), R = this.wide * (e.cam.aspect > 1 ? 1.4 : 1 / e.cam.aspect);
+      P.lerp(new THREE.Vector3(l.x + Math.sin(yaw) * R, 12.5 + 5 * Math.sin(k * Math.PI), l.z + Math.cos(yaw) * R), k);
+      L.lerp(new THREE.Vector3(l.x, 6.6, l.z), k);
+      this.aimed = near(this.aimed, this.aim, 2.6, dt);
+      const side = this.aimed * k;
+      P.x += side * Math.cos(yaw);
+      P.z -= side * Math.sin(yaw);
+      L.x += side * Math.cos(yaw);
+      L.z -= side * Math.sin(yaw);
+      this.face.value = yaw * k;
+    } else this.face.value = 0;
+    if (this.via) {
+      const v = this.via, q = ease((v.k = Math.min(1, v.k + dt / 1.7))), up = Math.min(15, 3 + 0.08 * v.P.distanceTo(P)) * Math.sin(Math.PI * q);
+      P.lerpVectors(v.P, P, q).setY(P.y + up);
+      L.lerpVectors(v.L, L, q);
+      if (v.k >= 1) this.via = null;
+    }
+    const M = new THREE.Matrix4().lookAt(P, L, new THREE.Vector3(clamp(this.v.x * 0.0008, -0.05, 0.05), 1, 0).normalize());
+    e.cam.matrixWorld.copy(M).setPosition(P);
+    e.cam.fov = this.fov;
+    e.cam.updateProjectionMatrix();
+    this.lifted = near(this.lifted, this.lift * k, 5, dt);
+    const c = e.cam.projectionMatrix.elements;
+    c[9] -= this.lifted;
+    e.cam.projectionMatrixInverse.copy(e.cam.projectionMatrix).invert();
+    e.cam.matrixWorldInverse.copy(e.cam.matrixWorld).invert();
+
+    // They come up out of the water as one comes near.
+    let work = 2;
+    const dim: THREE.Object3D[] = [];
+    const far = 310, wide = Math.tan((this.fov * Math.PI) / 360) * e.cam.aspect;
+    const order = this.list.map((l, i) => [l, i, Math.hypot(l.x - P.x, l.z - P.z)] as const).sort((a, b) => a[2] - b[2]);
+    for (const [l, i, d] of order) {
+      const ahead = P.z - l.z, inside = ahead > -14 && ahead < far && Math.abs(l.x - P.x - ((L.x - P.x) * ahead) / Math.max(1, P.z - L.z)) < ahead * wide * 1.15 + 22;
+      if (inside && !l.made && work > 0) (this.make(l), work--);
+      // What stands between the glass and the one it is at folds down.
+      const T = this.to && this.to.dir > 0 && this.to.i !== i ? this.list[this.to.i] : null, before = !!T && (k > 0.25 ? ahead < 34 / Math.min(1, e.cam.aspect) - 14 : l.up < 0.5 && l.z > T.z + 7 && Math.abs(l.x - T.x) < 40);
+      if (l.made && inside) l.up = before ? Math.max(FLAT, l.up - dt / 0.7) : Math.min(1, l.up + dt / (d > 170 ? 0.5 : 1.3));
+      l.rise.value = -l.z - 16 + 126 * l.up;
+      for (const x of l.extra) (x.t = Math.min(1, x.t + dt / 0.95)), (x.rise.value = -l.z - 16 + 126 * x.t);
+      l.lit *= Math.exp(-1.6 * dt);
+      l.fog = near(l.fog, l.p.fog ? 1 : 0, 1.1, dt);
+      this.dropAt.setW(i, inside && l.p.fog ? clamp(l.up * 4 - 3, 0, 1) : 0);
+      l.all.forEach((q) => (q.visible = inside && l.up > FLAT));
+      if (inside && d > 104) dim.push(...l.all);
+      const here = this.to?.i === i;
+      l.haze.value = here ? 1 : 1 + 1.3 * k;
+      // Others hang low while one is at an island; those not met yet are only named from near by.
+      const hung = here ? 1 : (1 - k) * (l.p.known ? 1 : clamp((112 - d) / 18, 0, 1));
+      this.live.setXYZW(i, inside ? clamp(l.up * 1.6 - 0.6, 0, 1) * hung : 0, l.lit, l.p.known ? 0 : 0.75, (l.seed % 97) / 97);
+      for (let j = 0; j < 9; j++) this.fogHow.setX(i * 9 + j, inside ? l.fog * l.up * 0.3 * (this.to?.i === i ? 1 - 0.84 * k : 1) : 0);
+    }
+    if (this.next !== null) {
+      const n = this.list[this.next], l = this.list.find((q) => !q.made && Math.hypot(q.x - n.x, q.z - n.z) < 78 && q.z < n.z + 30);
+      if (!l) this.next = null;
+      else if (work > 0) (this.make(l), (l.up = 1));
+    }
+    // So far off nobody would miss them in the water.
+    e.notMirrored = dim;
+    this.live.needsUpdate = this.dropAt.needsUpdate = true;
+    this.sign.value = near(this.sign.value, this.signs ? 1 - k : 0, 7, dt);
+    this.fogHow.needsUpdate = true;
+    this.birds(order.map((q) => q[0]), dt, P, L, k);
+    e.u.uFront.value = 1e9;
+    e.u.uStar.value.set(this.me.x, this.me.y, this.me.z, 0.5);
+    e.u.uWake.value.w = 0;
+  }
+  // The living ones: 〜よう, all of them up together; 〜ながら, two at once, each round the other.
+  private birds(near0: Isle[], dt: number, P: THREE.Vector3, L: THREE.Vector3, k: number) {
+    const out: Bird[] = [], t = this.now;
+    for (const l of near0) {
+      if (out.length > 110 || l.up < 0.8 || !l.all[0]?.visible) continue;
+      if (l.p.has.includes("vol")) {
+        const [cx, cy, cz] = THINGS.vol.at, w = 0.32 * l.flip, a0 = t * w + l.seed;
+        for (let i = 0; i < 5; i++) {
+          const a = a0 - Math.sign(w) * Math.abs([0, 0.2, 0.2, 0.4, 0.4][i]), r = 8 + [0, 0.9, -0.9, 1.8, -1.8][i], x = l.x + cx + Math.cos(a) * r, z = l.z + cz + Math.sin(a) * r * 0.8;
+          out.push(newBird({ x, y: cy + 0.7 * Math.sin(a * 2) - [0, 0.2, 0.2, 0.4, 0.4][i], z, size: i ? 0.72 : 0.92, yaw: Math.atan2(Math.sin(a) * Math.sign(w), -Math.cos(a) * 0.8 * Math.sign(w)), roll: 0.3 * Math.sign(w), beat: t * 6 + i * 1.7 + l.seed, glow: 0.12 }));
+        }
+      }
+      if (l.p.has.includes("ren")) {
+        const [cx, cy, cz] = THINGS.ren.at;
+        for (const s of [0, 1]) {
+          const a = t * 1.5 + s * Math.PI + l.seed;
+          out.push(newBird({ x: l.x + cx * l.flip + Math.cos(a) * 1.5, y: cy + 0.5 * Math.sin(a), z: l.z + cz + Math.sin(a) * 1.3, size: 0.95, yaw: Math.atan2(Math.sin(a), -Math.cos(a)), roll: 0.45, beat: t * 7 + s * 2, glow: 0.14, tint: s ? [0.6, 0.8, 1] : [1, 0.85, 0.6] }));
+        }
+      }
+    }
+    this.flock.draw(out);
+    // And one's own, ahead of the glass, or round the island one is at.
+    const b = this.me, w = this.to ? this.list[this.to.i] : null, d = new THREE.Vector3().subVectors(L, P).normalize();
+    const ax = P.x + d.x * 27 + Math.sin(t * 0.5) * 1.6 + clamp(this.v.x * 0.03, -4, 4), ay = P.y + d.y * 27 - 9.2 + Math.sin(t * 0.9) * 0.4, az = P.z + d.z * 27;
+    const a = t * 0.55, gx = w ? w.x + Math.cos(a) * 9 : ax, gy = w ? 13.4 + Math.sin(t * 0.8) * 0.8 : ay, gz = w ? w.z + 1 + Math.sin(a) * 8 : az, x = ax + (gx - ax) * k, y = ay + (gy - ay) * k, z = az + (gz - az) * k;
+    const vx = (x - b.x) / Math.max(dt, 1e-3), vz = (z - b.z) / Math.max(dt, 1e-3), go = Math.hypot(vx, vz), yaw = go > 2.5 ? Math.atan2(-vx, -vz) : 0, turn = Math.atan2(Math.sin(yaw - b.yaw), Math.cos(yaw - b.yaw)) * Math.min(1, dt * 5);
+    b.yaw += turn;
+    b.roll = near(b.roll, clamp((turn / Math.max(dt, 1e-3)) * 0.35, -0.8, 0.8), 5, dt);
+    b.pitch = near(b.pitch, clamp((y - b.y) / Math.max(dt, 1e-3) / 20, -0.4, 0.4), 5, dt);
+    b.beat += dt * 6.4;
+    Object.assign(b, { x, y, z });
+    this.hero.draw([b]);
+  }
+  destroy() {
+    this.e.scene.remove(this.group);
+    this.list.forEach((l) => (l.geo.forEach((g) => g.dispose()), l.mats.forEach((m) => m.dispose())));
+    [this.flags, this.drops, this.fogs!, this.flock.mesh, this.hero.mesh].forEach((q) => (q.geometry.dispose(), (q.material as THREE.Material).dispose()));
+    this.tex.dispose();
+  }
+}

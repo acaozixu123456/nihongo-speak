@@ -13,8 +13,9 @@ import { Bits, CELLS, Cranes, Sheets, Trail, newBird, type Bird } from "./crane"
 import { Engine, wayD, wayX, type DriftKind } from "./engine";
 import { Clouds, Whale, fuji, ridges } from "./far";
 import { toGeo } from "./geo";
+import { Gunto, type Plot } from "./gunto";
 import { Hanabi } from "./hanabi";
-import { ORB_FRAG, ORB_VERT } from "./glsl";
+import { ORB_FRAG, ORB_VERT, way as winding } from "./glsl";
 import { Kites, type Kana } from "./kites";
 import type { Omen } from "@/lib/verbs-omen";
 import { Koto } from "./koto";
@@ -499,7 +500,7 @@ export class Flight {
   protected static fujiG: THREE.BufferGeometry | null = null;
   protected readonly veil = { value: 0 }; // how much of Fuji goes into the sky while towers would cut it to pieces
   // side: 1 in the season we are in, 2 seen through the doors.
-  protected back(c: Country, side: 1 | 2): Back {
+  protected back(c: Country, side: 1 | 2, far: [number, number, number, number] = [330, 88, 560, 180]): Back {
     const g = new THREE.Group(), free: THREE.Vector4[] = [], mats: THREE.ShaderMaterial[] = [], r = RIDGE[c];
     const put = (geo: THREE.BufferGeometry, thin: number, veil: THREE.IUniform = { value: 0 }, moonlit = 0) => {
       const f = new THREE.Vector4(0, 0, 0, 1), m = this.e.paper({ uStill: { value: 1 }, uMoonlit: { value: moonlit }, uThin: { value: thin }, uSide: { value: side }, uVeil: veil, uFree: { value: f } }), q = new THREE.Mesh(geo, m);
@@ -510,8 +511,8 @@ export class Flight {
     };
     put((Flight.fujiG ??= fuji()), DAWN(c) ? 0.3 : c === "ten" ? 0.3 : 0.36, this.veil, +!DAWN(c));
     if (r) {
-      put(ridges(5, rgb(r[0]), { r: 330, h: 88, snow: r[2] }), 0.8);
-      put(ridges(9, rgb(r[1]), { r: 560, h: 180, snow: r[2] }), 0.62);
+      put(ridges(5, rgb(r[0]), { r: far[0], h: far[1], snow: r[2] }), 0.8);
+      put(ridges(9, rgb(r[1]), { r: far[2], h: far[3], snow: r[2] }), 0.62);
     }
     if (r) {
       // Behind one's back: seen only by who turns round.
@@ -531,6 +532,7 @@ export class Flight {
   // The first page: gliding over the town at dusk.
   // dragons: how many were brought to life so far; the last of them flies there too.
   home(known: { id: string; text: string }[], dragons = 0) {
+    this.ashore();
     this.grounded();
     this.ungate();
     this.athome = true;
@@ -591,6 +593,7 @@ export class Flight {
 
   // Off we go: the world lies down flat ahead, blank paper again, to be opened sentence by sentence.
   start(c: Country = "haru") {
+    this.ashore();
     this.grounded();
     this.ungate();
     this.hurry = 1;
@@ -2777,6 +2780,94 @@ export class Flight {
     this.afloat(dt, null);
     e.tick(dt);
   }
+  // ---- 群島 ----
+  // The sea with an island for every verb. While one is there nothing of the way is seen, and all of it is as it was afterwards.
+  gunto: Gunto | null = null;
+  protected shore: Back | null = null;
+  protected ashoreAs: { hid: THREE.Object3D[]; bend: number; lit: Season; round: number; back: (() => void)[]; drift: Country } | null = null;
+  // Through a cloud, and out over the sea. then: once one is there.
+  sail(plots: Plot[], then: (g: Gunto) => void = () => {}) {
+    if (this.gunto && this.cloud.go >= 0 && !this.cloud.then) return void (this.gunto.keep(plots), then(this.gunto));
+    this.cloud.go = 1;
+    this.cloud.then = () => then(this.landfall(plots));
+  }
+  protected cloud: { k: number; go: 1 | 0 | -1; then: (() => void) | null } = { k: 0, go: 0, then: null };
+  protected clouding(dt: number) {
+    const c = this.cloud;
+    if (!c.go) return;
+    c.k = clamp(c.k + (c.go > 0 ? dt / 0.34 : -dt / 1.1), 0, 1);
+    if (c.go > 0 && c.k >= 1) {
+      c.go = -1;
+      const f = c.then;
+      c.then = null;
+      f?.();
+    } else if (c.go < 0 && c.k <= 0) c.go = 0;
+    this.e.lens.fade = ease(c.k);
+    this.e.lens.fadeC.setRGB(1, 0.9, 0.86);
+  }
+  protected landfall(plots: Plot[]): Gunto {
+    if (this.gunto) return this.gunto.keep(plots);
+    const e = this.e, u = e.u, own = new Set(e.own), hid = e.scene.children.filter((o) => !own.has(o) && o.visible), back: (() => void)[] = [];
+    hid.forEach((o) => (o.visible = false));
+    // What bends the way, or folds away what stands on it, has nothing to do there.
+    for (const v of [u.uVoid, u.uBow, u.uIf, u.uPeak, u.uWay] as { value: THREE.Vector4 }[]) {
+      const was = v.value.clone();
+      back.push(() => v.value.copy(was));
+    }
+    u.uVoid.value.set(-1e9, -1e9);
+    u.uBow.value.set(0, 0, 0, 0);
+    u.uIf.value.set(0, 0, 0, 0);
+    u.uPeak.value.w = 0;
+    for (const c of [...u.uClear.value, ...u.uLift.value]) {
+      const w = c.w;
+      c.w = 0;
+      back.push(() => (c.w = w));
+    }
+    for (const v of [u.uOpen, u.uHush, u.uRiver, u.uSplit, u.uDoor, u.uFront] as { value: number }[]) {
+      const was = v.value;
+      if (v !== u.uDoor && v !== u.uFront) v.value = 0;
+      else v.value = 1e9;
+      back.push(() => (v.value = was));
+    }
+    this.ashoreAs = { hid, bend: winding.bend, lit: this.lit, round: this.round, back, drift: this.place };
+    winding.bend = u.uBend.value = 0;
+    this.toLight("shima", 0.01);
+    e.setDrift("petal", 160, 0.8);
+    this.shore = this.back("umi", 1, [560, 46, 900, 104]);
+    e.lens.boost = e.lens.dull = e.lens.moon = 0;
+    return (this.gunto = new Gunto(e, plots, this.heroTex, this.bits, (name, k, rate) => this.band?.fx(name, k, { rate })));
+  }
+  ashore() {
+    const a = this.ashoreAs;
+    this.cloud.then = null;
+    if (this.cloud.go > 0) this.cloud.go = -1;
+    if (!this.gunto || !a) return;
+    // The cloud thins out again on this side.
+    Object.assign(this.cloud, { k: 1, go: -1 });
+    this.gunto.destroy();
+    if (this.shore) this.dropBack(this.shore);
+    this.gunto = this.ashoreAs = this.shore = null;
+    winding.bend = this.e.u.uBend.value = a.bend;
+    a.hid.forEach((o) => (o.visible = true));
+    a.back.forEach((f) => f());
+    this.toLight(a.lit, 0.01, a.round);
+    const [k, n, m] = AIR[a.drift];
+    this.e.setDrift(k, n, m);
+    this.steered = this.now;
+  }
+  protected charting(dt: number) {
+    this.gunto!.step(dt);
+    // The water is too rough for Fuji: only its snow would be seen in it, as a fan of pale stripes.
+    this.e.notMirrored.push(this.shore!.g.children[0]);
+    // Fuji and the coast stay as far off as they are.
+    const f = this.shore!.free, m = this.e.cam.matrixWorld.elements, x = m[12], z = m[14];
+    f[0].set(x * 0.97 + 150, -16, z - 1980, 1);
+    f[1].set(x * 0.9, -4, z, 1);
+    f[2].set(x * 0.95, -4, z, 1);
+    this.bits.flush();
+    this.clouding(dt);
+    this.e.tick(dt);
+  }
   protected settle(b: Back) {
     b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
     const zc = this.camP.z, xc = this.camP.x;
@@ -2804,6 +2895,7 @@ export class Flight {
       if (f.n++ % 5 === 0 || k >= 1) e.setLight((this.lightA = k >= 1 ? f.to : between(f.from, f.to, ease(k))));
       if (k >= 1) this.fade = null;
     }
+    if (this.gunto) return this.charting(dt);
     this.keep();
     if (this.book?.now.page) return this.reading(dt);
 
@@ -3077,6 +3169,7 @@ export class Flight {
     this.dullNow = near(this.dullNow, this.dull, 4, dt);
     e.lens.dull = this.dullNow * 0.55;
     e.lens.boost = near(e.lens.boost, Math.min(1, fast * 0.8 + this.boost * 0.7 + (this.koto?.push ?? 0) * 0.8), 9, dt);
+    this.clouding(dt);
     e.tick(dt);
   }
   protected athome = true;
