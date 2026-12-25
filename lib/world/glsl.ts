@@ -113,20 +113,30 @@ export const SKY_VERT = /* glsl */ `out vec3 vD; uniform mat4 uInv; void main(){
 export const SKY_FRAG = /* glsl */ `
 in vec3 vD; out vec4 o;
 uniform sampler2D uSkyA, uSkyB; uniform float uHush;
+const vec4 SEAS[14]=vec4[14](vec4(-.26,.52,.3,.27),vec4(.27,.46,.19,.18),vec4(.44,.14,.23,.19),vec4(.79,.3,.075,.11),vec4(.74,-.08,.13,.2),vec4(.54,-.27,.1,.1),vec4(-.7,.26,.2,.36),vec4(-.6,-.06,.27,.2),vec4(-.6,-.42,.11,.11),vec4(-.24,-.34,.2,.16),vec4(-.36,-.1,.2,.14),vec4(.06,.21,.1,.08),vec4(-.05,.8,.34,.05),vec4(.62,.03,.14,.12));
+const vec3 SPOTS[5]=vec3[5](vec3(-.32,.16,.05),vec3(-.6,.13,.032),vec3(-.67,.4,.03),vec3(.55,-.62,.04),vec3(.18,-.42,.03));
 float disc(vec3 d, int i, inout vec3 c){
   float r=SUN(i).a; if(r<=0.) return 0.;
   vec3 s=SUN(i).xyz; float a=acos(clamp(dot(d,s),-1.,1.))/r;
   float aa=fwidth(a)*1.2;
   float in1=1.-smoothstep(1.-aa,1.+aa,a);
   if(DISC(i).a>.5){
-    // The moon: seas, craters, and a soft edge of light.
-    vec3 x=normalize(cross(vec3(0,1,0),s)), y=cross(s,x); vec2 p=vec2(dot(d,x),dot(d,y))/r;
-    float z=sqrt(max(1.-dot(p,p),0.)); vec2 q=p/(.65+.35*z);
-    float sea=smoothstep(.44,.62,fbm(q*1.9+4.7)); float cr=0.;
-    for(int k=0;k<3;k++){ float f=3.+float(k)*3.1; vec2 g=q*f+float(k)*5.; vec2 id=floor(g); vec2 o2=h22(id)*.6+.2; float e=length(fract(g)-o2); float rr=.1+.16*h21(id+3.); cr+=(smoothstep(rr,rr*.7,e)*-.5+smoothstep(rr*1.5,rr,e)*smoothstep(rr*.7,rr,e))*.32/float(k+1); }
+    // The moon as it is: its seas where they lie, which are the rabbit at its mortar, and the bright rays of Tycho.
+    vec3 x=normalize(cross(s,vec3(0,1,0))), y=cross(x,s); vec2 p=vec2(dot(d,x),dot(d,y))/r;
+    float z=sqrt(max(1.-dot(p,p),0.)), sea=0., cr=0.;
+    if(in1>0.){
+      vec2 q=mat2(.955,.296,-.296,.955)*p; vec2 w=q+(vec2(fbm(q*2.7+4.7),fbm(q*2.7+11.3))-.5)*.3+(vec2(vn(q*17.),vn(q*17.+9.))-.5)*.05; float n=fbm(q*8.+2.);
+      // Where one lies near the next they run together.
+      for(int k=0;k<14;k++){ vec4 a2=SEAS[k]; vec2 g=(w-a2.xy)/a2.zw; sea+=exp(-dot(g,g)*1.5); }
+      sea=smoothstep(.16,.52,sea+(n-.5)*.5)*(.62+.38*smoothstep(.3,1.1,sea))*(.8+.4*n);
+      vec2 t=q-vec2(-.1,-.69); float l=length(t), an=atan(t.x,t.y);
+      cr=smoothstep(.055,.02,l)*.3+exp(-l*9.)*.14+smoothstep(.62,.99,vn(vec2(an*4.6,1.5))*.72+vn(vec2(an*12.,7.))*.38)*exp(-l*2.6)*smoothstep(.03,.1,l)*.34*(.3+n*1.3);
+      for(int k=0;k<5;k++){ vec3 b2=SPOTS[k]; float e=length(q-b2.xy)/b2.z; cr+=(smoothstep(1.,.3,e)*.4+exp(-e*.9)*.2*(.4+n)); }
+      cr+=(n-.5)*.34*(1.-sea);
+    }
     // In spring it stands in the haze: soft, and its foot already lost in it.
     float dim=clamp((1.-DISC(i).a)*2.5,0.,1.); cr*=1.-dim*.85;
-    vec3 m=DISC(i).rgb*(1.-sea*mix(.36,.26,dim)+cr*.5)*(.78+.22*z);
+    vec3 m=DISC(i).rgb*(1.-sea*mix(.4,.28,dim)+cr*.5)*(.8+.2*z);
     c=mix(c,m,in1*(1.-dim*(.10+.62*smoothstep(.35,-1.,p.y))));
   } else c=mix(c,DISC(i).rgb,in1);
   c+=DISC(i).rgb*(exp(-max(a-1.,0.)*1.1)*.10+exp(-max(a-1.,0.)*.28)*.045)*(1.-in1);
@@ -253,14 +263,18 @@ void main(){
 
 // ---- Halos round the lamps ----
 export const HALO_VERT = /* glsl */ `
-in vec4 at; in vec4 tint; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[4]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
+in vec4 at; in vec4 tint; in vec3 of; uniform float uOff, uFront, uSpan; uniform vec3 uCam; uniform vec4 uClear[4]; out vec2 vQ; out vec3 vC; out vec3 vW; uniform vec4 uSight[2], uPeak, uWay; uniform float uOpen;
 // Between the glass and the towers' windows. g: where the glass waits, its x, which way it looks, how far off they are.
 bool inSight(vec4 g,float s,float x,float r){ float d=s-g.x; if(d<2.||d>g.w+20.) return false; float k=g.w/d; return abs((x-g.y-g.z*d)*k)<14.+r*k*(r>7.?1.5:1.); }
 // On the line that is flown to a window, through it and out again. uWay: along, from and to; across, from and to.
 bool onWay(float s,float x){ return s>uWay.x&&s<uWay.y&&x>uWay.z&&x<uWay.w; }
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float m=wayD(q.z); q.x+=wayX(q.z);
   float on=smoothstep(uSpan*.9,uSpan*1.5,uFront-s);
-  for(int k=0;k<4;k++){ vec4 c=uClear[k]; if(c.w<=0.) continue; if((abs(at.x)<10.7&&at.y>2.&&s>c.x&&s<c.y)||(abs(at.x)<14.4&&s>c.z-9.5&&s<c.z+14.)||(abs(at.x)>9.&&abs(at.x)<14.6&&abs(s-c.x-25.)<5.)||(abs(at.x)>4.&&abs(at.x)<9.6&&s>c.z&&s<c.z+62.)||(k<2&&at.y>2.&&inSight(uSight[k&1],s,q.x,2.2))) on*=1.-c.w; } if(uPeak.w>0.){ vec2 d=vec2(at.x,s-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } if(uOpen>0.&&onWay(s,at.x)) on*=1.-uOpen; vQ=position.xy; vW=q;
+  // It goes out with the thing it hangs on.
+  float S=-(of.y+uOff), px=of.x;
+  for(int k=0;k<4;k++){ vec4 c=uClear[k]; if(c.w<=0.) continue; if((abs(px)<.6&&S>c.x&&S<c.y)||(abs(px)<14.4&&S>c.z-9.5&&S<c.z+14.)||(abs(px)>9.&&abs(px)<14.6&&abs(S-c.x-25.)<5.)||(abs(px)>5.&&abs(px)<9.4&&S>c.z&&S<c.z+62.)||(k<2&&of.z>.5&&inSight(uSight[k&1],S,px+wayX(of.y+uOff),of.z*2.5))) on*=1.-c.w; }
+  if(uPeak.w>0.){ vec2 d=vec2(px,S-uPeak.x)/uPeak.yz; if(dot(d,d)<1.) on*=1.-uPeak.w; } if(uOpen>0.&&onWay(S,px)) on*=1.-uOpen;
+  vQ=position.xy; vW=q;
   vC=tint.rgb*on*(.92+.08*sin(uT*6.+at.x*4.+at.z));
   vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; float r=at.w*(1.+d*.006)*step(.01,on); v.xy+=position.xy*r; v.z+=.6; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 export const HALO_FRAG = /* glsl */ `
@@ -374,7 +388,7 @@ void main(){ vec3 c=s(vec2(0))*.25; c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1
 export const UP = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uK;
 void main(){ vec3 c=texture(uTex,vUv).rgb*4.; vec2 d=uPx; c+=(texture(uTex,vUv+vec2(-d.x,0)).rgb+texture(uTex,vUv+vec2(d.x,0)).rgb+texture(uTex,vUv+vec2(0,-d.y)).rgb+texture(uTex,vUv+vec2(0,d.y)).rgb)*2.; c+=texture(uTex,vUv+vec2(-d.x,-d.y)).rgb+texture(uTex,vUv+d).rgb+texture(uTex,vUv+vec2(d.x,-d.y)).rgb+texture(uTex,vUv+vec2(-d.x,d.y)).rgb; o=vec4(c/16.*uK,1.); }`;
 export const RAYS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec3 uAt; uniform float uAsp;
-void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<32;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.24,.03,length(g)); w*=.9716; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.0281*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
+void main(){ vec2 d=(uAt.xy-vUv)*.72/32.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 p=vUv+d*j; vec3 c=vec3(0.); float w=1.; for(int k=0;k<32;k++){ vec2 g=(p-uAt.xy)*vec2(uAsp,1.); c+=texture(uTex,p).rgb*w*smoothstep(.13,.03,length(g)); w*=.9716; p+=d; } vec2 q=(vUv-uAt.xy)*vec2(uAsp,1.); o=vec4(c*.0281*uAt.z*exp(-dot(q,q)*1.6),1.); }`;
 export const LENS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom,uRays; uniform vec4 uGrade; uniform float uTime,uBoost,uFade,uDull; uniform vec3 uFadeC; uniform vec2 uCentre; uniform float uAsp; ${SOUND}
 vec3 film(vec3 x){ x*=.62; vec3 a=x*(x*2.51+.03), b=x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
 float hs(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -537,7 +551,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v
   vec2 fw=fwidth(vE.xy)+1e-5; vec2 g=vE.xy/fw; float w=1.-vE.x-vE.y; float ed=min(min(g.x,g.y),w/(fwidth(w)+1e-5)); ed+=vE.z*0.; float e=1.-smoothstep(.2,1.4,ed); c+=(base*.14+vT.rgb*.05*vH.z)*e*exp(-dist*.03)*min(vT.w,1.);
   float fr=pow(max(1.-abs(dot(n,v)),0.),3.); c+=hazeOf(i,reflect(-v,n))*fr*.35;
   // Against the first sun white paper is lost, so there it is seen from its shaded side.
-  c*=mix(vec3(1.),vec3(.60,.25,.36),smoothstep(.8,1.05,KEY(i).r));
+  c*=mix(vec3(1.),vec3(.62,.42,.66),smoothstep(.8,1.05,KEY(i).r));
   float sg=step(1.5,vT.w); c=mix(c,(vec3(1.,.93,.80)*(.85+.5*abs(dot(n,v)))+pat*.2)*1.6,sg*.85); c=mix(c,hazeOf(i,-v),airOf(i,vW,dist)*(1.-sg)); o=vec4(c,1.); }`;
 
 // ---- Paper in pieces, light in drops ----

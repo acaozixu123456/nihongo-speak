@@ -25,7 +25,8 @@ export const smooth = (a: number, b: number, x: number) => {
 // lantern. LAND: ground, only its height rises. STILL: always there.
 export const HINGE = 0, GROW = 1, LAND = 2, STILL = 3;
 export type Fold = 0 | 1 | 2 | 3;
-export type Lamp = { x: number; y: number; z: number; k: number; r: number; c: RGB; s: number };
+// of: the foot of the thing it hangs on, and how far that reaches (see raw).
+export type Lamp = { x: number; y: number; z: number; k: number; r: number; c: RGB; s: number; of: P3; far?: number };
 
 // Falling water: a curtain w wide from y1 down to y0, facing yaw. stones: in its lip stand three of them, see crag().
 export type Fall = { x: number; y0: number; y1: number; z: number; w: number; yaw: number; stones?: boolean };
@@ -261,7 +262,7 @@ export class Mesher {
   // A light: glows on everything near it, and has a halo in the air.
   lamp(p: P3, k = 1, r = 7, c: RGB = [1, 0.62, 0.28], s = 1) {
     const [x, y, z] = this.tr(p);
-    this.lamps.push({ x: x + this.p[0], y: y + this.p[1], z: z + this.p[2], k, r, c, s });
+    this.lamps.push({ x: x + this.p[0], y: y + this.p[1], z: z + this.p[2], k, r, c, s, of: this.p });
     return this;
   }
 
@@ -274,7 +275,10 @@ export class Mesher {
     for (let a = 0, b = 0; a < n; a = b) {
       let far = 0;
       for (b = a; b < n && [0, 1, 2].every((k) => piv[b * 3 + k] === piv[a * 3 + k]); b++) if (pos[b * 3 + 1] + piv[b * 3 + 1] > 2.6) far = Math.max(far, 0.1, Math.abs(pos[b * 3]));
-      if (far) for (let i = a, k = Math.min(3, Math.ceil(far / 2.5)) * 4; i < b; i++) nor[i * 4 + 3] += k;
+      if (!far) continue;
+      const k = Math.min(3, Math.ceil(far / 2.5));
+      for (let i = a; i < b; i++) nor[i * 4 + 3] += k * 4;
+      for (const l of this.lamps) if ([0, 1, 2].every((j) => Math.abs(l.of[j] - piv[a * 3 + j]) < 1e-3)) l.far = k;
     }
     if (this.lamps.length) {
       const cells = new Map<number, Lamp[]>();
