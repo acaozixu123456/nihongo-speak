@@ -118,14 +118,15 @@ export function hung(v: Verb, form: FormId | null): Key[] {
 }
 
 // The windows for a verb that has to be found from what it means: its own row would give it away. Before て and た, where
-// the row says nothing, a row stands there that is right for す only; otherwise its own beside another one's.
+// the row says nothing, a row stands there that is right for す only; otherwise its own beside another one's, or a row
+// beside the gate: then it is a verb of that row or one that drops its る, and which of the two is what has to be known.
 export function hungBlind(a: Ask, form: FormId | null, pick: number): { keys: Pane[]; row: string[] | null } {
   const own = columnOf(a.v), right = rightKey(a.v, a.form), keys = hung(a.v, form);
   if (a.v.cls === "s" || a.v.cls === "k") return { keys, row: null };
   if (FORMS[a.form].row === "x") return right === "i" ? { keys: [...WHITE, ...BLACK, "ped"], row: null } : { keys: [...BLACK, "ped", ...OTHERS], row: ROWS["す"] };
-  if (a.v.id.endsWith("る")) return { keys, row: null };
-  const rows = Object.values(ROWS).filter((r) => r[2] !== own[2] && r[2] !== "ぬ");
-  return { keys: [...WHITE, ...OTHERS], row: rows[pick % rows.length] };
+  const rows = Object.values(ROWS).filter((r) => r[2] !== own[2] && r[2] !== "ぬ"), row = rows[pick % rows.length];
+  if (a.v.cls === "1") return right === "ped" && pick % 4 ? { keys: ["ped", ...OTHERS], row } : { keys, row: null };
+  return pick % 3 ? { keys: [...WHITE, ...OTHERS], row } : { keys: [...WHITE, "ped"], row: null };
 }
 
 export type Shape = { key: Key; hit: string; tail: string; src: Src; ja: string; kana: string };
@@ -333,7 +334,7 @@ export function whyWrong(v: Verb, tail: string, key: Key | null): string {
   if (v.cls === "1") return s.key === "ped" ? `${v.id}：去掉『る』，加「${s.tail.replace(/[、。]/g, "")}」` : `${v.id}：る 变「${s.hit}」${add}`;
   if (v.cls === "s") return `する 是特别的：${s.ja.slice(plain(v.src).length - 2)}`;
   if (v.cls === "k") return `来る 是特别的：读「${s.hit}」`;
-  if (key === "ped") return `${v.id} 的 る 不能去掉，要变「${s.hit}」`;
+  if (key === "ped") return last === "る" ? `${v.id} 的 る 不能去掉，要变「${s.hit}」` : `${v.id} 没有 る 可去，${last} 变「${s.hit}」${add}`;
   if (form === "te" || form === "ta") {
     const t = form === "te" ? "て" : "た";
     if (v.id === "行く") return `行く 是特别的：く 变「っ${t}」`;

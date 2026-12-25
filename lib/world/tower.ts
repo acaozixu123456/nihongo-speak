@@ -50,7 +50,7 @@ const KEYS: Pane[] = [...FIVE, ...THREE_, GATE].map((s) => s.key);
 export type PaneState = 0 | 1 | 2 | 3 | 4; // calm, right, wrong, this one, look here
 
 type Mural = "gold" | "moon" | "maple" | "snow" | "stars" | "dawn" | "waves";
-type Hall = { mural: Mural; frame: RGB; trim: RGB; wall: RGB; glow: number; mat: RGB; way: RGB; ceil: RGB; lamp: RGB };
+type Hall = { mural: Mural; frame: RGB; trim: RGB; wall: RGB; glow: number; mat: RGB; way: RGB; ceil: RGB; lamp: RGB; open?: boolean }; // open: no walls, the air on both sides
 const HALL: Record<Country, Hall> = {
   haru: { mural: "gold", frame: rgb(0x8a3a34), trim: rgb(0xd8ae66), wall: rgb(0xcf9a54), glow: 0.16, mat: rgb(0x8c7a56), way: rgb(0x2a1c2c), ceil: rgb(0x2e1a20), lamp: rgb(0xffd696) },
   natsu: { mural: "moon", frame: rgb(0x2c2a26), trim: rgb(0x8a7a4c), wall: rgb(0xa9cdb4), glow: 0.3, mat: rgb(0x4c5a40), way: rgb(0x14241f), ceil: rgb(0x161c1a), lamp: rgb(0xffe2a0) },
@@ -70,6 +70,10 @@ const STYLE: Record<Country, Style> = {
   asa: { body: rgb(0x8a5a5e), post: rgb(0xd86a4a), tile: rgb(0x6a5a92), rail: rgb(0xe07a56), gold: rgb(0xffd27a), stone: [rgb(0xb098b0), rgb(0xc0a8bc), rgb(0xa088a4)], screen: rgb(0xf0c060), art: { wood: rgb(0x5a3430), leaf: [rgb(0x3f9a6c), rgb(0x66b878), rgb(0x2a7a5e)] }, hall: HALL.asa },
   mizu: { body: rgb(0x3c2c40), post: rgb(0xa83a34), tile: rgb(0x343c70), rail: rgb(0xb8433a), gold: rgb(0xf0b850), stone: [rgb(0x5a5876), rgb(0x6a6886), rgb(0x4c4a68)], screen: rgb(0xe8b04a), art: { wood: rgb(0x2a1c24), leaf: [rgb(0x2f7a8a), rgb(0x58a8b4), rgb(0x24566e)] }, hall: HALL.mizu },
 };
+
+// 登天: on the mountain they are open to the drop on both sides, and above the clouds they are the stars' own.
+export type High = 0 | 1 | 2;
+const styleOf = (c: Country, high: High): Style => (high ? { ...STYLE[high === 2 ? "ten" : c], hall: { ...HALL[high === 2 ? "ten" : c], open: true } } : STYLE[c]);
 
 // ---- Building ----
 // One slope of a roof runs from its eave (t = 0) to where the next storey stands (t = 1); u: from corner to corner.
@@ -332,8 +336,16 @@ function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number
       }
       m.color(rgb(0xc8d0ff), 0.8).quad([x - r, h, v], [x, h, v + l], [x + r, h, v], [x, h, v - l]);
     }
-  // The screens. What is painted on them runs on from one to the next.
-  for (const q of [1, -1]) {
+  // The screens. What is painted on them runs on from one to the next. Without them there is a rail, and then nothing.
+  if (I.open)
+    for (const q of [1, -1]) {
+      const x = q * (W - 0.1);
+      for (const [h, t] of [[1.02, 0.11], [0.66, 0.06], [0.36, 0.06]]) m.color(I.frame).box(t, t, W * 2 - 0.3, x, y + h, 0, { no: "kt" });
+      for (let k = 0; k <= nb * 2; k++) m.color(k % 2 ? I.frame : I.trim).box(0.09, 1.02, 0.09, x, y, W - 0.15 - (k * (W * 2 - 0.3)) / (nb * 2), { no: "b" });
+      m.color(I.mat, 0.05).quad([Math.min(q * pw, x), y - 0.004, W - 0.1], [Math.max(q * pw, x), y - 0.004, W - 0.1], [Math.max(q * pw, x), y - 0.004, 0.1 - W], [Math.min(q * pw, x), y - 0.004, 0.1 - W]);
+      m.color(I.ceil, 0.1).quad([Math.min(q * pw, x), top + 0.17, 0.1 - W], [Math.max(q * pw, x), top + 0.17, 0.1 - W], [Math.max(q * pw, x), top + 0.17, W - 0.1], [Math.min(q * pw, x), top + 0.17, W - 0.1]);
+    }
+  else for (const q of [1, -1]) {
     // Sheet by sheet, none quite like the next, bright where the lamps reach and deep under the ceiling.
     const across = 3, up = 5, y0 = y + 0.34, dy = (top + 0.16 - y0) / up, paper = I.mural === "moon" || I.mural === "dawn", tint = (v: number) => (paper ? 1.04 - 0.4 * v : 1.02 - 0.72 * v ** 1.25), vary = paper ? 0.05 : 0.24;
     for (let k = 0; k < nb; k++) {
@@ -379,6 +391,7 @@ function hall(m: Mesher, S: Style, W: number, pw: number, y: number, top: number
       m.color(I.trim).quad(P[3], P[2], P[1], P[0]);
     }
     for (const q of [1, -1]) {
+      if (I.open && k !== 2) continue;
       m.color(I.frame).box(0.22, H, 0.24, q * (pw - 0.06), y, z(k), { no: "tb" });
       m.color(I.trim).box(0.26, 0.13, 0.28, q * (pw - 0.06), y, z(k), { no: "b" }).box(0.26, 0.1, 0.28, q * (pw - 0.06), top - 0.3, z(k), { no: "tb" });
       if (k % 2 === 0) continue;
@@ -416,6 +429,10 @@ function storey(m: Mesher, S: Style, s: Storey, i: number, up: { inner: number; 
       m.color(S.body).box(w, WALL - top, 0.18, 0, top, W - 0.09);
       m.color(S.post).box(w + 0.1, 0.16, 0.28, 0, top - 0.02, W);
       m.color(S.post).box(pw * 2 + 0.3, 0.14, 0.3, 0, SILL - 0.12, W);
+    } else if (S.hall.open) {
+      m.color(S.body).box(w, WALL - top, 0.18, 0, top, W - 0.09);
+      for (const [h, t] of [[0.92, 0.1], [0.62, 0.06]]) m.color(S.rail).box(D * 2 - 0.2, t, t, 0, h, D - 0.1);
+      for (let v = 0; v < 5; v++) m.color(S.rail).box(0.1, 0.86, 0.1, -D + 0.1 + ((D * 2 - 0.2) * v) / 4, 0.3, D - 0.1, { no: "b" });
     } else {
       m.color(S.body).box(w, WALL - 0.3, 0.16, 0, 0.3, W - 0.08, { no: "b" });
       const lw = w * 0.62;
@@ -539,7 +556,7 @@ const PARTS: Record<Made, (m: Mesher, S: Style) => void> = {
 
 type Built = { geo: Record<Made, THREE.BufferGeometry>; halo: Record<Made, THREE.InstancedBufferGeometry> };
 const SHOWN: [Part, Made, 0 | 1 | 2][] = [["five", "five", 0], ["three", "three", 1], ["gate", "gate", 1], ["plain", "plain", 1], ["cap", "cap", 1], ["second", "five", 2]];
-const KEPT = new Map<Country, Built>();
+const KEPT = new Map<string, Built>();
 export class Rack {
   readonly group = new THREE.Group();
   readonly at = new THREE.Vector3();
@@ -569,7 +586,7 @@ export class Rack {
   veiled = false; // there, but not to be seen yet
   span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
   private parts = {} as Record<Part, THREE.Group>;
-  private of: Country | null = null;
+  private of = "";
   private fall = 0;
   private sunk = 0; // the second high one, on its way down
   private quick = 1;
@@ -611,23 +628,10 @@ export class Rack {
     this.group.visible = false;
   }
   // Built the first time it is wanted; both towers' halves share it.
-  dress(c: Country) {
-    if (this.of === c) return;
-    this.of = c;
-    let b = KEPT.get(c);
-    if (!b) {
-      b = { geo: {}, halo: {} } as Built;
-      for (const p of Object.keys(PARTS) as Made[]) {
-        const m = new Mesher(rng(17));
-        PARTS[p](m, STYLE[c]);
-        const raw = m.raw();
-        b.geo[p] = toGeo(raw);
-        const lit = raw.lamps.filter((l) => l.s > 0), h = this.e.halos(lit, { value: 0 });
-        (h.material as THREE.Material).dispose();
-        b.halo[p] = h.geometry as THREE.InstancedBufferGeometry;
-      }
-      KEPT.set(c, b);
-    }
+  dress(c: Country, high: High = 0) {
+    if (this.of === c + high) return;
+    this.of = c + high;
+    const b = this.build(c, high);
     for (const [p, made, n] of SHOWN) {
       const a = new THREE.Mesh(b.geo[made], this.mats[n]), h = new THREE.Mesh(b.halo[made], this.glows[n]);
       h.renderOrder = 60;
@@ -635,6 +639,23 @@ export class Rack {
       this.parts[p].clear();
       this.parts[p].add(a, h);
     }
+  }
+  build(c: Country, high: High): Built {
+    let b = KEPT.get(c + high);
+    if (!b) {
+      b = { geo: {}, halo: {} } as Built;
+      for (const p of Object.keys(PARTS) as Made[]) {
+        const m = new Mesher(rng(17));
+        PARTS[p](m, styleOf(c, high));
+        const raw = m.raw();
+        b.geo[p] = toGeo(raw);
+        const lit = raw.lamps.filter((l) => l.s > 0), h = this.e.halos(lit, { value: 0 });
+        (h.material as THREE.Material).dispose();
+        b.halo[p] = h.geometry as THREE.InstancedBufferGeometry;
+      }
+      KEPT.set(c + high, b);
+    }
+    return b;
   }
   // Which of them stand where, for the windows there are this time. flip: as in a mirror. swap: the two high ones change
   // places. Before set, since how far off the glass waits hangs on it.
@@ -675,8 +696,8 @@ export class Rack {
     return this.seats[k];
   }
   // labels: what each is, for this verb. keys: the windows there are this time.
-  set(s: number, labels: Labels, keys: Pane[] = KEYS, blank = false, o: { c?: Country; quick?: boolean } = {}) {
-    this.dress(o.c ?? "haru");
+  set(s: number, labels: Labels, keys: Pane[] = KEYS, blank = false, o: { c?: Country; quick?: boolean; high?: High } = {}) {
+    this.dress(o.c ?? "haru", o.high);
     this.s = s;
     this.live = true;
     this.hang(keys);

@@ -10,9 +10,11 @@ import type { Hand } from "./Ask";
 import Finger from "./Finger";
 import { Tiles, Why, Word, labelsOf } from "./bits";
 
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 // 登天: one verb changed three times, each time a level higher: on the river, on a mountain that comes up out of it, on the
-// clouds. Whoever answers on the way up goes through without a stop. All three without a miss, and the whale leaps;
-// then down it goes, head first, to the river.
+// clouds. The three stand side by side on the card, as steps, and what has been made of one stays there. All three without
+// a miss, and the whale leaps; they are said once more, one after the other, and down it goes, head first, to the river.
 const TITLE = 2000;
 type Phase = "title" | "ask" | "slip" | "right" | "over";
 export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quick[]; shop: Shop; flight: Flight; hand: Hand; onDone: (score: number) => void }) {
@@ -23,7 +25,9 @@ export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quic
   const [good, setGood] = useState<boolean[]>([]);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const now = useRef<Phase>("title");
+  const [said, setSaid] = useState(-1); // which of the three is being said, at the end
   const from = useRef(0); // since when it can be answered
+  const heard = useRef<Promise<void>>(Promise.resolve());
   const missed = useRef(false);
   const box = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -60,6 +64,38 @@ export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quic
     look();
     return () => cancelAnimationFrame(raf);
   }, [phase, k, flight]);
+  // What was right stays there until the next windows can be read: nothing is asked that can't be answered yet.
+  useEffect(() => {
+    if (phase !== "right" || k === deck.length - 1) return;
+    let raf = 0;
+    const t0 = performance.now(), look = () => {
+      const t = performance.now() - t0;
+      if (!(flight.posed === `climb${k + 1}` && flight.legible && t > 700) && t < 6000) return void (raf = requestAnimationFrame(look));
+      missed.current = false;
+      setKey(null);
+      setMade(null);
+      setK(k + 1);
+      to("ask");
+    };
+    look();
+    return () => cancelAnimationFrame(raf);
+  }, [phase, k, deck, flight]);
+  // All three once more, one after the other.
+  useEffect(() => {
+    if (phase !== "over") return;
+    let gone = false;
+    void (async () => {
+      await Promise.race([heard.current, wait(1500)]);
+      for (let i = 0; i < deck.length; i++) {
+        await wait(220);
+        if (gone) return;
+        setSaid(i);
+        await Promise.race([sayText(shape(deck[i].v, deck[i].tail).src), wait(2200)]);
+      }
+      if (!gone) setSaid(-1);
+    })();
+    return () => void (gone = true);
+  }, [phase, deck]);
   // Down again: then the page goes on.
   useEffect(() => {
     if (phase !== "over") return;
@@ -109,17 +145,10 @@ export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quic
     to("right");
     setMade(s);
     setGood((g) => [...g, !fixed]);
-    void sayText(s.src);
+    heard.current = sayText(s.src);
     if (last) return void later(t + 700, () => to("over"));
-    // Out in the open the next stand ahead already; what is asked of them follows when it has been heard.
-    later(t + 380, () => pose(k + 1));
-    later(t + 850, () => {
-      missed.current = false;
-      setKey(null);
-      setMade(null);
-      setK(k + 1);
-      to("ask");
-    });
+    // Out in the open the next stand ahead already.
+    later(t + 260, () => pose(k + 1));
   }
   useEffect(() => {
     hand.current = press;
@@ -128,10 +157,11 @@ export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quic
     };
   });
 
+  const long = deck.map((d) => shape(d.v, d.tail).ja.length); // they fit, however long the verb is
   const clean = good.length === deck.length && good.every(Boolean), done = phase === "right" || phase === "over";
   return (
     <>
-      <div ref={sheet} className={`fw-card volley climb${phase === "over" ? " sky" : ""}`}>
+      <div ref={sheet} className={`fw-card volley climb ${phase === "over" ? (clean ? "sky" : "sky brief") : phase}`}>
         {(phase === "title" || phase === "over") && <h2 key={phase} className="fw-shout">{clean ? "一气登天" : "登天"}</h2>}
         {phase === "title" ? (
           <p className="kg-ja fw-quick" lang="ja"><Tiles src={v.src} /><small className="fw-zh" lang="zh-Hans">{v.zh}</small></p>
@@ -144,11 +174,13 @@ export default function Climb({ deck, shop, flight, hand, onDone }: { deck: Quic
             <p className={phase === "slip" ? "fw-why" : "fw-zh"} lang="zh-Hans">{phase === "slip" ? <Why text={whyWrong(v, x.tail, key)} /> : v.zh}</p>
           </>
         )}
-        {phase !== "over" && (
-          <ol className="fw-steps" aria-label={`${good.length} / ${deck.length}`}>
-            {deck.map((d, i) => <li key={d.form} className={i < good.length ? (good[i] ? "done" : "fixed") : i === k ? "now" : ""}>{STEPS[i]}{i < good.length && <Tick />}</li>)}
-          </ol>
-        )}
+        <ol className="fw-steps" style={{ "--one": `${Math.min(20, 88 / Math.max(...long))}px`, "--all": `${Math.min(27, 320 / long.reduce((a, b) => a + b))}px` } as React.CSSProperties} aria-label={`${good.length} / ${deck.length}`}>
+          {deck.map((d, i) => (
+            <li key={d.form} className={`${i < good.length ? "done" : i === k && phase !== "title" ? "now" : ""}${said === i ? " said" : ""}`}>
+              {i < good.length ? <><b className="kg-ja" lang="ja">{shape(d.v, d.tail).ja}</b><Tick /></> : <>{STEPS[i]}{tagOf(d.form) ? <span lang="zh-Hans">{tagOf(d.form)}</span> : <span lang="ja">〜{d.tail}</span>}</>}
+            </li>
+          ))}
+        </ol>
       </div>
       {fly && (
         <span key={fly.n} className={`fw-fly ${fly.tone}`} lang="ja" style={{ "--x": `${fly.from[0]}px`, "--y": `${fly.from[1]}px`, "--tx": `${fly.to[0]}px`, "--ty": `${fly.to[1]}px` } as React.CSSProperties} aria-hidden>{fly.kana}</span>

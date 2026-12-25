@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { rich, type Src } from "@/lib/kintsugi-model";
 import { BLACK, KEYS, WHITE, askedTail, columnOf, formOf, lastOf, rightKey, shape, stemOf, tailLabel, type Ask, type FormId, type Key, type Shape, type Verb } from "@/lib/verbs-model";
 import { isFast, plainTail } from "@/lib/client/verbs";
@@ -9,8 +9,9 @@ import { Bits } from "@/components/kintsugi/Ja";
 import { Cross } from "@/components/kintsugi/Signs";
 
 // Small parts the pages of 言灵千羽 share.
-export const Tiles = ({ src }: { src: Src }) => (
-  <>{rich(src).map((t, i) => <span key={i} className="kg-t"><Bits tile={t} /></span>)}</>
+// at, cuts: where lines begin, counted from the first of these, when they are to stay as they are.
+export const Tiles = ({ src, at = 0, cuts }: { src: Src; at?: number; cuts?: number[] }) => (
+  <>{rich(src).map((t, i) => <Fragment key={i}>{cuts?.includes(at + i) && <br />}<span className="kg-t"><Bits tile={t} /></span></Fragment>)}</>
 );
 export const secs = (ms: number) => (ms / 1000).toFixed(1);
 

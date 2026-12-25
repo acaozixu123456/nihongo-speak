@@ -250,6 +250,8 @@ export class Wonders {
       if (tower !== null && tower - s < 95) m.amt.value *= Math.exp(-dt * 6);
       if (m.go.y > m.go.w || m.amt.value < 0.01) m.mesh.visible = false;
     }
+    // With windows ahead whoever has not come up yet stays below.
+    if (tower !== null) this.fish.forEach((f) => f.leap && f.leap.t < 0 && (f.leap = null));
     this.fish.forEach((f) => this.leaping(f, dt * (this.hurry || (tower !== null && tower - s < 110) ? 1.9 : 1), s));
     this.flying(dt, s, eye);
   }
