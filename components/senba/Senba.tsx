@@ -277,7 +277,7 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     shop.update((p) => count(p, c, r));
     if (r.right) {
       if (r.ms !== null) ms.current.push(r.whole ?? r.ms);
-      if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms) });
+      if (!c.again) mark(c.slot, { key, grade: r.gaveWord ? "ok" : gradeOf(r.ms === null ? null : (r.whole ?? r.ms)) });
       s.n++;
       s.run++;
       s.good++;

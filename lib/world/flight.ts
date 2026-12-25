@@ -689,7 +689,8 @@ export class Flight {
       this.dash = { t: 0, T: Math.max(0.28, (this.rack.s - this.s) / 110), s0: this.s, x0: this.x, y0: this.y, key, o: { grade: "ok" }, bump: true, done: false };
       this.mode = "dash";
       this.band?.fx("rush", 0.4);
-      this.after(this.dash.T + 0.3, () => good.forEach((k) => this.rack.mark(k, 3)));
+      // The rule on the sheet comes first, and two seconds to find the window oneself.
+      this.after(this.dash.T + 2, () => this.mode !== "dash" && good.forEach((k) => this.rack.mark(k, 3)));
     } else {
       this.band?.fx("fizz", 0.4);
       good.forEach((k) => this.rack.mark(k, 3));
@@ -1381,7 +1382,7 @@ export class Flight {
     h.y = Y;
     h.z = Z;
     // While it waits it is what the eye rests on after the windows, so it comes a little nearer.
-    h.size = near(h.size, stands ? 1.36 : 0.98, stands ? 2 : 6, dt);
+    h.size = near(h.size, stands ? (this.quickly ? 1.36 : 1.8) : 0.98, stands ? 2 : 6, dt);
     h.yaw = head * 1 - clamp(this.vx * 0.05, -0.6, 0.6);
     h.pitch = clamp(this.vy * 0.07, -0.5, 0.6) + (this.mode === "hang" ? 0.16 : 0) - fast * 0.1;
     h.roll = clamp(-this.vx * 0.13, -1.1, 1.1) + this.spin;

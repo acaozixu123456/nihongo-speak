@@ -26,6 +26,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   const [score, setScore] = useState(0);
   const [bad, setBad] = useState<Key | null>(null);
   const [go, setGo] = useState(false);
+  const [open, setOpen] = useState(false); // the first towers are there
   const [over, setOver] = useState<"" | "time" | "done">("");
   const [done, setDone] = useState(0); // parts painted, of all the dragons
   const from = useRef(0);
@@ -44,13 +45,17 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
     flight.sheet = sheet.current!.offsetTop + sheet.current!.offsetHeight;
     flight.dragon(shop.p.dragons ?? 0);
     const a = setTimeout(() => setGo(true), READY);
-    const b = setTimeout(() => setOver((o) => o || "time"), READY + secs * 1000);
     return () => {
-      [a, b].forEach(clearTimeout);
+      clearTimeout(a);
       flight.rush(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flight, secs]);
+  }, [flight]);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setOver((o) => o || "time"), secs * 1000);
+    return () => clearTimeout(t);
+  }, [open, secs]);
   // Painted to the end, it flies over us first; otherwise it goes under again.
   useEffect(() => {
     if (!over) return;
@@ -67,6 +72,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
     const look = () => {
       if (!flight.legible) return void (raf = requestAnimationFrame(look));
       from.current = performance.now();
+      setOpen(true);
     };
     from.current = Infinity;
     look();
@@ -78,7 +84,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
 
   const press = useRef<(key: Key | null) => void>(() => {});
   press.current = (key) => {
-    if (!key || !go || over || busy.current) return;
+    if (!key || !open || over || busy.current) return;
     const right = rightKey(x.v, x.form);
     const said = playKey(x.v, x.tail, right);
     if (key === right || playKey(x.v, x.tail, key).kana === said.kana) {
@@ -123,8 +129,8 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   return (
     <>
       <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : ""}`}>
-        <div className={`fw-fuse${go && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
-        {!go ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
+        <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
+        {!open ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
             <p className="kg-ja fw-quick" key={`q${k}`} lang="ja">{made ? <Form s={made} tone="ok" /> : <Word v={x.v} tail={x.tail} s={bad ? playKey(x.v, x.tail, bad) : undefined} look={bad ? "bad" : "ask"} />}{!made && tagOf(x.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(x.form)}</span>}</p>
             <p className={bad ? "fw-why" : "fw-zh"} lang="zh-Hans">{bad ? <Why text={whyWrong(x.v, x.tail, bad)} /> : x.v.zh}</p>
@@ -132,7 +138,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
           </>
         )}
       </div>
-      {record && go && !over && <b className="fw-count" key={done} aria-live="polite">{score}</b>}
+      {record && open && !over && <b className="fw-count" key={done} aria-live="polite">{score}</b>}
     </>
   );
 }

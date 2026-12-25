@@ -14,7 +14,7 @@ import Finger from "./Finger";
 import { Form, Tiles, Why, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS ? "fine" : "ok");
+export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS + 900 ? "fine" : "ok");
 export type Hand = { current: ((k: Key | null) => void) | null }; // what a finger on a window does just now; null: a tap beside them
 // The towers for a card, put up while the sentence before it is still being said.
 export const pose = (flight: Flight, card: Play, voice: boolean, id: string) => flight.ask(labelsOf(card.ask.v), { keys: hung(card.ask.v, card.tail ? card.ask.form : null), blank: voice && !(card.word && card.tail), id });
@@ -67,17 +67,18 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     setPhase(p);
   };
   const best = rightShapes(ask, false)[0];
-  // The hand: at once the very first time, and for the first verb that only drops its る; then only if nothing comes.
+  // The hand: at once the very first time; for the first verb that only drops its る, and from then on, only if nothing comes.
   const [taught] = useState(readTaught);
   const calm = taught.n < 3;
-  const guide = voice || !card.word ? null : best.key === "ped" && !taught.ped ? 0.6 : ([0.6, 3, 5][taught.n] ?? null);
+  const guide = voice || !card.word ? null : best.key === "ped" && !taught.ped ? 2.2 : ([0.6, 3, 5][taught.n] ?? null);
   const helped = useRef(false);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sheet.current!;
-    flight.sheet = el.offsetTop + el.offsetHeight;
+    // What the answer adds below hangs over the towers, which are behind us by then.
+    if (phase !== "right" && phase !== "judge") flight.sheet = el.offsetTop + el.offsetHeight;
   });
   // When it is to be said and the word or its ending has to be found, the drums don't give it away.
   const mute = voice && phase === "ask" && !(word && card.tail);
@@ -242,7 +243,8 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     setMs(t);
     verdict("right", true);
     buzz();
-    const grade = word && !card.word ? "ok" : gradeOf(t);
+    // 瞬 is for the time that is shown, from the first sight of the sheet.
+    const grade = word && !card.word ? "ok" : gradeOf(t === null ? null : (wholeAt.current ?? t));
     cb.current.onResult({ right: true, ms: t, whole: wholeAt.current, gaveWord: word && !card.word }, s.key);
     void through(s.key, { grade }, said);
   }
@@ -337,7 +339,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           </span>
           <Tiles src={ask.after.slice(stop.length)} />
         </p>
-        <div className="fw-under">
+        <div className={`fw-under${phase === "ask" && !(card.tail && tagOf(ask.form)) ? " none" : ""}`}>
           {phase === "ask" && card.tail && tagOf(ask.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(ask.form)}</span>}
           {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, slip?.key ?? null) : `${v.id}：${v.zh}`} /></p>}
           {done && (
@@ -349,13 +351,13 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
             </div>
           )}
         </div>
-        {phase === "right" && isFast(ms) && !slip && !(word && !card.word) && <span className="fw-seal" lang="ja">瞬</span>}
+        {phase === "right" && isFast(ms === null ? null : whole ?? ms) && !slip && !(word && !card.word) && <span className="fw-seal" lang="ja">瞬</span>}
       </div>
       {fly && (
         <span key={fly.n} className={`fw-fly ${fly.tone}`} lang="ja" style={{ "--x": `${fly.from[0]}px`, "--y": `${fly.from[1]}px`, "--tx": `${fly.to[0]}px`, "--ty": `${fly.to[1]}px` } as React.CSSProperties} aria-hidden>{fly.kana}</span>
       )}
       {phase === "ask" && up && guide !== null && <Finger flight={flight} at={best.key} after={guide} onLead={() => { helped.current = true; return flight.stairs(best.key); }} />}
-      {phase === "slip" && <Finger key="slip" flight={flight} at={best.key} after={taught.n < 6 ? 0.7 : 3} />}
+      {phase === "slip" && <Finger key="slip" flight={flight} at={best.key} after={slip ? (taught.n < 6 ? 2.6 : 5) : 0.7} />}
       <div className="fw-low">
         {phase === "judge" && <span className="fw-dots" role="status" aria-label="正在听"><i /><i /><i /></span>}
         {phase === "ask" && unheard > 0 && mic !== "voice" && <small className="fw-note">没听清</small>}

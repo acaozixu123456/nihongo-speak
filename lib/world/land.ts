@@ -291,7 +291,7 @@ export function aki(seed: number, kind: number): Mesher {
     while (back < 16 && Math.min(g(s * (15 + back), z - 3), g(s * (15 + back), z + 3)) < h) back += 0.5;
     // Turned a little towards who comes up the river, so that it is seen as a sheet and not from its edge.
     m.obj(s * 15.6, -1.2, z, yaw, HINGE);
-    T.crag(m, w, h + 1.2, back, stone);
+    T.crag(m, w, h + 1.2, back, stone, pick(R, [red, gold]));
     m.falls.push({ x: s * 15.6 + Math.sin(yaw) * 0.45, y0: -0.1, y1: h - 0.05, z: z + Math.cos(yaw) * 0.45, w, yaw });
     for (const k of [-1, 1]) {
       m.obj(s * 15.6 + Math.sin(yaw) * 1.6 + Math.cos(yaw) * k * (w / 2 + 1), -0.5, z + Math.cos(yaw) * 1.6 - Math.sin(yaw) * k * (w / 2 + 1), R() * 6, GROW);

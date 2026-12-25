@@ -126,7 +126,8 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-form.late { animation: none; }
 .fw-form.late b { display: inline-block; animation: fw-land 0.26s 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 @keyframes fw-land { from { transform: scale(1.35); opacity: 0; } }
-.fw-under { min-height: 38px; display: grid; place-items: center; }
+.fw-under { min-height: 38px; display: grid; place-items: center; transition: min-height 0.18s; }
+.fw-under.none { min-height: 8px; }
 .fw-chip { display: inline-block; font-family: var(--min); font-weight: 700; font-size: 18px; line-height: 1.55; padding: 3px 13px 4px; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1.5px #d9c79d; }
 .fw-chip.tail { background: #26356b; color: #fff; box-shadow: none; font-family: var(--sans); font-size: 15px; }
 .fw-why { font-size: 15.5px; line-height: 1.5; color: var(--ink); }
@@ -155,6 +156,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 /* Between the sheet and the keys */
 .fw-low { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 20px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .fw-low > button { pointer-events: auto; }
+.fw-low > .fw-text { align-self: flex-start; }
 .fw-mid, .fw-foot { position: absolute; z-index: 3; left: 0; right: 0; max-width: 520px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
 .fw-mid > *, .fw-foot > * { pointer-events: auto; }
 .fw-mid { top: 0; bottom: 0; justify-content: center; padding-top: calc(env(safe-area-inset-top) + 50px); padding-bottom: env(safe-area-inset-bottom); }

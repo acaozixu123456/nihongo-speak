@@ -158,7 +158,7 @@ function koi(): THREE.BufferGeometry {
 
 type Koi = { mesh: THREE.Mesh; pose: THREE.IUniform<THREE.Matrix4>; swim: THREE.IUniform<THREE.Vector4>; dye: THREE.IUniform<THREE.Vector4>; leap: { t: number; T: number; s: number; x: number; to: number; h: number; long: number; in: boolean; out: boolean; size: number; high: boolean } | null };
 
-const FLOCK = 30;
+const FLOCK = 23;
 export class Wonders {
   private lanterns: { mesh: THREE.Mesh; go: THREE.Vector4; how: THREE.Vector4 } | null = null;
   private storm: { mesh: THREE.Mesh; go: THREE.Vector4; kind: THREE.IUniform<THREE.Vector4>; tint: THREE.IUniform<THREE.Vector3>; size: THREE.IUniform<number>; amt: THREE.IUniform<number> } | null = null;
@@ -185,15 +185,15 @@ export class Wonders {
       const t = new THREE.CanvasTexture(c);
       this.e.scene.add((this.cranes = new Cranes(this.e, FLOCK, t, 2)).mesh);
     }
-    const n = Math.round(14 + o.big * (FLOCK - 14));
+    const n = 2 * Math.round(6 + o.big * 5) + 1;
     this.flown = { t: 0, s: o.s, moon: o.moon, eye: 0 };
     this.birds = Array.from({ length: n }, (_, i) => {
       const side = i % 2 ? 1 : -1, r = Math.ceil(i / 2), a = rand() * 6.28;
       return {
         b: newBird({ size: 0.01, cell: i % 4, beat: rand() * 6, tint: [1, 0.9, 0.7], glow: 0.2 }),
-        t: 0, late: r * 0.035 + rand() * 0.12, v: [0, 0, 0], at: [Math.cos(a) * (1.4 + rand() * 1.6) + o.x, Math.sin(a) * (0.9 + rand()) + o.y, -5 - rand() * 5],
+        t: 0, late: r * 0.035 + rand() * 0.12, v: [0, 0, 0], at: [Math.cos(a) * (2.6 + rand() * 3) + o.x, Math.sin(a) * (1.4 + rand() * 1.6) + o.y, 2 + rand() * 6],
         // Behind the first of them, in two lines.
-        lane: [side * (0.5 + r * 0.92) + (rand() - 0.5) * 0.7, 0.7 + r * 0.2 + (rand() - 0.5) * 1.4, -r * 0.42 + (rand() - 0.5) * 1.5],
+        lane: [side * r * 2.05 + (rand() - 0.5) * 0.6, 0.9 + r * 0.34 + (rand() - 0.5) * 0.9, -r * 0.95 + (rand() - 0.5) * 0.7],
       };
     });
     this.round.fx("flap", 0.7, { rate: 1.1 });
@@ -245,7 +245,7 @@ export class Wonders {
       if (tower !== null && tower - s < 95) m.amt.value *= Math.exp(-dt * 6);
       if (m.go.y > m.go.w || m.amt.value < 0.01) m.mesh.visible = false;
     }
-    this.fish.forEach((f) => this.leaping(f, dt));
+    this.fish.forEach((f) => this.leaping(f, dt * (tower !== null && tower - s < 110 ? 1.9 : 1), s));
     this.flying(dt, s, eye);
   }
   // Everything away at once, for another page.
@@ -264,7 +264,7 @@ export class Wonders {
     const out: Bird[] = [];
     // The leader keeps just ahead of us, wings all about, and then runs on and up, across the light.
     f.eye = f.t < 1.6 ? eye : f.eye;
-    const climb = Math.max(0, f.t - 1.15), off = 13.5 * (1 - Math.exp(-2.6 * f.t)) + 12 * climb * climb + 5 * climb, lead = (f.s = Math.max(f.s, s)) + off;
+    const climb = Math.max(0, f.t - 1.15), off = 20 * (1 - Math.exp(-2.6 * f.t)) + 12 * climb * climb + 5 * climb, lead = (f.s = Math.max(f.s, s)) + off;
     for (const q of this.birds) {
       q.t = f.t - q.late;
       if (q.t <= 0) continue;
@@ -294,7 +294,7 @@ export class Wonders {
     }
   }
 
-  private leaping(f: Koi, dt: number) {
+  private leaping(f: Koi, dt: number, s: number) {
     const L = f.leap;
     if (!L) return;
     L.t += dt;
@@ -302,6 +302,8 @@ export class Wonders {
     f.mesh.visible = u > 0 && u < 1;
     if (u <= 0) return;
     if (u >= 1) return void (f.leap = null);
+    // It is as long as a house: it keeps so far ahead that no fin ever comes near the glass.
+    L.s = Math.max(L.s, s + 15 + L.size * 7 - L.long * u);
     const low = -5.2, at = (q: number): P3 => r.world(L.s + L.long * q, L.x + (L.to - L.x) * q, low + (L.h - low) * 4 * q * (1 - q));
     const p = at(u), q = at(Math.min(1, u + 0.02)), vx = q[0] - p[0], vy = q[1] - p[1], vz = q[2] - p[2];
     const yaw = Math.atan2(-vx, -vz), pitch = Math.atan2(vy, Math.hypot(vx, vz));
