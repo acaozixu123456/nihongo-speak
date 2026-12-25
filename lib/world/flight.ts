@@ -508,9 +508,8 @@ export class Flight {
   }
   protected sea() {
     const a = HIGH(this.place), b = this.going ? HIGH(this.going.c) : a;
-    this.e.water.visible = !a || !b;
     this.clouds.mesh.visible = a || b;
-    this.e.u.uSplit.value = a !== b ? 1 : 0;
+    this.e.u.uSplit.value = a === b ? 0 : b ? 1 : 2;
   }
   protected toLight(to: Season, T = 2.5) {
     const from = this.fade ? this.fade.to : this.lit;
@@ -1147,7 +1146,7 @@ export class Flight {
     for (let i = 0; i < 7; i++)
       this.after(0.35 + i * 0.26, () => {
         const [x, , z] = this.world(this.s + 1, this.x + (i % 2 ? 1.1 : -1.1), 0);
-        if (!HIGH(this.place)) this.e.ripple(x, z, 0.9);
+        this.e.ripple(x, z, 0.9);
         this.band?.fx("tick", 0.12, { rate: 1.5 + i * 0.12 });
       });
     this.after(0.9, () => this.meteors(1));

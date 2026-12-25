@@ -256,8 +256,15 @@ export const WATER_VERT = /* glsl */ `out vec3 vW; uniform vec3 uCam; void main(
 export const WATER_FRAG = /* glsl */ `
 ${SOUND}
 in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake;
+// The river of heaven: threads of light drawn out along the way, and stars that lie at different depths below.
+vec3 starry(int i,vec2 p,vec3 v,vec2 n,float dist,float k){
+  vec2 q=vec2(p.x,p.y-uT*1.5)+n*1.6; float core=exp(-sq(p.x*.17+(vn(vec2(p.y*.035,3.))-.5)*1.1));
+  float a=fbm(vec2(q.x*.42+vn(vec2(q.x*.2,q.y*.05))*2.4,q.y*.075)), b=fbm(vec2(q.x*1.15+a*2.8,q.y*.16+7.));
+  vec3 lo=DEEP(i).rgb*.8, hi=k>.75?vec3(.10,.17,.62):vec3(.95,.42,.34), mi=k>.75?vec3(.44,.22,.72):vec3(1.,.62,.36), wh=k>.75?vec3(.95,.86,1.05):vec3(1.25,.98,.66);
+  vec3 c=lo+hi*smoothstep(.28,.72,a)*(.34+.5*core); c+=mi*pow(smoothstep(.40,.86,b),2.)*(.25+1.1*core); c+=wh*pow(smoothstep(.50,.92,a*.45+b*.62),3.)*core*1.5;
+  float st=0.; for(int l=0;l<3;l++){ float f=1.5+float(l)*1.25, dp=.5+float(l)*1.4; vec2 u=(q-v.xz/max(v.y,.16)*dp*.6)*f*vec2(1.,.62)+float(l)*17.; vec2 id=floor(u), r=h22(id); if(r.x>.42) continue; vec2 e=(fract(u)-(.25+.5*h22(id+3.)))/vec2(1.,.62); float m=(.03+.10*pow(r.y,5.))*(1.+dist*.03); float d=length(e); st+=(smoothstep(m,m*.2,d)+exp(-d*d/(m*m)*.35)*.18)*(.5+2.4*r.y*r.y)*(.55+.45*sin(uT*(1.+r.y*3.)+r.x*40.)); }
+  return c+wh*st*(k>.75?1.:.45)*exp(-dist*.022); }
 void main(){
-  if(uSplit>.5&&uSplit<1.5&&-vW.z>uDoor) discard;
   int i=-vW.z>uDoor?${PAL_N}:0;
   vec3 v=uCam-vW; float dist=length(v); v/=dist;
   float w=wayX(vW.z);
@@ -267,6 +274,8 @@ void main(){
   n+=(texture(uWaves,p*.083+vec2(-uT*.013,uT*.021)).xy-.5)*.8;
   n+=(texture(uWaves,p*.24+vec2(uT*.02,uT*.045)).xy-.5)*.55*exp(-dist*.02);
   n*=AIR(i).w;
+  // Above the clouds it is not water that flows there but light, and quicker.
+  float sky=AGND(i).a; if(sky>0.) n+=(texture(uWaves,vec2((vW.x-w)*.11,vW.z*.027-uT*.05)).xy-.5)*.35*sky*exp(-dist*.012);
   float foam=0.;
   for(int k=0;k<10;k++){ vec4 r=uRip[k]; if(r.w<=0.) continue; vec2 d=vW.xz-r.xy; float l=length(d)+1e-3; float R=r.z*3.4; float q=(l-R)*2.2; float a=r.w*exp(-q*q*.35)*exp(-r.z*1.15); n+=d/l*sin(q*2.6)*a*.55; foam+=a*max(sin(q*2.6),0.)*.12; }
   // Under something held up in the air: rings run out from its foot, and the light that holds it lies on them.
@@ -285,12 +294,15 @@ void main(){
   m/=tw;
   vec3 deep=DEEP(i).rgb;
   vec3 L=SUN(i).xyz;
-  vec3 c=mix(deep*(.55+.45*N.y),m,fres);
+  if(sky>0.) deep=starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky);
+  vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
   // Glitter where the light comes from.
   vec2 n3=n+(texture(uWaves,p*.71+vec2(-uT*.05,uT*.07)).xy-.5)*AIR(i).w*.8; vec3 H=normalize(L+v); vec3 N2=normalize(vec3(n3.x*1.5,1.,n3.y*1.5)); float sp=pow(max(dot(N2,H),0.),420.); c+=DISC(i).rgb*sp*.17*step(.001,SUN(i).a)*exp(-dist*.004)*smoothstep(4.,16.,dist);
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); c+=uStarC.rgb*uStar.w*.055/(1.+d2*.16)*(1.+n.x*2.);
   e=uBurst.xyz-vW; d2=dot(e,e); c+=uBurstC.rgb*uBurst.w*.02/(1.+d2*.012)*max(0.,1.+(n.x+n.y)*3.);
   c+=foam*(ASKY(i).rgb*2.+DISC(i).rgb*.12+.02)+held;
+  // Its banks are cloud: mist lies over the shore.
+  if(sky>0.){ float sd=abs(vW.x-w), f=vn(vec2(vW.x*.23+uT*.05,vW.z*.13))*3.2+vn(vec2(vW.x*.7,vW.z*.45-uT*.1))*1.1; c=mix(c,ASKY(i).rgb*.62+KEY(i).rgb*.20+GLOW(i).rgb*.15,smoothstep(8.2,12.4,sd+f-2.1)*.96); }
   float a=airOf(i,vec3(vW.x,.0,vW.z),dist);
   c=mix(c,hazeOf(i,-v),a*.96);
   o=vec4(c,1.);
@@ -399,20 +411,21 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   float s=h11(row*.731)*91.; float q=x-wayX(z)*.6+uT*(.5+.5*h11(row*2.3))*(h11(row*5.1)>.5?1.:-1.);
   float side=abs(x-wayX(z)); float swell=vn(vec2(q*.021,row*.21)); float big=h11(row*7.9+3.); float a=rounds(q,mix(4.6,10.5,big*big),s), b=rounds(q+3.,mix(1.9,3.2,big),s+40.);
   // A valley runs through them where we fly, so that nothing on the way stands in cloud.
-  float top=mix(-3.1+a*.30+b*.30+swell*.8, -3.5+a*.52+b*.42+swell*2.3, smoothstep(5.,14.,side))+smoothstep(12.,60.,side)*2.6;
+  float top=mix(-2.6, -1.9+a*.44+b*.40+swell*2.1, smoothstep(6.5,13.5,side+(vn(vec2(q*.09,row*.31))-.5)*3.))+smoothstep(12.,60.,side)*2.4;
   // Heaps of a middling size nearer by, standing alone.
   float hp=vn(vec2(q*.043+31.,row*.17+5.)); top+=smoothstep(13.,21.,side)*smoothstep(.56,.86,hp)*(2.4+rounds(q,8.,s+17.)*.62);
   // Far out to the sides they pile up into towers.
   float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1);
-  // They bank up softly against the foot of a tower, so that it goes down into them and is not cut off.
-  for(int n=0;n<2;n++){ vec4 c=uClear[n]; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
-    // But never up to the lowest windows, and with one whole row before the foot and none that cuts through it.
-    float lid=.15+a*.08+b*.05; top=mix(top,min(top,lid),c.w*smoothstep(-40.,-26.,ds)*smoothstep(3.,.5,ds)*smoothstep(20.,14.,side)); float by=c.w*smoothstep(20.,14.,side); top=mix(top,lid+.1,by*smoothstep(-18.,-12.6,ds)*step(ds,-7.2)); top=mix(top,-4.5,by*step(-7.2,ds)*smoothstep(7.,5.,ds)); }
+  // They bank up softly at both sides of a tower. The river before it stays open, and has the tower standing in it upside down.
+  float shore=smoothstep(10.,14.,side);
+  for(int n=0;n<2;n++){ vec4 c=uClear[n]; c.w*=shore; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
+    // But never up to the lowest windows. What stands nearer than the tower is seen beside it.
+    float lid=.35+a*.10+b*.08; top=mix(top,min(top,lid),c.w*smoothstep(-11.,-7.,ds)*smoothstep(3.,.5,ds)*smoothstep(18.,14.,side)); }
   vec2 d=vec2(x,z)-uHole.xy; top+=uHole.w*exp(-dot(d,d)/(uHole.z*uHole.z));
   float foot=-9.5; vec3 p=vec3(x,mix(foot,top,position.y),z-position.y*.5); vW=p; vE=vec2(top-p.y,h11(row*3.3)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const CLOUD_FRAG = /* glsl */ `
-in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC;
-void main(){ if(uSplit>.5&&uSplit<1.5&&-vW.z<uDoor) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; float e=max(vE.x,0.);
+in vec3 vW; in vec2 vE; out vec4 o; uniform sampler2D uPaper; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform float uClip;
+void main(){ if((uSplit>.5&&uSplit<1.5&&-vW.z<uDoor)||(uSplit>1.5&&-vW.z>uDoor)||(uClip>.5&&vW.y<0.)) discard; int i=-vW.z>uDoor?${PAL_N}:0; vec3 v=uCam-vW; float dist=length(v); v/=dist; float e=max(vE.x,0.);
   vec3 L=SUN(i).xyz; float s=max(dot(-v,L),0.); float body=exp(-e*.46), rim=exp(-e*3.2);
   vec3 lit=ASKY(i).rgb*1.12+KEY(i).rgb*(.72+.30*L.y)+GLOW(i).rgb*.25, shade=mix(AGND(i).rgb*.5+ASKY(i).rgb*.30,DEEP(i).rgb,.35);
   vec3 c=mix(shade,lit,body*(.80+.20*vE.y)); c*=.90+.20*texture(uPaper,vW.xy*.11).r;

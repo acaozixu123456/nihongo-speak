@@ -7,7 +7,7 @@ export type Light = {
   zen: C; stars: number; mid: C; milky: number; low: C; clouds: number; glow: C; tight: number;
   sun: P3; r: number; disc: C; moon: boolean | number; cLit: C; cOp: number; cDrk: C; cSize: number;
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
-  exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number;
+  exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
 export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi";
 
@@ -51,14 +51,14 @@ export const LIGHTS: Record<Season, Light> = {
     zen: [0x040822, 0.95], stars: 1.5, mid: [0x141a55, 0.9], milky: 1.5, low: [0x5e58c4, 0.5], clouds: 0, glow: [0x8f8cff, 0.2], tight: 14,
     sun: dir(-14, 27), r: 0.052, disc: [0xf6f4ff, 1.35], moon: true, cLit: [0x8f98f0, 0.7], cOp: 0.5, cDrk: [0x20205e, 0.7], cSize: 1.0,
     sky: [0x5c66d8, 0.34], haze: 0.0024, gnd: [0x3a3c8c, 0.36], key: [0xd5d8ff, 0.62], rim: 1.2, deep: [0x05061f, 0.6], mirror: 0.3, lamp: [0xffb45a, 1.2],
-    exp: 1.1, sat: 1.14, bloom: 0.78, hazeH: 0.012, glowK: 2.7, halo: 0.8, wave: 0.4,
+    exp: 1.1, sat: 1.14, bloom: 0.78, hazeH: 0.012, glowK: 2.7, halo: 0.8, wave: 0.4, river: 1,
   },
   // The first sunrise.
   asa: {
     zen: [0x3a68c8, 0.8], stars: 0.1, mid: [0xe88fae, 0.62], milky: 0, low: [0xffb878, 0.86], clouds: 0.5, glow: [0xff8a3c, 0.55], tight: 12,
     sun: dir(-7, 6.5), r: 0.03, disc: [0xfff0c8, 6], moon: false, cLit: [0xffc090, 1.05], cOp: 0.9, cDrk: [0xa866a0, 0.6], cSize: 1.0,
     sky: [0x9a96e0, 0.5], haze: 0.0022, gnd: [0xc87890, 0.3], key: [0xffb070, 1.05], rim: 1.1, deep: [0x4a4a86, 0.6], mirror: 0.32, lamp: [0xffb060, 0.6],
-    exp: 0.96, sat: 1.12, bloom: 0.42, hazeH: 0.014, glowK: 2.4, halo: 0.6, wave: 0.8,
+    exp: 0.96, sat: 1.12, bloom: 0.42, hazeH: 0.014, glowK: 2.4, halo: 0.6, wave: 0.8, river: 0.5,
   },
   // The blue hour, for the first page.
   yoi: {
@@ -78,7 +78,7 @@ export function pack(l: Light, to: Float32Array, at: number) {
   const rows: number[][] = [
     [...lin(l.zen), l.stars], [...lin(l.mid), l.milky], [...lin(l.low), l.clouds], [...lin(l.glow), l.tight],
     [l.sun[0] / len, l.sun[1] / len, l.sun[2] / len, l.r], [...lin(l.disc), +l.moon], [...lin(l.cLit), l.cOp], [...lin(l.cDrk), l.cSize],
-    [...lin(l.sky), l.haze], [...lin(l.gnd), 0], [...lin(l.key), l.rim], [...lin(l.deep), l.mirror], [...lin(l.lamp), 0],
+    [...lin(l.sky), l.haze], [...lin(l.gnd), l.river ?? 0], [...lin(l.key), l.rim], [...lin(l.deep), l.mirror], [...lin(l.lamp), 0],
     [l.exp, l.sat, l.bloom, 0], [l.hazeH, l.glowK, l.halo, l.wave],
   ];
   rows.forEach((r, i) => to.set(r, (at * PAL_N + i) * 4));
