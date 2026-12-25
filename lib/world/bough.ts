@@ -135,18 +135,19 @@ export function grown(c: Country, hold: number, seats: Seat[]): THREE.BufferGeom
   }
   return g;
 }
+const ASIDE = 13;
 export class Boughs {
   readonly group = new THREE.Group();
   s = -1e9;
   private off = { value: 0 };
   private aside = { value: new THREE.Vector4(0, 0, 0, 0) };
   private mesh: THREE.Mesh;
-  // How far they have come up: nothing stands between the glass and the windows until it has arrived.
-  private front = { value: -1e9 };
+  // How far off to their sides they still are: nothing passes before the windows, and nothing is there until the glass has arrived.
+  private come = { value: new THREE.Vector4(0, 0, 1e6, 0) };
   private up = 0;
   constructor(private e: Engine) {
     // It is what the way is cleared for, so it takes no part in the clearing.
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uFront: this.front, uClear: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) }, uOpen: { value: 0 } }));
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), e.paper({ uOff: this.off, uFree: this.aside, uCome: this.come, uFront: { value: 1e9 }, uClear: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSight: { value: [0, 1].map(() => new THREE.Vector4(-1e9, 0, 0, 1)) }, uOpen: { value: 0 } }));
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     this.group.visible = false;
@@ -163,7 +164,7 @@ export class Boughs {
     this.aside.value.set(x, 1, slope, 0);
     this.up = 0;
     this.drawn = false;
-    this.front.value = s - 1;
+    this.come.value.x = ASIDE;
     return true;
   }
   // Drawn aside like a curtain: the way to a window goes right under them.
@@ -177,6 +178,6 @@ export class Boughs {
     if (!this.group.visible) return;
     this.up = clamp(this.up + dt * (this.drawn ? -3.4 : 0.9), 0, 1);
     if (this.drawn && !this.up) this.group.visible = false;
-    this.front.value = this.s + this.up * this.e.u.uSpan.value * 2.05;
+    this.come.value.x = ASIDE * (1 - this.up) ** (this.drawn ? 1 : 3);
   }
 }
