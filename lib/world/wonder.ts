@@ -226,6 +226,11 @@ export class Wonders {
     this.round.fx("gust", 0.7, { rate: 1.1 });
   }
 
+  hurry = false; // something greater is to come: under with it
+  // A koi is in the air, or about to be.
+  get leaps() {
+    return this.fish.some((f) => f.leap);
+  }
   // ---- Go on ----
   // dim: 1 while the next question stands there, and nothing else may be bright.
   step(dt: number, s: number, eye: number, tower: number | null, dim: number) {
@@ -245,7 +250,7 @@ export class Wonders {
       if (tower !== null && tower - s < 95) m.amt.value *= Math.exp(-dt * 6);
       if (m.go.y > m.go.w || m.amt.value < 0.01) m.mesh.visible = false;
     }
-    this.fish.forEach((f) => this.leaping(f, dt * (tower !== null && tower - s < 110 ? 1.9 : 1), s));
+    this.fish.forEach((f) => this.leaping(f, dt * (this.hurry || (tower !== null && tower - s < 110) ? 1.9 : 1), s));
     this.flying(dt, s, eye);
   }
   // Everything away at once, for another page.
@@ -303,7 +308,7 @@ export class Wonders {
     if (u <= 0) return;
     if (u >= 1) return void (f.leap = null);
     // It is as long as a house: it keeps so far ahead that no fin ever comes near the glass.
-    L.s = Math.max(L.s, s + 15 + L.size * 7 - L.long * u);
+    L.s = Math.max(L.s, s + 23 + L.size * 7 - L.long * u);
     const low = -5.2, at = (q: number): P3 => r.world(L.s + L.long * q, L.x + (L.to - L.x) * q, low + (L.h - low) * 4 * q * (1 - q));
     const p = at(u), q = at(Math.min(1, u + 0.02)), vx = q[0] - p[0], vy = q[1] - p[1], vz = q[2] - p[2];
     const yaw = Math.atan2(-vx, -vz), pitch = Math.atan2(vy, Math.hypot(vx, vz));
@@ -320,7 +325,7 @@ export class Wonders {
       }
       for (let i = 0; i < (L.high ? 12 : 5); i++) {
         const a = rand() * 6.28, q = L.high ? 2 : 1;
-        r.puff([x + Math.cos(a) * 2 * q, L.high ? -1 : 0.6, z + Math.sin(a) * 2 * q], [Math.cos(a) * 3 * q, 4 + rand() * 4, Math.sin(a) * 3 * q], 1.1 * q, (2.4 + rand() * 2) * q);
+        r.puff([x + Math.cos(a) * 2 * q, L.high ? -1 : 0.9, z + Math.sin(a) * 2 * q], [Math.cos(a) * 3 * q, 4 + rand() * 3, Math.sin(a) * 3 * q], L.high ? 2.2 : 0.6, (L.high ? 2.4 + rand() * 2 : 1.4 + rand() * 1.1) * q);
       }
     };
     if (!L.in && nose > 0) {

@@ -25,12 +25,15 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
   // A slender shaft with cut barbs, swelling to a drop at its end, and in the drop an eye.
   float drop=clamp((y-.66)/.34,0.,1.), full=sqrt(max(0.,drop*(1.-drop)))*2.*(.58+.42*drop)*mix(.62,1.,uGold);
   float barb=abs(fract(y*30.-x*1.6)-.5)*2.; float shaft=mix(.30,.50,smoothstep(0.,.4,y))*(1.-.62*smoothstep(.5,.72,y))*(.62+.38*barb);
-  float prof=max(shaft*step(y,.9),full*(.92+.08*barb)); if(x>prof) discard;
+  // The first of all is no peacock's yet but a pheasant's: a long blade that runs out to a point, barred, with its quill to be seen.
+  float blade=min(1.,2.5*sqrt(y+.004)*(1.-y))*(.88+.12*barb)*.5;
+  float prof=mix(blade,max(shaft*step(y,.9),full*(.92+.08*barb)),step(.5,uGold)); if(x>prof) discard;
   float in1=x/max(prof,.02);
-  vec3 c=mix(vec3(.72,.03,.05),vec3(1.,.24,.04),smoothstep(.05,.62,y)); c=mix(c,vec3(1.,.40,.05),smoothstep(.5,.9,y)*.8); c=mix(c,vec3(1.,.76,.32),smoothstep(.62,1.,in1)*.75); c=mix(vec3(1.,.72,.28),c,.25+.75*uGold);
+  vec3 c=mix(vec3(.72,.03,.05),vec3(1.,.24,.04),smoothstep(.05,.62,y)); c=mix(c,vec3(1.,.40,.05),smoothstep(.5,.9,y)*.8); c=mix(c,vec3(1.,.76,.32),smoothstep(.62,1.,in1)*.75); 
+  float bar=smoothstep(.30,.36,abs(fract(y*11.-x*.8)-.5)); vec3 wash=mix(vec3(.80,.05,.03),vec3(1.,.46,.10),smoothstep(.05,.95,y)); c=mix(mix(wash,wash*.62,bar*smoothstep(.2,.35,in1)),c,step(.5,uGold)); c=mix(c,vec3(1.,.80,.44),smoothstep(.80,1.,in1)*.7*step(uGold,.5));
   // The eye: a drop within the drop, dusky red about it, with one glint.
   float ey=(y-.86)*11., eye=length(vec2(vQ.x*(2.5-.7*clamp(ey,-1.,1.)),ey)); c=mix(c,mix(c,vec3(.66,.04,.05),.85),smoothstep(1.35,1.05,eye)*uGold); c=mix(c,mix(vec3(1.,.86,.52),mix(vec3(.01,.16,.34),vec3(.03,.50,.50),clamp(ey*.5+.5,0.,1.)),uGold),smoothstep(.86,.74,eye)*uGold); c=mix(c,vec3(1.,.90,.62),smoothstep(.17,.10,length(vec2(vQ.x*2.2-.14,ey-.36)))*.9*uGold);
-  c=mix(c,vec3(1.,.84,.5),smoothstep(.07,.02,x)*step(y,.8)*.8);
+  c=mix(c,vec3(1.,.84,.5),smoothstep(.07,.02,x)*step(y,.8)*.8); c=mix(c,vec3(1.,.95,.80),smoothstep(.13,.06,x)*step(uGold,.5));
   vec3 v=uCam-vW; float d=length(v); vec3 l=ASKY(i).rgb*1.1+KEY(i).rgb*.75+vec3(1.,.66,.34)*.55; vec3 r=c*l; r=mix(r,hazeOf(i,-v/d),airOf(i,vW,d)); if(d<1.6) discard; o=vec4(r,1.); }`;
 
 export class Plumes {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { hung, play as playKey, rightShapes, shape, spoken, tagOf, whyWrong, FINE_MS, type Key, type Shape } from "@/lib/verbs-model";
+import { hung, hungBlind, isOther, play as playKey, rightShapes, shape, OTHERS, spoken, tagOf, whyWrong, FINE_MS, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { hearVerb, isFast, learnt, readMs, readTaught, sayAsk, type Play, type Result } from "@/lib/client/verbs";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
@@ -15,11 +15,21 @@ import { Form, Tiles, Why, Word, labelsOf, secs } from "./bits";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const gradeOf = (ms: number | null): Grade => (isFast(ms) ? "fast" : ms !== null && ms <= FINE_MS + 900 ? "fine" : "ok");
-export type Hand = { current: ((k: Key | null) => void) | null }; // what a finger on a window does just now; null: a tap beside them
+export type Hand = { current: ((k: Pane | null) => void) | null }; // what a finger on a window does just now; null: a tap beside them
 // The towers for a card, put up while the sentence before it is still being said.
-export const pose = (flight: Flight, card: Play, voice: boolean, id: string) => flight.ask(labelsOf(card.ask.v), { keys: hung(card.ask.v, card.tail ? card.ask.form : null), blank: voice && !(card.word && card.tail), id });
+export const pose = (flight: Flight, card: Play, voice: boolean, id: string) => {
+  const { keys, labels } = signs(card, voice, id);
+  flight.ask(labels, { keys, blank: voice && !(card.word && card.tail), id, plain: readTaught().n < 4 });
+};
+// The windows and what is on them. Where only the meaning is given, its own row doesn't tell which verb it is.
+function signs(card: Play, voice: boolean, id: string): { keys: Pane[]; labels: Partial<Record<Pane, string>> } {
+  const { v } = card.ask, form = card.tail ? card.ask.form : null, labels = labelsOf(v);
+  if (voice || card.word) return { keys: hung(v, form), labels };
+  const { keys, row } = hungBlind(card.ask, form, seedOf(id) % 97);
+  return { keys, labels: { ...labels, ...(row && Object.fromEntries(OTHERS.map((k, i) => [k, row[i]]))) } };
+}
 
-type Slip = { shape?: Shape; kana?: string; key: Key | null };
+type Slip = { shape?: Shape; kana?: string; key: Pane | null };
 type Phase = "ask" | "judge" | "slip" | "right";
 
 // One rack of drums: a sentence whose verb is still as in the dictionary, with the kana that has to change in a box.
@@ -50,6 +60,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   const [unheard, setUnheard] = useState(0);
   const [turn, setTurn] = useState(0); // the mic opened once more
   const [away, setAway] = useState(false); // the sheet has been read
+  const [flown, setFlown] = useState(false); // the crane is through the window
   const [up, setUp] = useState(false); // it comes down once the towers can be read
   const [whole, setWhole] = useState<number | null>(null), wholeAt = useRef<number | undefined>(undefined); // from the sheet's coming down to the answer
   const upAt = useRef(0);
@@ -109,7 +120,8 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    flight.label(labelsOf(v), mute);
+    flight.label(signs(card, voice, id).labels, mute);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight, v, mute]);
 
   useEffect(() => {
@@ -216,6 +228,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     const t = flight.right(key, { ...o, secs: secsOf });
     await wait(t * 1000 + 70);
     if (gone.current) return;
+    setFlown(true);
     flight.said(text, seedOf(v.id), secsOf);
     setTimeout(() => !gone.current && setAway(true), least - 420);
     const t0 = performance.now();
@@ -262,12 +275,12 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   }
 
   // From the drum into the box.
-  function send(s: Shape, tone: "ok" | "bad") {
+  function send(s: { key: Pane; hit: string }, tone: "ok" | "bad") {
     const r = box.current?.getBoundingClientRect(), d = flight.spot(s.key);
     if (r && s.hit) setFly({ n: (fly?.n ?? 0) + 1, kana: s.hit, tone, from: [d.x, d.y], to: [r.x + r.width / 2, r.y + r.height / 2] });
   }
 
-  function press(k: Key | null) {
+  function press(k: Pane | null) {
     if (!k) {
       if (phaseNow.current === "right") hurry.current = true;
       return;
@@ -276,7 +289,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     void flight.sound();
     const hit = rightShapes(ask, !card.tail).find((s) => s.key === k);
     if (hit && phaseNow.current !== "judge" && phaseNow.current !== "right") {
-      learnt(k);
+      learnt(hit.key);
       send(hit, "ok");
     }
     if (phaseNow.current === "ask") {
@@ -285,6 +298,13 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
       flight.hush(false);
       flight.loud = 0;
       if (hit) return finish(hit, helped.current ? null : Math.max(200, performance.now() - goAt.current));
+      if (isOther(k)) {
+        // A window of another row: it was the verb that didn't come to mind.
+        const hit = signs(card, voice, id).labels[k] ?? "";
+        send({ key: k, hit }, "bad");
+        setWord(true);
+        return miss({ key: k, kana: hit }, true);
+      }
       const made = playKey(v, ask.tail, k);
       send(made, "bad");
       return miss({ key: k, shape: made });
@@ -316,6 +336,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     miss(null);
   }
 
+  const chip = card.tail && tagOf(ask.form), soon = phase === "right" && !flown;
   const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "";
   return (
     <>
@@ -328,10 +349,10 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           <span className="fw-keep">
           {shown ? (
             <Form s={shown} tone={phase === "judge" ? "ink" : "ok"} late={!!fly && phase === "right"} />
-          ) : phase === "slip" && slip && !slip.shape ? (
+          ) : phase === "slip" && slip && !slip.shape && !(slip.key && isOther(slip.key)) ? (
             <span className="fw-form bad">{slip.kana || "…"}</span>
           ) : phase === "slip" ? (
-            <Word v={v} tail={ask.tail} s={slip?.shape ?? shape(v, ask.tail)} look={slip ? "bad" : "wait"} late={!!fly} box={box} />
+            <Word v={v} tail={ask.tail} s={slip?.shape ?? shape(v, ask.tail)} look={slip?.shape ? "bad" : "wait"} late={!!fly} box={box} />
           ) : (
             <Word v={v} tail={ask.tail} known={word} given={card.tail} box={box} />
           )}
@@ -339,10 +360,10 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
           </span>
           <Tiles src={ask.after.slice(stop.length)} />
         </p>
-        <div className={`fw-under${phase === "ask" && !(card.tail && tagOf(ask.form)) ? " none" : ""}`}>
-          {phase === "ask" && card.tail && tagOf(ask.form) && <span className="fw-chip tail" lang="zh-Hans">{tagOf(ask.form)}</span>}
-          {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, slip?.key ?? null) : `${v.id}：${v.zh}`} /></p>}
-          {done && (
+        <div className={`fw-under${(phase === "ask" || soon) && !chip ? " none" : ""}`}>
+          {(phase === "ask" || soon) && chip && <span className="fw-chip tail" lang="zh-Hans">{chip}</span>}
+          {phase === "slip" && <p className="fw-why" lang="zh-Hans"><Why text={slip?.shape || !slip ? whyWrong(v, ask.tail, slip?.key && !isOther(slip.key) ? slip.key : null) : `${v.id}：${v.zh}`} /></p>}
+          {done && !soon && (
             <div className="fw-time">
               {phase === "right" && !slip && <em><Tick /></em>}
               {ms !== null && !slip && <><b>{secs(whole ?? ms)}</b> 秒</>}
@@ -351,7 +372,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
             </div>
           )}
         </div>
-        {phase === "right" && isFast(ms === null ? null : whole ?? ms) && !slip && !(word && !card.word) && <span className="fw-seal" lang="ja">瞬</span>}
+        {phase === "right" && flown && isFast(ms === null ? null : whole ?? ms) && !slip && !(word && !card.word) && <span className="fw-seal" lang="ja">瞬</span>}
       </div>
       {fly && (
         <span key={fly.n} className={`fw-fly ${fly.tone}`} lang="ja" style={{ "--x": `${fly.from[0]}px`, "--y": `${fly.from[1]}px`, "--tx": `${fly.to[0]}px`, "--ty": `${fly.to[1]}px` } as React.CSSProperties} aria-hidden>{fly.kana}</span>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday } from "@/lib/kintsugi-model";
-import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Verb, type VerbsProgress } from "@/lib/verbs-model";
+import { FORMS, VERB_LIST, cellKey, rankOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
   count, cranes, drilled, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck,
   type Card, type Play, type Quick, type Result, type Verbs as Shop,
@@ -55,7 +55,7 @@ export default function Senba() {
   const [flight, setFlight] = useState<Flight | null>(null);
   const [fail, setFail] = useState(false);
   const host = useRef<HTMLDivElement>(null);
-  const hand: Hand = useRef<((k: Key | null) => void) | null>(null);
+  const hand: Hand = useRef<((k: Pane | null) => void) | null>(null);
   // Where the arrow leads: 错题本 when it was opened from there.
   const [from, setFrom] = useState("/speak");
   useEffect(() => {

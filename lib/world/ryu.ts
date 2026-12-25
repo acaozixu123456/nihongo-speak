@@ -334,6 +334,15 @@ export class Ryu {
       const w = to(from);
       V[n].set(w[0], w[1] - left, w[2], 0);
     }
+    // Its back never breaks: a sharp turn of the head is spread over the length of many bones.
+    for (let k = 0; k < 18; k++) {
+      let px = V[0].x, py = V[0].y, pz = V[0].z;
+      for (let n = 1; n + 1 < N; n++) {
+        const v = V[n], c = V[n + 1], x = v.x, y = v.y, z = v.z;
+        v.set((px + c.x) * 0.25 + x * 0.5, (py + c.y) * 0.25 + y * 0.5, (pz + c.z) * 0.25 + z * 0.5, 0);
+        (px = x), (py = y), (pz = z);
+      }
+    }
     // Which way is up all along it: towards the sky, turning no faster than paper can.
     const t = new THREE.Vector3(), u = new THREE.Vector3(), y = new THREE.Vector3();
     for (let n = 0; n < N; n++) {

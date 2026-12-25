@@ -192,7 +192,7 @@ void main(){
 }`;
 export const PAPER_FRAG = /* glsl */ `
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vA; in vec3 vL; in float vK; in float vS; out vec4 o;
-uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
+uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide, uVeil, uHush; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
 void main(){
   if(uClip>.5&&vW.y<-.02) discard;
   int i=-vW.z>uDoor?${PAL_N}:0;
@@ -232,7 +232,7 @@ void main(){
   // The wave of light that opens the world runs along the ground.
   float wv=exp(-abs(vS-9.)*.14)*step(uStill,.5); c+=uWave*wv*(.25+base*2.2+edge*.9);
   float a=airOf(i,vW,dist*uThin);
-  c=mix(c,hazeOf(i,-v),a);
+  c=mix(c,hazeOf(i,-v),max(a,uVeil*uHush));
   o=vec4(c,1.);
 }`;
 
@@ -394,11 +394,11 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float 
 export const MIST_VERT = /* glsl */ `
 in vec4 at; in vec4 how; uniform float uOff, uFront, uSpan, uFreeM; out vec2 vQ; out vec4 vH; out vec3 vW; out float vF;
 void main(){ vec3 q=at.xyz; q.z+=uOff; float s=-q.z; float on=uFreeM>.5?1.:smoothstep(uSpan,uSpan*1.6,uFront-s); if(uFreeM<.5) q.x+=wayX(q.z);
-  float br=1.+.12*sin(uT*.8+how.y*20.); vQ=position.xy; vH=how; vW=q; vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; vF=on*smoothstep(2.,14.,d); if(uFreeM>.5) vF*=1.-smoothstep(.28,.7,at.w/max(d,1.)); v.xy+=position.xy*at.w*br*vec2(1.25,.85); gl_Position=projectionMatrix*v; }`;
+  float br=1.+.12*sin(uT*.8+how.y*20.); vQ=position.xy; vH=how; vW=q; vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; vF=on*smoothstep(2.,14.,d); if(uFreeM>.5){ vF*=1.-smoothstep(.34,.8,at.w*1.25*projectionMatrix[0][0]/max(d,1.)); vW.y+=position.y*at.w*br*.85; } v.xy+=position.xy*at.w*br*vec2(1.25,.85); gl_Position=projectionMatrix*v; }`;
 export const MIST_FRAG = /* glsl */ `
-in vec2 vQ; in vec4 vH; in vec3 vW; in float vF; out vec4 o; uniform float uClip;
+in vec2 vQ; in vec4 vH; in vec3 vW; in float vF; out vec4 o; uniform float uClip, uFreeM;
 void main(){ if(uClip>.5&&vW.y<0.) discard; int i=-vW.z>uDoor?${PAL_N}:0; float r=length(vQ); if(r>1.) discard;
-  float n=fbm(vQ*1.7+vec2(vH.y*30.,uT*.12+vH.y*10.)); float a=smoothstep(1.,.15,r+(n-.5)*.9)*vH.x*vF;
+  float n=fbm(vQ*1.7+vec2(vH.y*30.,uT*.12+vH.y*10.)); float a=smoothstep(1.,.15,r+(n-.5)*.9)*vH.x*vF; if(uFreeM>.5) a*=smoothstep(0.,1.8,vW.y);
   vec3 c=ASKY(i).rgb*1.7+KEY(i).rgb*(.5+.4*vQ.y)+LOW(i).rgb*.35; c=mix(c,hazeOf(i,normalize(vW-uCam)),.35); o=vec4(c*a,a); }`;
 
 // ---- The sea of clouds ----
@@ -518,24 +518,26 @@ export const TRAIL_FRAG = /* glsl */ `in vec2 vQ; in float vA2; in vec3 vW; out 
 // ---- The towers ----
 // A tower stands up storey after storey, like a lantern pulled open. piv: its axis, the storey's foot, the storey's number.
 const STAND = /* glsl */ `
-uniform vec4 uRack; uniform vec2 uTurn; uniform float uRise; uniform vec4 uFloor[9];
+uniform vec4 uRack; uniform vec2 uTurn; uniform float uRise; uniform vec4 uFloor[14];
 mat2 facing(){ return mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x); }
-vec3 stand(vec3 p, float ax, float y0, int n, out float t){
+vec3 stand(vec3 p, float ax, float az, float y0, int n, out float t){
   t=clamp(uRise*1.9-y0*.034,0.,1.); float b=t-1., e=max(1.+2.5*b*b*b+1.5*b*b,0.); float a=(1.-e)*1.1, c=cos(a), s=sin(a);
   p.xz=mat2(c,s,-s,c)*p.xz*mix(.25,1.,e)*step(.001,t); p.y*=e; float up=clamp(uRise*1.75,0.,1.); up=up*up*(3.-2.*up);
   vec4 f=uFloor[n]; p.x+=sin(uT*61.)*f.w*.16; p.z+=sin(uT*47.)*f.w*.1;
-  vec3 l=vec3(ax+p.x,y0*up+p.y,p.z); l.xz=facing()*l.xz; return l+uRack.xyz; }
+  vec3 l=vec3(ax+p.x,y0*up+p.y,az+p.z); l.xz=facing()*l.xz; return l+uRack.xyz; }
 `;
 export const TOWER_VERT = /* glsl */ `
 in vec3 piv; in vec4 nor; in vec4 col; in vec4 aux; out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vA; out vec3 vL; out float vK; out float vS;
+// uAt: where its own tower stands this time, against where it was built; the number of its lowest storey.
+uniform vec4 uAt;
 ${STAND}
-void main(){ int k=int(piv.z*100.+.5); float t; vec3 w=stand(position,piv.x,piv.y,k,t); vec3 n=nor.xyz; n.xz=facing()*n.xz; vec4 f=uFloor[k];
+void main(){ int k=int(piv.z*100.+.5+uAt.z); float t; vec3 w=stand(position,piv.x+uAt.x,uAt.y,piv.y,k,t); vec3 n=nor.xyz; n.xz=facing()*n.xz; vec4 f=uFloor[k];
   vW=w; vN=n; vC=vec4(col.rgb,col.a*mix(1.,sqrt(max(f.x,0.)),.6)); vA=vec4(aux.xyz,aux.w*sqrt(max(f.x,0.))); vL=position+piv; vK=t; vS=999.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 // Its windows: paper with the light on behind it and one great kana.
 export const WINDOW_VERT = /* glsl */ `
 in vec4 iAt; in vec4 iSize; in vec4 iHow; out vec2 vQ; out vec2 vM; out vec3 vW; out vec4 vH; out float vT; flat out vec4 vF;
 ${STAND}
-void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iHow.z),iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iAt.y,k,vT); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
+void main(){ int k=int(iSize.z+.5); vec3 p=vec3(position.xy*iSize.xy*(1.-.055*iHow.z),iAt.w); p.y+=iAt.z; vec3 w=stand(p,iAt.x,iSize.w,iAt.y,k,vT); vQ=position.xy; vM=position.xy*iSize.xy; vW=w; vH=iHow; vF=vec4(uFloor[k].xyz,iSize.x); gl_Position=projectionMatrix*viewMatrix*vec4(iHow.y>.5?w:vec3(0.,-99.,0.),1.); }`;
 export const WINDOW_FRAG = /* glsl */ `
 in vec2 vQ; in vec2 vM; in vec3 vW; in vec4 vH; in float vT; flat in vec4 vF; out vec4 o; uniform sampler2D uSigns, uPaper; uniform float uClip, uDim;
 void main(){ if((uClip>.5&&vW.y<0.)||vT<.02) discard; int i=-vW.z>uDoor?${PAL_N}:0; float d=distance(vW,uCam), br=vH.w;

@@ -5,7 +5,7 @@ import type { Engine } from "./engine";
 import { toGeo } from "./geo";
 import { GROW, Mesher, crs, norm, rgb, rng, type P3, type RGB } from "./kit";
 import type { Country } from "./land";
-import { SEAT } from "./tower";
+import type { Seat } from "./tower";
 
 type Kind = { bark: RGB; stone: RGB; cols: RGB[]; dress: "weep" | "pads" | "pine"; y: number; x: number };
 const KINDS: Partial<Record<Country, Kind>> = {
@@ -15,12 +15,12 @@ const KINDS: Partial<Record<Country, Kind>> = {
   fuyu: { stone: rgb(0xc8d6ee), bark: rgb(0x2e2830), cols: [rgb(0x24564e), rgb(0x1c4444), rgb(0x2f6a58)], dress: "pine", y: 0.8, x: 11.4 },
 };
 export const LEAN = 12; // metres before the glass
-export const EYE = 7; // how high the glass stands before the towers
+const EYE = 7; // how high the glass hangs where there are any
 
 // Whether something this big, here before the towers, would stand in front of a window: x from the line of sight, z towards
 // the glass, which waits `hold` before the towers.
-const covers = (hold: number, x: number, y: number, z: number, r: number) =>
-  Object.values(SEAT).some((w) => {
+const covers = (seats: Seat[], hold: number, x: number, y: number, z: number, r: number) =>
+  seats.some((w) => {
     const k = (hold - w.z) / (LEAN - z);
     return Math.abs(x * k - w.x) < w.w / 2 + r * k + 1.2 + 0.13 * w.z && Math.abs(EYE + (y - EYE) * k - w.y) < w.h / 2 + r * k + 0.9;
   });
@@ -44,12 +44,12 @@ function posy(m: Mesher, p: P3, rx: number, ry: number, n: number, r: number, co
   }
 }
 // side: 1 on the right bank, -1 on the left. Built towards the river, which is at -side.
-function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number) {
+function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number, seats: Seat[]) {
   const R = m.rnd, X = (x: number) => -side * x;
   m.obj(side * k.x, k.y, side * 0.8, 0, GROW);
   m.foot = 0.4;
   const w = 0.9 + R() * 0.2;
-  const free = (p: P3, r: number) => !covers(hold, side * k.x + p[0], k.y + p[1], side * 0.8 + p[2], r);
+  const free = (p: P3, r: number) => !covers(seats, hold, side * k.x + p[0], k.y + p[1], side * 0.8 + p[2], r);
   const spine: P3[] = [[0, -1.4, 0], [X(0.5), 2.4, 0.2], [X(1.5), 5.2, -0.2], [X(3.1), 7.8, 0.1], [X(4.9), 9.7 * w, 0.3], [X(6.6), 10.9 * w, 0]];
   const thick = [0.78, 0.6, 0.48, 0.36, 0.24, 0.13];
   m.color(k.bark);
@@ -122,14 +122,14 @@ function tree(m: Mesher, k: Kind, side: 1 | -1, hold: number) {
 }
 const KEPT = new Map<string, THREE.BufferGeometry>();
 // The two of a country, for a glass that waits so far off. Made ahead of need, since it takes a moment.
-export function grown(c: Country, hold: number): THREE.BufferGeometry | null {
-  const k = KINDS[c], id = c + Math.round(hold);
+export function grown(c: Country, hold: number, seats: Seat[]): THREE.BufferGeometry | null {
+  const k = KINDS[c], id = `${c}${Math.round(hold)}/${seats.map((w) => Math.round(w.x)).join()}`;
   if (!k) return null;
   let g = KEPT.get(id);
   if (!g) {
     const m = new Mesher(rng(23));
-    tree(m, k, 1, hold);
-    tree(m, k, -1, hold);
+    tree(m, k, 1, hold, seats);
+    tree(m, k, -1, hold, seats);
     KEPT.set(id, (g = toGeo(m.raw())));
   }
   return g;
@@ -152,11 +152,11 @@ export class Boughs {
   }
   // Stand at s in this country, by the line of sight: x to the side of the middle of the river, which it leaves at this
   // slope. The glass waits `hold` before the towers. False where nothing grows.
-  set(c: Country, s: number, x: number, slope: number, hold: number): boolean {
+  set(c: Country, s: number, x: number, slope: number, hold: number, seats: Seat[]): boolean {
     const k = KINDS[c];
     this.group.visible = !!k;
     if (!k) return false;
-    this.mesh.geometry = grown(c, hold)!;
+    this.mesh.geometry = grown(c, hold, seats)!;
     this.s = s;
     this.off.value = -s;
     this.aside.value.set(x, 1, slope, 0);

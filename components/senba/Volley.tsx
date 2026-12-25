@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { hung, play as playKey, rightKey, tagOf, whyWrong, type Key, type Shape } from "@/lib/verbs-model";
+import { hung, isOther, play as playKey, rightKey, tagOf, whyWrong, type Key, type Pane, type Shape } from "@/lib/verbs-model";
 import { countQuick, sayText, type Quick, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
 import type { Flight } from "@/lib/world/flight";
@@ -42,7 +42,8 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
 
   useEffect(() => {
     flight.rush(true, !record);
-    flight.sheet = sheet.current!.offsetTop + sheet.current!.offsetHeight;
+    // As high as it will be with a question on it.
+    flight.sheet = sheet.current!.offsetTop + Math.max(142, sheet.current!.offsetHeight);
     flight.dragon(shop.p.dragons ?? 0);
     const a = setTimeout(() => setGo(true), READY);
     return () => {
@@ -82,9 +83,9 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   const next = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(next.current), []);
 
-  const press = useRef<(key: Key | null) => void>(() => {});
+  const press = useRef<(key: Pane | null) => void>(() => {});
   press.current = (key) => {
-    if (!key || !open || over || busy.current) return;
+    if (!key || isOther(key) || !open || over || busy.current) return;
     const right = rightKey(x.v, x.form);
     const said = playKey(x.v, x.tail, right);
     if (key === right || playKey(x.v, x.tail, key).kana === said.kana) {
@@ -128,7 +129,7 @@ export default function Volley({ deck, secs, parts, record, shop, flight, hand, 
   }, [hand]);
   return (
     <>
-      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : ""}`}>
+      <div ref={sheet} className={`fw-card volley${over === "done" ? " off" : open ? "" : " rise"}`}>
         <div className={`fw-fuse${open && over !== "done" ? " even" : ""}`} style={{ "--secs": `${secs}s` } as React.CSSProperties}><i /></div>
         {!open ? <h2 className="fw-shout">画龙点睛</h2> : over ? <h2 className="fw-shout">{record ? `${score} 连` : `${done} / ${parts}`}</h2> : (
           <>
