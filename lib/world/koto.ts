@@ -1,5 +1,6 @@
 // 言灵: what is said comes about. The whole ending of the word that has just been made does to the world what it means: 〜ない
-// and all the land folds itself away; 〜て and the crane lays a bridge on to what comes next, 〜ていません and it ends halfway;
+// and all the land folds itself away; 〜て and the crane lays a bridge on to what comes next, 〜ていません and there is half a gate;
+// 〜ている and windmills turn on the banks, 〜てもいい and doors slide open;
 // 〜た and the moment is a photograph that is left behind, 〜なかった and there is nothing on it; 〜たい and the moon is drawn
 // near, 〜たくない and it turns away; 〜ます and trees and houses bow; 〜ながら and the crane is two.
 // It takes no time of its own: it happens on the way to the next towers and is over before they are read.
@@ -9,6 +10,7 @@ import type { Engine } from "./engine";
 import { COMMON, HAZE, PAL_N } from "./glsl";
 import type { P3 } from "./kit";
 import type { Band } from "./band";
+import { Doors, Mills, Site } from "./tokens";
 import type { Omen } from "@/lib/verbs-omen";
 
 // What it needs of the world round it.
@@ -84,9 +86,10 @@ void main(){ vec2 p=vQ*(1.+uFrame.xy); p.y-=uFrame.z; vec2 e=1.-abs(vec2(p.x,p.y
   vec3 c=texture(uShot,p*.5+.5).rgb; float l=dot(c,vec3(.25,.6,.15)); l=l/(1.+l*.35);
   // Old already: brown, its blacks gone pale, darker towards the corners.
   vec3 s=mix(vec3(.052,.030,.017),vec3(1.12,.80,.47),smoothstep(0.,1.,pow(max(l,0.),.8)*1.08)); s*=.93+.1*H(floor(p*240.)); s*=1.-.3*dot(p,p)*.5;
-  c=mix(c,s,uHow.x); vec3 w=vec3(.86,.78,.64)*(.94+.06*H(floor(vQ*180.)))*uHow.y; w*=1.-.35*smoothstep(.012,.0,min(e.x,e.y)+.012);
+  c=mix(c,s,uHow.x); vec3 w=vec3(.86,.78,.64)*(1.+.34*uHow.z)*(.94+.06*H(floor(vQ*180.)))*uHow.y; w*=1.-.35*smoothstep(.012,.0,min(e.x,e.y)+.012);
   // There was nothing: it goes out from the middle, and only a brown edge is left on the paper.
-  if(uHow.z>0.){ float r=length(p)*.8+(H(floor(p*90.))-.5)*.16, q=smoothstep(uHow.z*1.6,uHow.z*1.6-.45,r); c=mix(c,vec3(.80,.73,.60)*(.95+.05*H(floor(p*150.)))*(1.-.10*dot(p,p)),q*.97); }
+  if(uHow.z>0.){ float r=length(p)*.8+(H(floor(p*90.))-.5)*.16, q=smoothstep(uHow.z*1.6,uHow.z*1.6-.45,r); c=mix(c,vec3(1.12,1.0,.80)*(.95+.05*H(floor(p*150.)))*(1.-.10*dot(p,p)),q*.86);
+    float cm=step(.05,e.x)*step(.05,e.y)*(step(e.x,.066)*step(e.y,.24)+step(e.y,.066)*step(e.x,.18)); c=mix(c,vec3(.34,.22,.12),min(cm,1.)*q*.8); }
   o=vec4(mix(w,c*mix(1.,uHow.y,uHow.x*.4),in1),1.); }`;
 
 // ---- 〜られる: rained on ----
@@ -134,9 +137,8 @@ export class Koto {
     return this.none.on;
   }
   // ---- 〜て ----
-  // front: how far it is laid. stop: it never gets further than this, and its last plank stands undecided. ruin: up to where it has
-  // come down again; gone: when nothing may be left of it.
-  private way: { s0: number; front: number; till: number; born: number[]; x: number[]; lost: number[]; tick: number; stop: boolean; ruin: number | null; gone: number } | null = null;
+  // front: how far it is laid. ruin: up to where it has come down again; gone: when nothing may be left of it.
+  private way: { s0: number; front: number; till: number; born: number[]; x: number[]; lost: number[]; tick: number; ruin: number | null; gone: number } | null = null;
   private planks: { mesh: THREE.Mesh; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute } | null = null;
   // ---- 〜た ----
   private print: Print | null = null;
@@ -147,6 +149,11 @@ export class Koto {
   private whatif = false;
   private spread = 0;
   dip = 0; // how far the crane has come down to the water
+  sit = 0; // 〜できない: whether it lies on the water and gets no further, for as long as the next question stands
+  private mills: Mills | null = null; // 〜ている
+  private doors: Doors | null = null; // 〜てもいい
+  private site: Site | null = null; // 〜ていません
+  private wasS = 0;
   // ---- 〜ながら ----
   pair = 0; // how far they are apart, 0 to 1
   wind = 0; // 〜られる: how far the crane is thrown about
@@ -160,7 +167,10 @@ export class Koto {
     this.none = { on: false, a: -1e9, b: -1e9 };
     this.way = null;
     this.print = null;
-    this.pair = this.wind = this.might = this.show = this.push = this.nod = this.dip = 0;
+    this.pair = this.wind = this.might = this.show = this.push = this.nod = this.dip = this.sit = 0;
+    this.mills?.clear();
+    this.doors?.clear();
+    this.site?.clear();
     if (this.rain) this.rain.mesh.visible = false;
     if (this.bolt) this.bolt.mesh.visible = false;
     this.whatif = false;
@@ -193,12 +203,14 @@ export class Koto {
   begin(name: Act, s: number, till: number, big: number, brisk: boolean) {
     this.act = { name, t: 0, pace: brisk ? 1.5 : 1, s, big, hot: false };
     this.whatif = false;
+    this.sit = 0;
+    if (name !== "keep") this.mills?.end();
     // What was away comes back first.
     if (this.none.on) (this.back(s), this.r.fx("unfold", 0.5, { rate: 0.8 }));
-    if (name === "te" || name === "mada" || name === "oops") {
+    if (name === "keep") this.whirl.begin(s, till);
+    if (name === "te" || name === "oops") {
       this.makePlanks();
-      const stop = name === "mada";
-      this.way = { s0: s + 5, front: s + 5, till, born: [], x: [], lost: [], tick: 0, stop, ruin: null, gone: 0 };
+      this.way = { s0: s + 5, front: s + 5, till, born: [], x: [], lost: [], tick: 0, ruin: null, gone: 0 };
     }
   }
   // It has begun: the glass is out from under the eaves.
@@ -207,11 +219,13 @@ export class Koto {
     A.hot = true;
     A.s = s;
     if (name === "nai" || name === "spare") {
-      this.none = { on: true, a: s - 42, b: -1e9 };
+      this.none = { on: true, a: s, b: -1e9 };
       this.r.fx("fold", 0.7, { rate: 0.62 });
       if (name === "nai") this.r.rest(brisk ? 0.35 : 0.6, brisk ? 0.5 : 0.95);
     }
     if (name === "masu" || name === "please") this.r.fx("unfold", 0.45, { rate: 0.7 });
+    if (name === "mada") this.half.begin(s + (brisk ? 54 : 58));
+    if (name === "may") this.slide.begin(s, A.pace);
     if (name === "must") (this.r.fx("whoosh", 0.7, { rate: 0.75 }), this.r.fx("whoosh", 0.4, { rate: 1.2, at: 0.12 }));
     if (name === "imp") {
       this.makeBolt();
@@ -226,14 +240,17 @@ export class Koto {
     if (name === "loath") this.r.fx("whoosh", 0.4, { rate: 0.6 });
   }
   // The next towers are known: the bridge goes on up to them.
-  // hold: how far before them the crane will wait. One that isn't finished ends in full view of there.
+  // hold: how far before them the crane will wait.
   until(s: number, hold: number) {
-    if (this.way) this.way.till = this.way.stop ? s - hold * 0.3 : s;
+    this.mills?.until(s, hold);
+    if (this.way) this.way.till = s;
   }
 
   // Whatever comes now needs the land as it is.
   back(s: number) {
     this.whatif = false;
+    this.sit = 0;
+    this.mills?.end();
     if (!this.e.shot) this.print = null;
     if (this.none.on) this.none = { on: false, a: 1e9, b: s - 20 };
     if (this.way && !this.way.gone) this.way.gone = this.now;
@@ -247,10 +264,12 @@ export class Koto {
 
     // 〜ない. First the lights go out, on to the horizon; then sheet by sheet it all lies down; and it stays away for one
     // question. 〜なくてもいい: it was going to, but it need not.
-    const N = this.none;
-    if (N.on) N.a += dt * (name === "nai" || name === "spare" ? 128 * A!.pace : 220);
-    else if (N.b > -1e8 && (N.b += dt * 260) > s + 520) (N.a = N.b = -1e9);
-    if (name === "spare" && N.on && t > 0.8) (this.back(s), this.r.fx("unfold", 0.6, { rate: 1.1 }), (N.on = false));
+    // It runs away from us over the land, so that each thing is seen to go down.
+    const N = this.none, fast = Math.max(0, s - this.wasS);
+    this.wasS = s;
+    if (N.on) N.a = Math.max(N.a + fast, name === "nai" || name === "spare" ? s - 5 + 300 * Math.min(1.4, t / 0.95) : N.a + dt * 200);
+    else if (N.b > -1e8 && (N.b += dt * 260 + fast) > s + 520) (N.a = N.b = -1e9);
+    if (name === "spare" && N.on && t > 0.62) (this.back(s), this.r.fx("unfold", 0.6, { rate: 1.1 }), (N.on = false));
     u.uVoid.value.set(this.none.a, this.none.b);
 
     // 〜ます, 〜てください: the crane bows, and all the land with it. 命令: they are blown back. 〜られる: the wind goes through
@@ -262,11 +281,11 @@ export class Koto {
     } else B.set(0, 0, 0, 0);
     this.nod = low ? swell(t, 0.22, name === "please" ? 0.5 : 0.3, 0.4) : 0;
     // Whatever lies about is carried along.
-    if (name === "must" && t < 1.5) {
+    if (name === "must" && t < 1.5 && !asked) {
       const n = dt * 190 * swell(t, 0.12, 0.8, 0.5);
       for (let i = 0; i < n || Math.random() < n - i; i++) {
         const [x, y, z] = this.r.world(sc - 1 + Math.random() * 6, (Math.random() - 0.5) * 16, 0.6 + Math.random() * 9), go = (sc - this.wasC) / Math.max(dt, 1e-3) + 24 + Math.random() * 40;
-        this.r.bits.one([x, y, z], [(Math.random() - 0.5) * 7, (Math.random() - 0.35) * 5, -go * 1.25], Math.random() < 0.5 ? [1, 0.93, 0.82] : [1, 0.66, 0.7], 1, 0.8 + Math.random() * 0.7, 0.12 + Math.random() * 0.2, Math.random() < 0.7 ? 0 : 1);
+        this.r.bits.one([x, y, z], [(Math.random() - 0.5) * 7, (Math.random() - 0.35) * 5, -go * 1.25], Math.random() < 0.5 ? [1, 0.93, 0.82] : [1, 0.66, 0.7], 1, (0.8 + Math.random() * 0.7) * (A!.pace > 1 ? 0.5 : 1), 0.12 + Math.random() * 0.2, Math.random() < 0.7 ? 0 : 1);
       }
     }
     // Rained on, it is thrown about.
@@ -302,7 +321,7 @@ export class Koto {
       this.r.fx("gold", 0.25, { rate: 0.6 });
       this.r.ripple(hx, hz, 2.2);
     }
-    if (this.spread > 0) this.spread = this.whatif ? Math.min(1, this.spread + (dt * (A?.pace ?? 1)) / 1.25) : Math.max(0, this.spread - dt / 0.6);
+    if (this.spread > 0) this.spread = this.whatif ? Math.min(1, this.spread + (dt * (A?.pace ?? 1)) / 0.95) : Math.max(0, this.spread - dt / 0.6);
     const far = this.spread;
     u.uIf.value.set(hx, hz, far >= 1 ? 1e5 : 16 * far + 320 * far ** 2.3, this.whatif ? 1 - ease(clamp((far - 0.72) / 0.28, 0, 1)) : 0);
 
@@ -318,21 +337,29 @@ export class Koto {
 
     // 可能: it can, and grows with it. It cannot: it was going to, and is smaller than before. Too much of it: and it bursts.
     if (name === "unable") {
-      this.might = t < 0.62 ? 0.75 * swell(t, 0.34, 0.1, 0.18) * (1 + 0.1 * Math.sin(t * 60)) : -0.6 * swell(t - 0.62, 0.14, 0.7, 0.5);
-      if (t > 0.5 && !A!.done) (A!.done = true), this.r.fx("fizz", 0.5, { rate: 0.7 });
+      this.might = t < 0.62 ? 0.75 * swell(t, 0.34, 0.1, 0.18) * (1 + 0.1 * Math.sin(t * 60)) : -0.4 * swell(t - 0.62, 0.14, 0.5, 0.4);
+      if (t > 0.5 && !A!.done) {
+        // And down on to the water with it.
+        (A!.done = true), (this.sit = 1);
+        this.r.fx("fizz", 0.5, { rate: 0.7 });
+        this.r.fx("splash", 0.5, { rate: 1, at: 0.16 });
+      }
     } else if (name === "much") {
       const top = asked ? 0.9 : 2;
-      this.might = t < 0.75 ? top * ease(t / 0.75) * (1 + 0.05 * Math.sin(t * 70)) : -0.35 * swell(t - 0.75, 0.05, 0.35, 0.4);
+      this.might = t < 0.5 ? top * ease(t / 0.5) * (1 + 0.05 * Math.sin(t * 70)) : -0.35 * swell(t - 0.5, 0.05, 0.35, 0.4);
     } else this.might = name === "pot" ? swell(t, 0.4, asked ? 0.2 : 0.7, 0.55) : 0;
     // For all to see, as long as nothing is asked yet.
-    const show = asked || !(name === "pot" || name === "unable" || name === "much") ? 0 : swell(t, 0.25, name === "pot" ? 0.7 : 1.2, 0.5);
-    this.show += (show - this.show) * (1 - Math.exp(-14 * dt));
+    const show = asked || !(name === "pot" || name === "unable" || name === "much") ? 0 : swell(t, 0.12, name === "pot" ? 0.8 : 1.3, 0.5);
+    this.show += (show - this.show) * (1 - Math.exp(-20 * dt));
     this.push = name === "must" ? swell(t, 0.22, asked ? 0.3 : 0.75, 0.6) : 0;
 
     // 〜ながら: one goes left, the other right, and round each other.
     this.pair = name === "ren" ? swell(t, 0.45, asked ? 0.5 : 1.1, 0.6) : 0;
 
     this.wasC = sc;
+    this.mills?.step(dt, sc);
+    this.doors?.step(dt, sc);
+    this.site?.step(dt * (A?.pace ?? 1), sc);
     this.bridge(dt, s, sc, hero[0] - this.r.world(-hero[2], 0, 0)[0]);
     this.photo(dt * (asked ? 1.7 : 1), cam);
     if (A && t > 3.4) this.act = null;
@@ -340,7 +367,7 @@ export class Koto {
   // Too much, and it has burst just now: for the crane to throw off what it was made of.
   get popped() {
     const A = this.act;
-    if (A?.name !== "much" || A.done || A.t * A.pace < 0.75) return false;
+    if (A?.name !== "much" || A.done || A.t * A.pace < 0.5) return false;
     return (A.done = true);
   }
 
@@ -360,13 +387,11 @@ export class Koto {
       if (this.now - w.tick > 0.07) (w.tick = this.now), this.r.fx("tick", 0.16, { rate: 0.8 + (w.born.length % 5) * 0.12 });
     }
     if (w.ruin !== null) w.ruin = Math.max(w.ruin + dt * 88, s + 6);
-    const first = Math.max(0, Math.floor((sc - 8 - w.s0) / PLANK)), node = (n: number) => this.r.world(w.s0 + n * PLANK, (w.x[n] ?? w.x.at(-1) ?? 0) + [-0.55, 0.55][n & 1], 0.42), lastOne = w.stop && w.front >= w.till ? w.born.length - 1 : -1;
+    const first = Math.max(0, Math.floor((sc - 8 - w.s0) / PLANK)), node = (n: number) => this.r.world(w.s0 + n * PLANK, (w.x[n] ?? w.x.at(-1) ?? 0) + [-0.55, 0.55][n & 1], 0.42);
     let k = 0, whole = 0;
     for (let n = first; n < w.born.length && k < PLANKS; n++) {
       const a = node(n), b = node(n + 1), dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz), on = clamp((this.now - w.born[n]) / 0.24, 0, 1);
       let y = a[1], turn = on <= 0 ? 0 : Math.max(0.001, 1 - (1 - on) ** 2.2);
-      // It would go on, and doesn't.
-      if (n === lastOne) turn = Math.min(turn, 0.52 + 0.05 * Math.sin((this.now - w.born[n]) * 5) * Math.exp(-(this.now - w.born[n]) * 0.8));
       // Down into the water with it.
       if (w.lost[n] === undefined && ((w.ruin !== null && w.s0 + n * PLANK < w.ruin) || (w.gone && this.now > w.gone + 0.012 * (n - first)))) w.lost[n] = this.now + h1(n) * 0.16;
       const f = w.lost[n] === undefined ? 0 : Math.max(0, this.now - w.lost[n]);
@@ -397,12 +422,12 @@ export class Koto {
     if (!p || !this.e.shot) return void (M.mesh.visible = false);
     const t = (p.t += dt) * p.pace, off = 3.2, h = Math.tan((cam.fov * Math.PI) / 360) * off, w = h * cam.aspect;
     M.tex.value = this.e.shot.texture;
-    const a = 1 - (1 - clamp(t / 0.36, 0, 1)) ** 2.4, b = clamp((t - (p.blank ? 0.95 : 0.55)) / 0.75, 0, 1), fall = b * b, size = 0.94 - 0.5 * a - 0.1 * b;
+    const a = 1 - (1 - clamp(t / 0.36, 0, 1)) ** 2.4, b = clamp((t - (p.blank ? 0.95 : 0.55)) / 0.75, 0, 1), fall = b * b, size = 0.94 - (p.blank ? 0.66 : 0.5) * a - (p.blank ? 0.04 : 0.1) * b;
     // The paper round it: outside of the picture at first.
     M.frame.set(0.06, 0.06 / Math.max(0.6, cam.aspect ** -1), 0.05, 0);
     M.how.set(ease(clamp((t - 0.05) / (p.blank ? 0.3 : 0.5), 0, 1)), 1, p.blank ? clamp((t - 0.28) / 0.5, 0, 1) : 0, 0);
     M.bend.value = 0.05 * a * h;
-    const m = M.mesh, up = 0.06 * h * a * (1 - fall), side = p.side * (0.3 * a + 0.5 * fall) * w;
+    const m = M.mesh, up = (p.blank ? -0.3 : 0.06) * h * a * (1 - fall), side = p.side * ((p.blank ? 0.52 : 0.3) * a + 0.5 * fall) * w;
     const v = new THREE.Vector3(side, up - fall * (1.4 * h), -off - 2.6 * fall).applyMatrix4(cam.matrixWorld);
     // On the water it lies flat, and is left behind.
     v.y = Math.max(v.y, 0.12);
@@ -412,6 +437,15 @@ export class Koto {
     if (b >= 1) this.print = null;
   }
 
+  private get whirl() {
+    return (this.mills ??= new Mills(this.e, this.r.world, this.r.fx));
+  }
+  private get half() {
+    return (this.site ??= new Site(this.e, this.r.fx));
+  }
+  private get slide() {
+    return (this.doors ??= new Doors(this.e, this.r.world, this.r.fx));
+  }
   private makeRain() {
     if (this.rain) return;
     const g = new THREE.InstancedBufferGeometry(), n = 520, how = new THREE.Vector4();
@@ -463,6 +497,6 @@ export class Koto {
     this.makePaper();
     this.makeRain();
     this.makeBolt();
-    return [this.planks!.mesh, this.paper!.mesh, this.rain!.mesh, this.bolt!.mesh];
+    return [this.planks!.mesh, this.paper!.mesh, this.rain!.mesh, this.bolt!.mesh, this.whirl.mesh, this.slide.mesh];
   }
 }

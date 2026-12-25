@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, verbSitting, volleyDeck, warmDeck, writeFolded,
+  anew, breathDeck, chainDeck, count, cranes, drilled, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
@@ -411,16 +411,19 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
     // The thousand cranes write the new word, or else what was hardest tonight, as it should be.
     const hard = hardest(took.current), said = fresh?.src ?? (hard ? made(hard).src : "言葉");
     const done = () => alive.current && onDone({ flown: now.current.map((f) => f ?? { key: "i", grade: null }), verb: fresh, took: took.current });
+    // On the way to it each word is told once more as one comes to its island, and then the one that is written.
+    warmSay([...flight.words, said].map(plain));
+    flight.told = (src) => alive.current && void sayText(src ?? said);
     await flight.door(flight.morning);
     if (!alive.current) return;
     timer.current = setTimeout(done, flight.finale(plain(said)) * 1000);
-    spell.current = setTimeout(() => void sayText(said), 3400);
     skip.current = done;
+    setOver(true);
   }
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const skip = useRef<(() => void) | null>(null);
-  const spell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => [timer, spell].forEach((t) => clearTimeout(t.current)), []);
+  const [over, setOver] = useState(false); // the ending is on its way, and may be cut short
+  useEffect(() => () => (clearTimeout(timer.current), void (flight.told = null)), [flight]);
 
   function toggle() {
     const v = !voice;
@@ -433,13 +436,16 @@ function Sit({ view, shop, flight, hand, onClose, onDone }: { view: Extract<View
 
   // How far one has come never goes back: what comes round again is the red one, which waits to be mended.
   const asking = card.k === "play" && !rush && !climb && !breath && !fold && !gates, ahead = card.k === "play" ? card.slot : -1;
-  if (last) return <button className="fw-skip" aria-label="继续" onClick={(e) => {
-    // One of the banners tells its word again; anywhere else one goes on.
-    const src = flight.heed(e.clientX, e.clientY);
-    if (src) return clearTimeout(spell.current), void sayText(src);
-    clearTimeout(timer.current);
-    skip.current?.();
-  }} />;
+  if (last) return (
+    <>
+      <div className="fw-skip" onClick={(e) => {
+        // One of the banners tells its word again.
+        const src = flight.heed(e.clientX, e.clientY);
+        if (src) void sayText(src);
+      }} />
+      {over && <button className="fw-text fw-over" onClick={() => (clearTimeout(timer.current), skip.current?.())}>跳过</button>}
+    </>
+  );
   return (
     <>
       <header className="fw-bar">
