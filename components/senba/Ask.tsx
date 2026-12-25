@@ -299,22 +299,34 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     cb.current.onResult({ right: false, ms: null, wrongWord: true }, best.key);
   }
 
-  // The line breaks where it did before, whatever the answer's length, and draws together round it.
-  const [cuts, setCuts] = useState<number[]>();
+  // The line is broken once, for the longest that the verb will be in it, and stays so: nothing moves while one looks for
+  // what to do. undefined: still to be measured. null: it runs over the edge all the same and breaks where it likes.
+  const nth = rich(ask.before).length;
+  const [cuts, setCuts] = useState<number[] | null>();
+  const probe = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (cuts !== undefined || !probe.current) return;
+    const [asked, told] = [...probe.current.children].map((p) => [...p.children] as HTMLElement[]);
+    told[nth].style.minWidth = `${Math.max(asked[nth].offsetWidth, told[nth].offsetWidth)}px`;
+    const foot = told.map((e) => e.offsetTop + e.offsetHeight);
+    setCuts(foot.flatMap((y, i) => (i && y - foot[i - 1] > 20 ? [i] : [])));
+  }, [cuts, nth]);
+  useEffect(() => {
+    const again = () => setCuts(undefined);
+    addEventListener("resize", again);
+    return () => removeEventListener("resize", again);
+  }, []);
+  // It draws together round what was put in.
   const hold = () => {
     const k = keep.current;
-    if (!k || cuts) return;
+    if (!k) return;
     k.style.minWidth = `${k.offsetWidth}px`;
     requestAnimationFrame(() => requestAnimationFrame(() => (k.style.minWidth = "0px")));
-    const foot = [...k.parentElement!.children].map((e) => (e as HTMLElement).offsetTop + (e as HTMLElement).offsetHeight);
-    setCuts(foot.flatMap((y, i) => (i && y - foot[i - 1] > 20 ? [i] : [])));
   };
-  // Unless the answer is so much longer that the line runs over the edge.
   useLayoutEffect(() => {
     const p = keep.current?.parentElement;
-    if (cuts?.length && p && p.scrollWidth > p.clientWidth + 1) setCuts([]);
+    if (cuts && p && p.scrollWidth > p.clientWidth + 1) setCuts(null);
   }, [cuts, shown]);
-  const nth = rich(ask.before).length;
   // From the drum into the box.
   function send(s: { key: Pane; hit: string }, tone: "ok" | "bad") {
     const r = box.current?.getBoundingClientRect(), d = flight.spot(s.key);
@@ -378,13 +390,20 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   }
 
   const chip = card.tail && tagOf(ask.form), soon = phase === "right" && !flown, open = phase === "ask" || phase === "again";
-  const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "";
+  const done = phase === "right" || phase === "judge", stop = ask.after.match(/^[、。，！？!?…」』）]+/)?.[0] ?? "", line = `kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}`;
   return (
     <>
       <div ref={sheet} className={`fw-card ask${away ? " away" : ""}${up ? "" : " yet"}`}>
         <div className={`fw-fuse${run && phase === "ask" && !calm ? " run" : ""}`}><i /></div>
         <p className="fw-zh" lang="zh-Hans">{ask.zh}</p>
-        <p className={`kg-ja fw-line${spoken(ask).length > 17 ? " long" : ""}${cuts?.length ? " cut" : ""}`} lang="ja">
+        {cuts === undefined && (
+          <div className="fw-probe" ref={probe} aria-hidden>
+            {[<Word key="ask" v={v} tail={ask.tail} known={word} given={card.tail} />, <Word key="told" v={v} tail={ask.tail} s={best} look="good" />].map((w) => (
+              <p key={w.key} className={line}><Tiles src={ask.before} /><span className="fw-keep">{w}{stop}</span><Tiles src={ask.after.slice(stop.length)} /></p>
+            ))}
+          </div>
+        )}
+        <p className={`${line}${cuts ? " cut" : ""}`} lang="ja">
           <Tiles src={ask.before} cuts={cuts} />
           {cuts?.includes(nth) && <br />}
           {/* A line never begins with a comma. */}

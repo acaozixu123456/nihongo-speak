@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { plain } from "@/lib/kintsugi-model";
-import { askedAs, cutsOf, putIn, towersOf, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
+import { askedAs, cutsBack, cutsOf, endsOf, putIn, towersOf, whyLink, zhOf, type Link } from "@/lib/verbs-chain";
 import { BLACK, isOther, type Key, type Pane } from "@/lib/verbs-model";
 import { countCell, cutOnce, grewUp, learnt, readTaught, sayText, warmSay, type Chain, type Verbs as Shop } from "@/lib/client/verbs";
 import { buzz, verdict } from "@/lib/client/fx";
@@ -18,9 +18,10 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // 登天: a word that grows. 書く, 書かない, 書かなければ, 書かなければならない: each time its last kana has to move for the next
 // piece, and each piece is a level higher: on the river, on a mountain that comes up out of it, on the clouds. It flies
-// over the crane on kites, a paper to each piece. At the top all of it is said, with what it has come to mean. Then the way
-// back, 剪线: the sheet tells what it is to mean next, 不去的话, and a finger across the string cuts off what is too much:
-// 行かなければ｜なりません. What stays is said, until only the verb is left, and with that it goes down, head first, to the river.
+// over the crane on kites, a paper to each piece. At the top all of it is said, with what it has come to mean. Then 剪线: the
+// kites turn over, and all look alike; the sheet tells what it is to mean, 不去, and a finger across the string cuts off what
+// is too much: 行かな｜ければなりません. Its last kana is open then, and is put in from three. What stays is said, it is cut
+// once more, and with that it goes down, head first, to the river.
 const TITLE = 1900;
 type Phase = "title" | "ask" | "slip" | "right" | "over";
 type Put = { hit: string; tail: string };
@@ -47,14 +48,18 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
   const [good, setGood] = useState<boolean[]>([]);
   const [fly, setFly] = useState<{ n: number; kana: string; tone: "ok" | "bad"; from: [number, number]; to: [number, number] } | null>(null);
   const now = useRef<Phase>("title");
-  // Up there. left: how many steps the word has that is on the kites, or is to be on them next.
-  const [left, setLeft] = useState(of);
-  const [snip, setSnip] = useState<"come" | "told" | "ask" | "good" | "down">("come");
+  // Up there. goal: how many steps the word has that is asked for; have: that is on the kites.
+  const [goal, setGoal] = useState(of);
+  const have = useRef(of);
+  const [snip, setSnip] = useState<"come" | "told" | "ask" | "end" | "good" | "down">("come"); // end: its last kana is wanted
+  const [ends, setEnds] = useState<string[]>([]);
+  const [off, setOff] = useState(""); // of these, what was tried in vain
+  const [quick, setQuick] = useState(false);
   const [shown, setShown] = useState(false); // where to cut
   const [no, setNo] = useState(0); // cut in the wrong place, so often
   const snipNow = useRef<typeof snip>("come");
   const cutDone = useRef<(() => void) | null>(null);
-  const stroke = useRef<{ id: number; from: [number, number]; at: [number, number]; used: boolean } | null>(null);
+  const stroke = useRef<{ id: number; from: [number, number]; at: [number, number]; on: [number, number, number] | null; used: boolean } | null>(null);
   const from = useRef(0); // since when it can be answered; at the end, since when it is over
   const missed = useRef(false);
   const [small, setSmall] = useState(() => readTaught().small); // until a window of the small tower was the answer once, a hand comes if nothing else does
@@ -131,7 +136,7 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     look();
     return () => cancelAnimationFrame(raf);
   }, [phase, k, of, flight]);
-  // All of it once more. Then it is cut back, a step at a time, each said as it hangs there; and down.
+  // All of it once more. Then it is cut back, said each time as it hangs there; and down.
   const cutting = (x: typeof snip) => {
     snipNow.current = x;
     setSnip(x);
@@ -149,24 +154,32 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
       void wait(600).then(() => !gone && snipNow.current === "come" && cutting("told"));
       await tell(of);
       await least;
-      for (let n = of - 1; n >= 0; n--) {
-        if (gone) return;
+      if (gone) return;
+      let said = Promise.resolve();
+      flight.alike(true);
+      for (const n of cutsBack(of)) {
         const first = !readTaught().cut;
-        setLeft(n);
+        setGoal(n);
         setShown(false);
         setNo(0);
+        setOff("");
         flight.linger(true, true);
         cutting("ask");
-        const help = setTimeout(show, first ? 700 : 8000);
+        const help = setTimeout(show, first ? 900 : 8000);
         await new Promise<void>((r) => (cutDone.current = r));
         clearTimeout(help);
         if (gone) return;
         cutting("good");
-        await wait(430);
+        have.current = n;
+        // The voice goes on while the next is asked already.
+        said = tell(n);
+        await wait(850);
         if (gone) return;
-        await tell(n);
-        await wait(280);
       }
+      await said;
+      if (gone) return;
+      flight.alike(false);
+      await wait(620);
       if (!gone) dive();
     })();
     // Through the clouds the page goes on: what comes next is asked on the way down.
@@ -190,17 +203,18 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
     if (snipNow.current !== "ask") return;
     setShown(true);
   }
-  const lastCut = left < of ? cutsOf(links[left]) : null;
+  const place = goal < of ? cutsOf(links[goal]) : null;
   useEffect(() => {
-    flight.notch(shown && lastCut ? lastCut[1] : -1);
+    flight.notch(shown && place && snip === "ask" ? place[1] : -1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flight, shown, left]);
+  }, [flight, shown, goal, snip]);
   // q: where the finger crossed the string.
   function slash(q: number) {
-    if (snipNow.current !== "ask" || !lastCut) return;
-    const [lo, hi] = lastCut, n = kanaOf(chain, left + 1).length;
+    if (snipNow.current !== "ask" || !place) return;
+    const [lo, hi] = place, n = kanaOf(chain, have.current).length, took = performance.now() - from.current;
     from.current = performance.now();
     if (q < lo - 0.8 || q > hi + 0.8) {
+      flight.press(null);
       flight.strain(Math.min(n - 1, Math.max(1, Math.round(q))));
       verdict("wrong", true);
       buzz(2);
@@ -208,38 +222,76 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
       later(1100, show);
       return;
     }
+    const word = kanaOf(chain, goal), open = endsOf(links[goal], v), fast = took < 1500 && !no && !shown;
+    if (open) word[word.length - 1] = { ...word[word.length - 1], ch: "？" };
     flight.linger(true);
-    flight.snip(Math.min(hi, Math.max(lo, Math.round(q))), kanaOf(chain, left), !left);
-    verdict("right", true);
+    flight.snip(Math.min(hi, Math.max(lo, Math.round(q))), word, fast, !goal);
+    setQuick(fast);
     buzz();
     cutOnce();
+    if (open) {
+      setEnds(open);
+      return cutting("end");
+    }
+    verdict("right", true);
     cutDone.current?.();
   }
+  // Its last kana, off one of the three papers.
+  function end(c: string, el: HTMLElement) {
+    if (snipNow.current !== "end") return;
+    from.current = performance.now();
+    if (c !== links[goal].last) {
+      verdict("wrong", true);
+      buzz(2);
+      setQuick(false);
+      return setOff((x) => x + c);
+    }
+    const word = kanaOf(chain, goal), r = el.getBoundingClientRect();
+    setFly((f) => ({ n: (f?.n ?? 0) + 1, kana: c, tone: "ok", from: [r.x + r.width / 2, r.y + r.height / 2], to: flight.seatAt(word.length - 1) }));
+    verdict("right", true);
+    buzz();
+    snipNow.current = "good";
+    later(300, () => {
+      flight.fill(word);
+      cutDone.current?.();
+    });
+  }
+  // The string gives way under the finger first, and snaps when it is pushed further.
+  const SNAP = 13;
   const cutter = {
     onPointerDown: (e: React.PointerEvent) => {
       const at: [number, number] = [e.clientX, e.clientY];
-      stroke.current = { id: e.pointerId, from: at, at, used: false };
+      stroke.current = { id: e.pointerId, from: at, at, on: null, used: false };
       flight.blade(...at);
       void flight.sound();
     },
     onPointerMove: (e: React.PointerEvent) => {
       const s = stroke.current;
       if (!s || s.id !== e.pointerId) return;
-      const at: [number, number] = [e.clientX, e.clientY], q = s.used ? null : flight.slit(s.at, at);
+      const at: [number, number] = [e.clientX, e.clientY];
       flight.blade(...at);
+      if (!s.used && !s.on && snipNow.current === "ask") {
+        const q = flight.slit(s.at, at);
+        if (q !== null) s.on = [q, at[0], flight.gapAt(Math.max(1, Math.round(q)))[1]];
+      }
       s.at = at;
-      if (q === null || snipNow.current !== "ask") return;
+      if (s.used || !s.on) return;
+      const [q, x, y] = s.on, dx = at[0] - x, dy = at[1] - y;
+      if (Math.hypot(dx * 0.4, dy) < SNAP) return flight.press(q, dx * 0.4, dy);
       s.used = true;
       slash(q);
     },
     onPointerUp: (e: React.PointerEvent) => {
       const s = stroke.current;
       stroke.current = null;
-      if (!s || s.used || s.id !== e.pointerId || Math.hypot(e.clientX - s.from[0], e.clientY - s.from[1]) > 9) return;
-      const q = flight.slit(s.from, s.from);
+      if (!s || s.used || s.id !== e.pointerId) return;
+      const q = s.on ? s.on[0] : Math.hypot(e.clientX - s.from[0], e.clientY - s.from[1]) > 9 ? null : flight.slit(s.from, s.from);
       if (q !== null) slash(q);
     },
-    onPointerCancel: () => void (stroke.current = null),
+    onPointerCancel: () => {
+      stroke.current = null;
+      flight.press(null);
+    },
   };
 
   function send(at: Pane, hit: string, tone: "ok" | "bad") {
@@ -315,13 +367,19 @@ export default function Climb({ chain, shop, flight, hand, onDone }: { chain: Ch
           <h2 className="fw-shout fw-heaven">{clean ? "一气登天" : "登天"}</h2>
           <div className="fw-cutter" {...cutter} />
           <div ref={sheet} key="cut" className={`fw-card volley climb cut ${snip}`} aria-live="polite">
-            <p key={`${left}${snip === "ask"}${no}`} className={`fw-mean${no ? " no" : ""}`} lang="zh-Hans">
-              {snip === "ask" && <small><Scissors />剪成</small>}
-              <b>{left ? links[left - 1].zh : zhOf(v)}</b>
+            <p key={`${goal}${snip === "come" || snip === "told"}${no}`} className={`fw-mean${no ? " no" : ""}`} lang="zh-Hans">
+              {(snip === "ask" || snip === "end") && <small><Scissors />剪成</small>}
+              <b>{goal ? links[goal - 1].zh : zhOf(v)}</b>
               {(snip === "good" || snip === "down") && <em><Tick /></em>}
             </p>
+            {snip === "good" && quick && <span className="fw-seal" lang="ja">瞬</span>}
           </div>
-          {snip === "ask" && shown && lastCut && <CutHand flight={flight} at={lastCut[1]} />}
+          {snip === "end" && (
+            <div className="fw-ends" lang="ja">
+              {ends.map((c) => <button key={c} className={off.includes(c) ? "no" : off && c === links[goal].last ? "here" : ""} disabled={off.includes(c)} onClick={(e) => end(c, e.currentTarget)}>{c}{off.includes(c) && <i><Cross /></i>}</button>)}
+            </div>
+          )}
+          {snip === "ask" && shown && place && <CutHand flight={flight} at={place[1]} />}
         </>
       ) : (
         <div ref={sheet} className={`fw-card volley climb ${phase}`}>

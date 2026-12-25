@@ -847,6 +847,7 @@ export class Flight {
     const g = this.going, d = this.doors, U = d.u;
     if (!g) return;
     U.uRise.value = Math.min(1, U.uRise.value + dt * 0.85);
+    d.screen(this.camP.y);
     const left = d.s - this.s, camS = -this.camP.z;
     if (!g.open && left < 74 && U.uRise.value >= 0.96) {
       g.open = true;
@@ -1665,13 +1666,14 @@ export class Flight {
   notch(i: number) {
     if (this.kites) this.kites.notch = i;
   }
-  snip(at: number, word: Kana[], last = false) {
+  // fast: answered at once, which gives more light.
+  snip(at: number, word: Kana[], fast = false, last = false) {
     const K = this.kites;
     if (!K) return;
     const [x, y] = K.between(at), p = this.onGlass(x, y, 6);
     K.cut(at, word);
-    this.bits.burst(p, 26, 3.4, [1, 0.84, 0.46], { life: 0.7, size: 0.05, k: 2.4, r: 0.1, v: [0, 0.4, -this.vs] });
-    this.bits.burst(p, 9, 1.8, [1, 0.95, 0.85], { life: 0.6, size: 0.09, k: 2, r: 0.1, kind: 3, v: [0, 0.6, -this.vs] });
+    this.bits.burst(p, fast ? 60 : 26, fast ? 4.6 : 3.4, [1, 0.84, 0.46], { life: fast ? 0.95 : 0.7, size: 0.05, k: 2.4, r: 0.1, v: [0, 0.4, -this.vs] });
+    this.bits.burst(p, fast ? 16 : 9, 1.8, [1, 0.95, 0.85], { life: 0.6, size: 0.09, k: 2, r: 0.1, kind: 3, v: [0, 0.6, -this.vs] });
     this.band?.fx("tear", 0.8, { rate: 1.25 });
     this.band?.fx("gold", 0.36, { rate: last ? 1.26 : 1.06 });
     this.band?.fx("whoosh", 0.45, { rate: 1.35 });
@@ -1679,6 +1681,30 @@ export class Flight {
     this.spin = 5.4;
     this.boost = Math.max(this.boost, last ? 0.8 : 0.4);
     if (last) this.meteors(9);
+  }
+  // The finger against the string, before it gives; null: off it again.
+  press(q: number | null, dx = 0, dy = 0) {
+    if (q === null) this.kites?.press(null);
+    else this.kites?.press(q, dx, dy);
+  }
+  // on: they turn over, and all look the same: what belongs together has to be read.
+  alike(on: boolean) {
+    this.kites?.bare(on);
+    this.band?.fx("fold", 0.4, { rate: 1.2 });
+  }
+  // The last kana, which was open, is in: it turns over.
+  fill(word: Kana[]) {
+    const K = this.kites;
+    if (!K) return;
+    const [x, y] = K.seat(word.length - 1);
+    K.cut(word.length, word);
+    this.bits.burst(this.onGlass(x, y, 6), 18, 2.6, [1, 0.84, 0.46], { life: 0.7, size: 0.05, k: 2.4, r: 0.1, v: [0, 0.4, -this.vs] });
+    this.band?.fx("gold", 0.36, { rate: 1.18 });
+    this.boost = Math.max(this.boost, 0.35);
+  }
+  // Where the i-th of them hangs on the page, and how large it is.
+  seatAt(i: number): [number, number] {
+    return this.kites?.seat(i) ?? [this.W / 2, this.H / 3];
   }
   strain(at: number) {
     this.kites?.strain(at);

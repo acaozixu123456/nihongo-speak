@@ -91,6 +91,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-keep { display: inline-block; white-space: nowrap; transition: min-width 0.35s ease-out; }
 .fw .fw-line { font-size: clamp(21px, 6.3vw, 26px); line-height: 1.75; padding: 2px 0 4px; text-wrap: balance; }
 .fw .fw-line.cut { white-space: nowrap; }
+.fw-probe { height: 0; overflow: hidden; visibility: hidden; }
 .fw .fw-line.long { font-size: clamp(18px, 5.4vw, 22px); }
 /* The verb with what has to change in a box */
 .fw-verb { white-space: nowrap; display: inline-block; margin: 0 0.1em; }
@@ -286,6 +287,19 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-mean em { flex: none; display: inline-flex; color: var(--good); }
 .fw-mean em svg { width: 26px; height: 26px; }
 .fw .fw-mean.no { animation: fw-no 0.38s ease-in-out both; }
+.fw-card.climb.cut .fw-seal { top: 50%; bottom: auto; margin-top: -19px; }
+/* The kana that the last kite may have: papers to be tapped */
+.fw-ends { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; justify-content: center; gap: 20px; pointer-events: none; }
+.fw .fw-ends button { position: relative; width: 76px; height: 82px; border-radius: 9px 9px 13px 13px; display: grid; place-items: center; font-family: var(--min); font-size: 46px; font-weight: 800; line-height: 1; color: #fff3da; background: linear-gradient(90deg, transparent calc(50% - 1px), rgba(255, 243, 218, 0.18) 0 calc(50% + 1px), transparent 0), linear-gradient(#cf4327, #b5301a); box-shadow: 0 12px 22px -6px rgba(14, 18, 48, 0.75), inset 0 0 0 3px #c03a20, inset 0 0 0 5.5px rgba(255, 243, 218, 0.85); pointer-events: auto; touch-action: manipulation; animation: fw-paper 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fw-ends button:nth-child(1) { rotate: -3deg; }
+.fw-ends button:nth-child(3) { rotate: 3deg; }
+.fw-ends button:nth-child(2) { animation-delay: 0.06s; }
+.fw-ends button:nth-child(3) { animation-delay: 0.12s; }
+@keyframes fw-paper { from { opacity: 0; transform: translateY(70px) rotate(-9deg); } }
+.fw .fw-ends button.no { color: #8f8576; background: #e6dcc8; box-shadow: inset 0 0 0 3px #d2c5ab; animation: fw-no 0.36s both; }
+.fw-ends button i { position: absolute; right: -7px; top: -8px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--bad); font-style: normal; }
+.fw .fw-ends button.here { background: linear-gradient(#2f8f5a, #23794b); box-shadow: 0 12px 22px -6px rgba(14, 18, 48, 0.75), inset 0 0 0 3px #23794b, inset 0 0 0 5.5px rgba(255, 243, 218, 0.85); animation: fw-here 0.9s ease-in-out infinite alternate; }
+@keyframes fw-here { to { transform: scale(1.09); } }
 .fw-finger.cuts span { left: -20px; top: -3px; animation: fw-slice 1.5s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
 .fw-finger.cuts i { left: -2px; top: -52px; width: 4px; height: 104px; border: 0; border-radius: 4px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); transform-origin: 50% 0; animation: fw-slit 1.5s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
 @keyframes fw-slice { 0%, 12% { transform: translateY(-58px); opacity: 0; } 22% { transform: translateY(-58px); opacity: 1; } 62%, 78% { transform: translateY(52px); opacity: 1; } 92%, 100% { transform: translateY(52px); opacity: 0; } }

@@ -10,7 +10,7 @@ import { Cross } from "@/components/kintsugi/Signs";
 
 // Small parts the pages of 言灵千羽 share.
 // at, cuts: where lines begin, counted from the first of these, when they are to stay as they are.
-export const Tiles = ({ src, at = 0, cuts }: { src: Src; at?: number; cuts?: number[] }) => (
+export const Tiles = ({ src, at = 0, cuts }: { src: Src; at?: number; cuts?: number[] | null }) => (
   <>{rich(src).map((t, i) => <Fragment key={i}>{cuts?.includes(at + i) && <br />}<span className="kg-t"><Bits tile={t} /></span></Fragment>)}</>
 );
 export const secs = (ms: number) => (ms / 1000).toFixed(1);
