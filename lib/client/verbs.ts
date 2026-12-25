@@ -6,7 +6,7 @@ import { BLACK,
   FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
-import { WAYS, grow, verbsOf, type Link } from "@/lib/verbs-chain";
+import { FOLDS, WAYS, flickOf, grow, verbsOf, type Link } from "@/lib/verbs-chain";
 import { shuffle } from "./kintsugi";
 import { play, preload, ttsUrl } from "./player";
 import type { HeardVerb } from "@/app/api/verbs/hear/route";
@@ -393,6 +393,37 @@ export function breathDeck(p: VerbsProgress, of = 3): Chain[] {
   for (const { all } of ways) {
     const c = all.find((x) => !out.some((o) => o.v === x.v) && x.v.id !== g.slipped?.verb) ?? all[0];
     out.push(c);
+    if (out.length === of) break;
+  }
+  return out.sort((a, b) => a.links.length - b.links.length || a.links.at(-1)!.ja.length - b.links.at(-1)!.ja.length);
+}
+// 一指成词: three words, each step of them one move of the finger; the shortest first. What was folded the longest ago comes first.
+const FOLDED = "nihongo-speak:senba-fold";
+export type Folded = { n: number; last: string[]; turn: "fold" | "breath" }; // turn: which of the two a flight had last
+export function readFolded(): Folded {
+  try {
+    return { n: 0, last: [], turn: "breath", ...(JSON.parse(localStorage.getItem(FOLDED) ?? "null") as Folded | null) };
+  } catch {
+    return { n: 0, last: [], turn: "breath" };
+  }
+}
+export function writeFolded(x: Partial<Folded>) {
+  try {
+    localStorage.setItem(FOLDED, JSON.stringify({ ...readFolded(), ...x }));
+  } catch {}
+}
+export function foldDeck(p: VerbsProgress, of = 3): Chain[] {
+  const open = openForms(p), met = pool(p), was = readFolded(), n = was.last.length;
+  const ways = FOLDS.map((w) => {
+    const all = verbsOf(w).filter((v) => met.includes(v)).map((v) => ({ v, way: w.id, links: grow(v, w) })).filter((c) => c.links.every((l) => !l.cell || (open.includes(l.cell.form) && cellLevel(p.c[cellKey(l.cell.form, l.cell.fam)]) > 0)));
+    // The first time the shortest of them, so that what is new is only the finger.
+    return { all: shuffle(all), k: (was.last.indexOf(w.id) + 1) * (6 / Math.max(6, n)) + Math.random() * 1.5 + (was.n ? 0 : w.puts.length * 3) };
+  }).filter((x) => x.all.length).sort((a, b) => a.k - b.k);
+  const out: Chain[] = [], keys = (c: Chain) => c.links.map(flickOf).join();
+  for (const { all } of ways) {
+    // No two of the same moves, nor of the same verb.
+    const c = all.find((x) => !out.some((o) => o.v === x.v || keys(o) === keys(x)));
+    if (c) out.push(c);
     if (out.length === of) break;
   }
   return out.sort((a, b) => a.links.length - b.links.length || a.links.at(-1)!.ja.length - b.links.at(-1)!.ja.length);

@@ -131,4 +131,33 @@ export function whyLink(l: Link): string {
   if (l.cls === "i") return `い 变「${l.hit}」，${put}`;
   return `${l.last} 变「${l.hit}」，${put}`;
 }
+// ---- 一指成词: words whose every step is one move of a finger, as on a Japanese phone: the kana in the middle by a tap, い to the
+// left, う up, え to the right, お down. A verb goes along its row: か き く け こ; and what comes after it moves in the same way,
+// く up and けれ to the right. So there are only verbs of five rows here, and nothing with っ in the verb itself.
+const five = "行く 書く 話す 飲む 買う 帰る 読む 待つ 使う 働く 泳ぐ 走る 払う 手伝う";
+export const FOLDS: Way[] = [
+  { id: "f-nakatta", verbs: five, puts: [{ add: "ない", zh: "不＿" }, { add: "た", zh: "当时没＿" }] },
+  { id: "f-takatta", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "た", zh: "当时想＿" }] },
+  { id: "f-nakunarimashita", verbs: "行く 話す 飲む 買う 読む 使う 働く 走る 笑う 手伝う", puts: [{ add: "ない", zh: "不＿" }, { add: "なりました", zh: "不再＿了" }] },
+  { id: "f-takunarimashita", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "なりました", zh: "变得想＿了" }] },
+  { id: "f-toomoimasu", verbs: five, puts: [{ add: "う", zh: "＿吧" }, { join: "と思{おも}う", add: "ます", zh: "打算＿" }] },
+  { id: "f-bayokatta", verbs: "行く 書く 話す 買う 帰る 読む 待つ 使う 払う 手伝う", puts: [{ add: "ば", zh: "＿的话" }, { join: "よい", add: "た", zh: "要是＿了就好了" }] },
+  { id: "f-nakerebayokatta", verbs: "行く 話す 飲む 買う 帰る 読む 使う 払う 笑う", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "よい", add: "た", zh: "要是没＿就好了" }] },
+  { id: "f-takunakatta", verbs: five, puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "た", zh: "当时不想＿" }] },
+  { id: "f-takunakereba", verbs: "行く 買う 飲む 話す 働く 走る 泳ぐ 払う", puts: [{ add: "たい", zh: "想＿" }, { add: "ない", zh: "不想＿" }, { add: "ば", zh: "不想＿的话" }] },
+  { id: "f-nakerebanarimasen", verbs: "行く 書く 待つ 帰る 買う 払う 働く 謝る 急ぐ 休む", puts: [{ add: "ない", zh: "不＿" }, { add: "ば", zh: "不＿的话" }, { join: "なる", add: "ません", zh: "必须＿" }] },
+];
+export const FLICKS = ["tap", "left", "up", "right", "down"] as const;
+export type Flick = (typeof FLICKS)[number];
+export type Fold = { kana: string; hit: string; tail: string; ja: string };
+// What lies in each direction, and what would come of it; nothing below for an adjective.
+export function foldsOf(l: Link): Partial<Record<Flick, Fold>> {
+  if (l.cls === "i") {
+    const put = (hit: string): Fold => ({ kana: hit, hit, tail: l.add, ja: plain(l.base + hit + l.add) });
+    return { tap: put("かっ"), left: put("い"), up: put("く"), right: put("けれ") };
+  }
+  const row = towersOf(l).labels;
+  return Object.fromEntries(FLICKS.map((f, i) => [f, { ...putIn(l, WHITE[i]), kana: row[WHITE[i]]! }])) as Record<Flick, Fold>;
+}
+export const flickOf = (l: Link): Flick => FLICKS.find((f) => foldsOf(l)[f]?.ja === l.ja)!;
 export const verbsOf = (w: Way): Verb[] => w.verbs.split(" ").map((id) => VERB.get(id)!);

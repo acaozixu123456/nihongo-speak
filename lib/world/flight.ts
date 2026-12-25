@@ -24,6 +24,8 @@ import { Plumes } from "./plume";
 import { Boughs, grown, LEAN } from "./bough";
 import { Thread, along, blend, ease as eased, eyeOf, hold as held, lookAt, type Eye, type Spot3, type Stop } from "./breath";
 import { Doors, type Art } from "./doors";
+import { Folio, angleOf, type Way } from "./folio";
+import { DYES, pageAfter, type Page } from "./pages";
 import { Rack, STAGES, STOREY, type High, type Labels, type StageId } from "./tower";
 import { phrasesFor, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
@@ -56,6 +58,8 @@ const lightOf = (c: Country): Season => (c === "mizu" ? "yoi" : c);
 type Kept = { geo: THREE.BufferGeometry; raw: Raw };
 type Leaf = { i: number; c: Country; all: THREE.Object3D[]; mats: THREE.Material[]; extra: THREE.BufferGeometry[] };
 type Back = { c: Country; g: THREE.Group; free: THREE.Vector4[]; mats: THREE.ShaderMaterial[] };
+// A view that is a sheet of paper: which piece of the way it is on, and how long it has been seen. Without a page it is the flight.
+type Spread = { c: Country; page: Page | null; i: number; s: number; t: number; back: Back; front?: [number, number] };
 type Fly = "glide" | "seek" | "hang" | "dash" | "bump";
 
 export class Flight {
@@ -242,6 +246,7 @@ export class Flight {
     const wide = this.W / this.H, tan = Math.tan(((wide > 1 ? 46 : 60) * Math.PI) / 360);
     this.fov = wide > 1 ? 46 : 60;
     this.tan = tan;
+    if (this.book) this.folio?.resize(this.W, this.H);
     this.frame();
   };
   protected tan = 0.577;
@@ -299,6 +304,7 @@ export class Flight {
     this.off();
     this.worker?.terminate();
     this.band?.stop(0.2);
+    this.folio?.destroy();
     this.e.destroy();
     this.e.canvas.remove();
   }
@@ -412,6 +418,9 @@ export class Flight {
     return p;
   }
   // Folded beforehand, so that it is there when we arrive.
+  foresee(...cs: Country[]) {
+    for (const c of cs) for (let k = 0; k < KINDS; k++) void this.fold(c, k);
+  }
   prepare(...cs: Country[]) {
     for (const c of cs) for (let k = 0; k < KINDS; k++) void this.fold(c, k);
     for (const c of cs) if (climbs(c)) void this.fold(c, NEEDLE);
@@ -425,38 +434,44 @@ export class Flight {
     return ((i % KINDS) + KINDS) % KINDS;
   }
   protected keep() {
+    if (this.book?.now.page) return this.keepPages();
     const i0 = Math.floor((this.s - 26) / LONG), n = this.place === "natsu" ? 3 : 4;
     for (let i = i0; i <= i0 + n; i++) {
       const c = this.countryAt(i), was = this.leaves.get(i);
       if (was && was.c === c) continue;
       if (was) this.drop(was);
-      const k = this.store.get(`${c}${this.kindAt(i)}`);
-      if (!k || k instanceof Promise) {
-        void this.fold(c, this.kindAt(i));
-        continue;
-      }
-      const off = { value: -i * LONG }, mat = this.e.paper({ uOff: off }), m = new THREE.Mesh(k.geo, mat);
-      m.frustumCulled = false;
-      const leaf: Leaf = { i, c, all: [m], mats: [mat], extra: [] };
-      const lit = k.raw.lamps.filter((l) => l.s > 0);
-      if (lit.length) {
-        const h = this.e.halos(lit, off);
-        leaf.all.push(h);
-        leaf.mats.push(h.material as THREE.Material);
-        leaf.extra.push(h.geometry);
-      }
-      if (k.raw.falls.length) {
-        const f = this.e.falls(k.raw.falls, off);
-        leaf.all.push(f);
-        f.children.forEach((q) => (leaf.mats.push((q as THREE.Mesh).material as THREE.Material), leaf.extra.push((q as THREE.Mesh).geometry)));
-      }
-      leaf.all.forEach((q) => ((q.visible = !this.below), this.e.scene.add(q)));
-      this.leaves.set(i, leaf);
-      break; // one a frame
+      if (this.leaf(i, c)) break; // one a frame
     }
-    for (const l of this.leaves.values()) if (l.i < i0 || l.i > i0 + n + 1) this.drop(l);
-    const far = Math.floor(this.s / LONG) + 2;
+    for (const l of this.leaves.values()) if ((l.i < i0 || l.i > i0 + n + 1) && !this.bound(l.i)) this.drop(l);
+    this.unmirrored(this.s);
+    if (this.book?.next) this.keepPages();
+  }
+  protected unmirrored(s: number) {
+    const far = Math.floor(s / LONG) + 2;
     this.e.notMirrored = [...[...this.leaves.values()].filter((l) => l.i >= far).flatMap((l) => l.all), ...this.boughs.map((b) => b.group)];
+  }
+  // One piece of the land put where it belongs, if it is folded already.
+  protected leaf(i: number, c: Country): Leaf | null {
+    const k = this.store.get(`${c}${this.kindAt(i)}`);
+    if (!k || k instanceof Promise) return void this.fold(c, this.kindAt(i)), null;
+    const off = { value: -i * LONG }, mat = this.e.paper({ uOff: off }), m = new THREE.Mesh(k.geo, mat);
+    m.frustumCulled = false;
+    const leaf: Leaf = { i, c, all: [m], mats: [mat], extra: [] };
+    const lit = k.raw.lamps.filter((l) => l.s > 0);
+    if (lit.length) {
+      const h = this.e.halos(lit, off);
+      leaf.all.push(h);
+      leaf.mats.push(h.material as THREE.Material);
+      leaf.extra.push(h.geometry);
+    }
+    if (k.raw.falls.length) {
+      const f = this.e.falls(k.raw.falls, off);
+      leaf.all.push(f);
+      f.children.forEach((q) => (leaf.mats.push((q as THREE.Mesh).material as THREE.Material), leaf.extra.push((q as THREE.Mesh).geometry)));
+    }
+    leaf.all.forEach((q) => ((q.visible = !this.below), this.e.scene.add(q)));
+    this.leaves.set(i, leaf);
+    return leaf;
   }
   protected drop(l: Leaf) {
     l.all.forEach((q) => this.e.scene.remove(q));
@@ -1484,6 +1499,7 @@ export class Flight {
     });
   }
   protected grounded() {
+    this.unbind();
     if (this.steps) this.tow([]);
     this.linger(false);
     this.steps = null;
@@ -2113,6 +2129,330 @@ export class Flight {
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 
+  // ---- 一指成词: what is to be seen is a sheet of paper, and under it lies another country ----
+  // The first sheet is the flight as it is, and so is the last; those between are views of their own, far apart along the way.
+  // The crane is on none of them: it is always at the same place before the glass.
+  protected folio: Folio | null = null;
+  protected book: {
+    now: Spread; next: Spread | null; left: number; done: Country[]; seed: number; home: Country;
+    held: boolean; // the finger is on it: what is under it is alive already
+    way: number; m: number; up: number; heard: number; // as far as it is pulled over
+    turn: { way: Way; t: number; T: number; how: "over" | "back" | "no"; a: [number, number, number]; m: number; up: number } | null;
+    pose: number; to: number; at: [number, number]; lean: [number, number]; roll: number; hidden: THREE.Object3D[]; leaving: boolean;
+  } | null = null;
+  // Open at the view we have now. n: how many sheets there will be; in the end we are in the country that we came from.
+  bind(n: number, seed = 0) {
+    if (!this.folio) {
+      this.folio = new Folio(this.e, () => (this.plumes ? [this.hero.mesh, this.plumes.mesh] : [this.hero.mesh]));
+      this.folio.warm(this.e.cam);
+    }
+    this.wonders?.clear();
+    this.due = null;
+    this.tow([]);
+    this.mode = "glide";
+    this.quickly = false;
+    this.onOut = null;
+    this.book = {
+      now: { c: this.place, page: null, i: 0, s: this.s, t: 0, back: this.backs[0] }, next: null, left: n, done: [this.place], seed, home: this.place, held: false, way: 0, m: 0, up: 0, heard: 0, turn: null,
+      pose: 0, to: 1, at: [this.W / 2, this.H / 2], lean: [0, 0], roll: 0, hidden: [], leaving: false,
+    };
+    this.trails(false);
+    this.folio.open(this.W, this.H);
+    this.lay();
+  }
+  // What it leaves behind it in the air belongs to where it flies, not to where it is shown.
+  protected trails(on: boolean) {
+    [this.trail, this.trailL, this.trailR].forEach((t) => ((t.mesh.visible = on), t.clear()));
+  }
+  protected folded(c: Country) {
+    return Array.from({ length: KINDS }, (_, k) => this.store.get(`${c}${k}`)).every((k) => k && !(k instanceof Promise));
+  }
+  // Three countries at least are there to be seen.
+  get foldable() {
+    return !this.going && !this.steps && (["haru", "natsu", "aki", "fuyu", "ten", "asa"] as Country[]).filter((c) => this.folded(c)).length > 2;
+  }
+  protected spot0(): [number, number] {
+    const wide = this.W > this.H;
+    return [this.W * (wide ? 0.6 : 0.5), wide ? this.H * 0.36 : (Math.max(this.sheet, this.hangs, 0.24 * this.H) + this.H * 0.6) / 2];
+  }
+  // What comes under the one we see: the next view, and after the last of them the way home.
+  protected lay() {
+    const b = this.book!, page = b.left > 0 ? pageAfter(b.done, (c) => this.folded(c), b.seed) : null, c = page?.c ?? b.home, kind = page?.kind ?? 0;
+    let i = Math.floor(Math.max(b.now.s, this.s) / LONG) + 6;
+    while (this.kindAt(i) !== kind) i++;
+    b.left--;
+    b.done.push(c);
+    const back = this.back(c, 1);
+    back.g.visible = false;
+    this.backs.push(back);
+    b.next = { c, page, i, s: i * LONG + (page?.at ?? 6), t: 0, back };
+  }
+  protected bound(i: number) {
+    const b = this.book;
+    return !!b && [b.now, b.next].some((p) => p && p.i && i >= p.i - 1 && i <= p.i + 3);
+  }
+  protected keepPages() {
+    const b = this.book!;
+    for (const p of [b.now, b.next])
+      for (let i = p?.i ?? 0; p?.i && i <= p.i + 3; i++) {
+        if (this.leaves.has(i)) continue;
+        const l = this.leaf(i, p.c);
+        if (!l) continue;
+        // Sent to the chip beforehand, so that nothing stutters when it is seen.
+        if (p !== b.now) (this.e.send(l.all), l.all.forEach((q) => (q.visible = false)));
+        return;
+      }
+    if (!b.now.page) return;
+    for (const l of this.leaves.values()) if (!this.bound(l.i) && !(b.next?.i === 0)) this.drop(l);
+    this.unmirrored(this.s);
+  }
+  // All that is under this one is there.
+  get turnable() {
+    const b = this.book;
+    return !!b?.next && !b.leaving && [0, 1, 2].every((k) => this.leaves.has(b.next!.i + k));
+  }
+  // The other of the two is the one that is alive.
+  protected swap() {
+    const b = this.book!, to = b.next!, was = b.now;
+    was.s = this.s;
+    b.now = to;
+    b.next = was;
+    const first = !was.page && !was.i, back = !to.page && !to.i;
+    if (first) {
+      // All that belongs to the flight stays with it.
+      const mine = new Set<THREE.Object3D>([...this.e.own, this.bits.mesh, this.puffs.mesh, this.clouds.mesh, this.hero.mesh, ...[...this.leaves.values()].flatMap((l) => l.all), ...this.backs.map((q) => q.g)]);
+      b.hidden = this.e.scene.children.filter((q) => q.visible && !mine.has(q));
+      b.hidden.forEach((q) => (q.visible = false));
+      was.front = [this.front, this.frontTo];
+      this.e.u.uClear.value.forEach((c) => (c.w = 0));
+      this.e.u.uOpen.value = 0;
+    }
+    if (back) {
+      b.hidden.forEach((q) => (q.visible = true));
+      b.hidden = [];
+      [this.front, this.frontTo] = to.front!;
+    } else this.front = this.frontTo = 1e6;
+    if (!to.page && to.i) {
+      // Home again: whoever flies along is there already.
+      this.racks.forEach((r) => r.hide());
+      this.birds.forEach((q) => Object.assign(q, { x: wayX(-to.s) + (Math.random() - 0.5) * 8, y: 3 + Math.random() * 3, z: -to.s - 6 - Math.random() * 8 }));
+      this.x = 0;
+      this.y = 3;
+      this.vs = this.cruise = 20;
+      this.want = { x: 0, y: 3 };
+    }
+    for (const l of this.leaves.values()) {
+      const on = to.i ? l.i >= to.i - 1 && l.i <= to.i + 3 : !was.i || l.i < was.i - 1 || l.i > was.i + 3;
+      l.all.forEach((q) => (q.visible = on));
+    }
+    was.back.g.visible = false;
+    to.back.g.visible = true;
+    this.place = to.c;
+    this.s = to.s;
+    this.plan = [{ from: -9, c: to.c }];
+    this.sacred = HIGH(to.c) ? 1 : 0;
+    this.veil.value = 0;
+    this.fade = null;
+    this.lit = lightOf(to.c);
+    this.e.setLight((this.lightA = LIGHTS[this.lit]));
+    this.sea();
+    const [k, n, a] = AIR[to.c];
+    this.e.setDrift(k, n, a);
+    this.unmirrored(this.s);
+    this.e.lens.fade = 0;
+  }
+  // The finger is down: it comes away from what lies under it. False while there is nothing there yet.
+  grab(): boolean {
+    const b = this.book;
+    if (!b || b.leaving) return false;
+    if (b.turn) this.turned();
+    if (!this.turnable || b.leaving) return false;
+    this.folio!.take(DYES[b.now.c]);
+    this.swap();
+    b.held = true;
+    b.m = b.up = b.heard = 0;
+    this.band?.fx("crease", 0.34, { rate: 1.2 });
+    return true;
+  }
+  // Pulled along: x and y from where the finger came down. kana: what is written on the back of it, over there.
+  tug(x: number, y: number, kana: string) {
+    const b = this.book;
+    if (!b?.held || b.turn) return;
+    const r = Math.max(0, Math.hypot(x, y) - 7), way = Math.atan2(y, x);
+    if (r > 0) b.way = b.m > 0.01 ? b.way + Math.atan2(Math.sin(way - b.way), Math.cos(way - b.way)) * 0.5 : way;
+    b.m = Math.min(0.46, (r * 1.15) / Folio.all(b.way, this.W, this.H));
+    b.up = 0.3 + Math.min(0.5, r / 260);
+    this.folio!.write(kana);
+    b.lean = [clamp(x * 0.16, -26, 26), clamp(y * 0.16, -26, 26)];
+    // It rustles as far as it is pulled, and only then.
+    const gone = Math.abs(b.m - b.heard);
+    if (gone > 0.018) {
+      this.band?.fx("crease", clamp(0.12 + gone * 5, 0, 0.45), { rate: 0.82 + b.m * 0.9 + Math.random() * 0.16, pan: clamp(x / 300, -0.6, 0.6) });
+      b.heard = b.m;
+    }
+  }
+  // how: over it goes; back, as it was; no: it doesn't go over there, and one sees that. Seconds until it lies still.
+  // clean: found at once.
+  flip(way: Way, how: "over" | "back" | "no", kana = "", clean = true): number {
+    const b = this.book;
+    if (!b || (!b.held && !this.grab())) return 0;
+    const home = !b.now.page, T = how === "back" ? 0.24 : how === "no" ? 0.72 : home ? 1.25 : way === "tap" ? 0.82 : 0.46;
+    if (how !== "back" && !home) {
+      this.combo = how === "over" && clean ? this.combo + 1 : how === "no" && !this.safe ? 0 : this.combo;
+      this.setLevel();
+      this.dress(true);
+    }
+    if (kana || home) this.folio!.write(kana);
+    if (way !== "tap" && b.m < 0.01) b.way = angleOf(way);
+    b.held = false;
+    b.turn = { way, t: 0, T, how, a: [0, 0, 0], m: b.m, up: b.up };
+    const d = way === "tap" ? [0, -1] : [Math.cos(angleOf(way)), Math.sin(angleOf(way))];
+    if (how === "over") {
+      const at = this.clock, to = b.now.c;
+      if (way === "tap") (this.band?.fx("fold", 0.6, { rate: home ? 0.92 : 1.24 }), this.band?.fx("whoosh", 0.36, { at: at + T * 0.55, rate: 1.9 }));
+      else this.band?.fx("page", 0.7, { rate: 0.335 / (T * 0.86) });
+      // And one hears where one is.
+      if (!home) this.band?.fx(to, 0.42, { at: at + T * 0.7 });
+      b.lean = [d[0] * 46, d[1] * 34];
+      b.roll = way === "left" ? 6.283 : way === "right" ? -6.283 : 0;
+      this.boost = Math.max(this.boost, 0.6);
+    } else if (how === "no") this.after(0.16, () => ((this.shake = 0.3), this.band?.fx("thud", 0.6)));
+    return T;
+  }
+  // The last of them: folded up, and under it lies the country that we came from. Seconds; 0 while it isn't there yet.
+  packUp(): number {
+    return this.book && !this.book.next?.page ? this.flip("tap", "over") : 0;
+  }
+  // It lies still again.
+  protected turned() {
+    const b = this.book!, over = b.turn!.how === "over";
+    b.turn = null;
+    b.m = b.up = 0;
+    b.lean = [0, 0];
+    this.folio!.flat();
+    if (!over) return this.swap();
+    // What was turned over is gone for good.
+    const was = b.next!;
+    this.backs = this.backs.filter((q) => q !== was.back);
+    this.dropBack(was.back);
+    b.next = null;
+    this.boost = Math.max(this.boost, 0.45);
+    if (b.now.page) this.lay();
+    else this.landed();
+  }
+  // Home: the crane goes back to where it flies, and the glass after it.
+  protected landed() {
+    const b = this.book!;
+    b.leaving = true;
+    b.to = 0;
+    b.hidden.forEach((q) => (q.visible = true));
+    this.trails(false);
+    this.front = this.s + 150;
+    this.frontTo = this.s + 74;
+    this.nextS = this.frontTo - 14;
+    this.dueAt = this.now + 1.4;
+  }
+  protected unbind() {
+    const b = this.book;
+    if (!b) return;
+    this.book = null;
+    b.hidden.forEach((q) => (q.visible = true));
+    this.backs = this.backs.filter((q) => q === b.now.back || (this.dropBack(q), false));
+    b.now.back.g.visible = true;
+    this.trails(true);
+    if (this.plumes) this.plumes.wind = [0, 3.4];
+    this.folio?.close();
+    // What isn't flown over now is let go: it is much to keep.
+    const used = new Set([...this.leaves.values()].map((l) => l.c));
+    for (const [key, q] of this.store) if (!(q instanceof Promise) && key.slice(0, -1) !== b.home && !used.has(key.slice(0, -1) as Country)) (q.geo.dispose(), this.store.delete(key));
+  }
+  // The crane before the glass, and the sheet as far as it has got. at: where it would be in the flight.
+  protected afloat(dt: number, real: P3 | null) {
+    const b = this.book!, F = this.folio!, h = this.heroB, q = b.turn, cam = this.e.cam;
+    b.pose = b.to > b.pose ? Math.min(1, b.pose + dt / 0.7) : Math.max(0, b.pose - dt / 0.9);
+    if (b.leaving && b.pose <= 0) return this.unbind();
+    const [hx, hy] = this.spot0(), k = real ? ease(b.pose) : 1, l = b.lean;
+    b.at = [near(b.at[0], hx + l[0] + Math.sin(this.now * 0.9) * 5, 7, dt), near(b.at[1], hy + l[1] + Math.sin(this.now * 1.6) * 4, 7, dt)];
+    if (!b.held && !q) b.lean = [0, 0];
+    const roll = b.roll;
+    b.roll = near(b.roll, 0, 4.4, dt);
+    const P = Math.asin(clamp(-cam.matrixWorld.elements[9], -1, 1)), D = 7.4, g = this.onGlass(b.at[0], b.at[1], D), m = cam.matrixWorld.elements, yaw = Math.atan2(m[8], m[10]), dx = (b.at[0] - hx) / 40;
+    const was = { ...h };
+    if (real) [0, 1, 2].forEach((i) => (g[i] = real[i] + (g[i] - real[i]) * k));
+    [h.x, h.y, h.z] = g;
+    const turn = (a: number, c: number) => a + Math.atan2(Math.sin(c - a), Math.cos(c - a)) * k;
+    h.yaw = turn(was.yaw, yaw - dx * 0.5 + Math.sin(this.now * 0.7) * 0.12);
+    h.pitch = was.pitch + (0.42 + P - (b.at[1] - hy) * 0.006 - was.pitch) * k;
+    h.roll = was.roll + (-dx * 0.55 + roll - was.roll) * k;
+    h.size = was.size + (0.98 - was.size) * k;
+    // The air comes from where it looks to.
+    if (this.plumes) this.plumes.wind = real && k < 1 ? [0, 3.4] : [m[8] * 18, m[10] * 18];
+    this.feathers(dt);
+    if (this.plumes) this.plumes.mesh.visible = false;
+    this.hero.draw([h]);
+    if (real) Object.assign(h, { ...was, size: was.size, beat: h.beat, glow: h.glow });
+    const per = this.H / 2 / Math.tan((cam.fov * Math.PI) / 360) / D;
+    F.lit(dt, k);
+    F.shade(b.at[0], b.at[1], per * 1.15, 0.3 * k);
+    // The sheet.
+    if (b.held && !q) {
+      F.lifted(1);
+      F.pull(b.way, b.m, b.up, 0.92);
+    }
+    if (!q) return;
+    q.t += dt;
+    const u = clamp(q.t / q.T, 0, 1);
+    if (q.way === "tap" || q.m < 0.004 && q.how === "back") {
+      if (q.how === "over") F.pack(u, b.at);
+      else if (q.how === "no") (F.pack(0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.8, b.at), F.bad(clamp(u * 6, 0, 1)));
+      else F.lifted(1 - u);
+    } else {
+      const to = angleOf(q.way), way = b.way + Math.atan2(Math.sin(to - b.way), Math.cos(to - b.way)) * ease(clamp(u * 2.4, 0, 1));
+      if (q.how === "over") {
+        const e = 1 - (1 - u) ** 2.1;
+        F.pull(way, q.m + (1 - q.m) * e, q.up + (1.05 - q.up) * Math.sin(Math.PI * Math.min(1, u * 1.15)), clamp((1 - u) * 5, 0, 1));
+      } else {
+        // As far as it goes, held for a moment, and back, a little too far at first.
+        const far = q.how === "no" ? Math.max(q.m, 0.3) : q.m, a = q.how === "no" ? ease(clamp(u / 0.26, 0, 1)) : 1, z = q.how === "no" ? ease(clamp((u - 0.5) / 0.5, 0, 1)) : ease(u);
+        F.pull(way, (q.m + (far - q.m) * a) * (1 - z), Math.max(0.05, (q.up || 0.4) * (1 - z)), 1 - z);
+        if (q.how === "no") F.bad(clamp(u * 7, 0, 1));
+      }
+      F.lifted(q.how === "over" ? 1 : 1 - ease(clamp((u - 0.5) * 2, 0, 1)));
+    }
+    if (u >= 1) this.turned();
+  }
+  // A page that is only looked at: the glass comes a little nearer and then hardly moves.
+  protected reading(dt: number) {
+    const b = this.book!, p = b.now, v = p.page!, e = this.e, u = e.u, wide = this.W > this.H;
+    p.t += dt;
+    const s0 = p.i * LONG + v.at, s = (this.s = s0 - 7 * Math.exp(-p.t * 2.1) + 3.4 * (1 - Math.exp(-p.t * 0.12)));
+    const [x, , z] = this.world(s, 0, 0), [x2, , z2] = this.world(s0 + 20, 0, 0), [x1, , z1] = this.world(s0, 0, 0), l = b.lean;
+    u.uFront.value = 1e6;
+    u.uHush.value = near(u.uHush.value, 0, 2, dt);
+    u.uStar.value.w = u.uWake.value.w = 0;
+    this.shake = near(this.shake, 0, 5, dt);
+    // Slid down a little: what is worth seeing lies between the card and the hand.
+    this.lookAs({ p: [x + Math.sin(this.now * 0.31) * 0.35 + l[0] * 0.012, v.y + Math.sin(this.now * 0.43) * 0.12, z], yaw: Math.atan2(x2 - x1, z1 - z2) + v.turn + l[0] * 0.0009, pitch: v.pitch - l[1] * 0.0009, lx: 0, ly: wide ? 0.1 : 0.19, fov: wide ? 48 : 62 }, dt);
+    this.boost = near(this.boost, 0, 1.25, dt);
+    const h = this.heroB;
+    h.beat += dt * (6.4 + this.boost * 5);
+    h.glow = near(h.glow, 0.22 + this.boost * 0.9 + this.loud * 0.6, 8, dt);
+    this.bits.flush();
+    this.puffing(dt);
+    this.settle(p.back);
+    this.dullNow = near(this.dullNow, 0, 4, dt);
+    e.lens.dull = 0;
+    e.lens.boost = near(e.lens.boost, 0, 9, dt);
+    this.afloat(dt, null);
+    e.tick(dt);
+  }
+  protected settle(b: Back) {
+    b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
+    const zc = this.camP.z, xc = this.camP.x;
+    b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)), zc - (b.c === "asa" ? 1150 : 1280), 1);
+    if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
+  }
+
   // ---- One moment ----
   step(real: number) {
     // The blow of going through is felt because the world holds still for it.
@@ -2132,6 +2472,7 @@ export class Flight {
       if (k >= 1) this.fade = null;
     }
     this.keep();
+    if (this.book?.now.page) return this.reading(dt);
 
     // The crane.
     const px = this.x, py = this.y;
@@ -2216,7 +2557,7 @@ export class Flight {
     h.roll = clamp(-this.vx * 0.13, -1.1, 1.1) + this.spin;
     h.beat += dt * (this.mode === "hang" ? 5.4 : this.mode === "dash" ? 3 : 6.6 + clamp(this.vy, 0, 6) - fast * 3);
     h.glow = near(h.glow, 0.22 + this.boost * 0.9 + (this.weighing ? 0.3 + 0.2 * Math.sin(this.now * 9) : 0) + this.loud * 0.6, 8, dt);
-    this.feathers(dt);
+    if (!this.book) this.feathers(dt);
     this.hero.draw([h]);
     u.uStar.value.set(X, Y + 0.2, Z, 0.55 + this.boost * 1.6 + this.loud);
     u.uStarC.value.set(1, 0.74, 0.42, 0);
@@ -2266,17 +2607,13 @@ export class Flight {
     this.breathed(dt);
     this.camera(dt, X, Y, Z);
     this.towing(dt, X, Y, Z);
+    if (this.book) this.afloat(dt, [X, Y, Z]);
     this.remember();
     this.bits.flush();
     // Fuji is kept for where it means something: the first page, and above the clouds, which one has to climb for.
     const seen = this.athome || HIGH(this.place) ? 1 : 0;
     this.sacred = this.below > 0 ? 1 : near(this.sacred, seen, 1.3, dt);
-    for (const b of this.backs) {
-      b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);
-      const zc = this.camP.z, xc = this.camP.x;
-      b.free[0].set(xc * 0.9 + (b.c === "asa" ? 170 : -150), (b.c === "asa" ? -10 : b.c === "ten" ? -34 : -22) - this.below - 330 * (1 - ease(this.sacred)), zc - (b.c === "asa" ? 1150 : 1280), 1);
-      if (b.free[1]) (b.free[1].set(xc * 0.75, -this.below, zc, 1), b.free[2].set(xc * 0.9, -this.below, zc, 1));
-    }
+    this.backs.forEach((b) => this.settle(b));
     this.veiling(dt);
     this.dullNow = near(this.dullNow, this.dull, 4, dt);
     e.lens.dull = this.dullNow * 0.55;

@@ -69,7 +69,7 @@ export class Engine {
       up: f(UP, { uTex: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }),
       rays: f(RAYS, { uTex: { value: null }, uAt: { value: new THREE.Vector3() }, uAsp: { value: 1 } }),
       lens: f(LENS, {
-        uTex: { value: null }, uBloom: { value: null }, uRays: { value: null }, uGrade: { value: new THREE.Vector4(1, 1, 0.6, 0) }, uTime: this.u.uT, uBoost: { value: 0 },
+        uTex: { value: null }, uBloom: { value: null }, uRays: { value: null }, uGrade: this.grade, uTime: this.u.uT, uBoost: { value: 0 },
         uFade: { value: 0 }, uDull: { value: 0 }, uFadeC: { value: new THREE.Vector3() }, uCentre: { value: new THREE.Vector2(0.5, 0.5) }, uAsp: { value: 1 },
       }),
     };
@@ -101,6 +101,7 @@ export class Engine {
     this.drift.frustumCulled = false;
     this.drift.renderOrder = 70;
     this.scene.add(this.sky, this.water, this.drift);
+    this.own = [...this.scene.children];
     this.scene.matrixWorldAutoUpdate = false;
     this.cam.matrixAutoUpdate = false;
     this.mirrorCam.matrixAutoUpdate = false;
@@ -239,7 +240,11 @@ export class Engine {
   }
   samples = 4;
 
-  private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
+  // Where the finished picture goes, if not straight to the page; and what is to be done once it is made.
+  out: (() => THREE.WebGLRenderTarget) | null = null;
+  after: (() => void) | null = null;
+  readonly grade = { value: new THREE.Vector4(1, 1, 0.6, 0) };
+  pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
     this.quad.material = m;
     this.gl.setRenderTarget(to);
     this.gl.render(this.quad, this.flat);
@@ -259,6 +264,15 @@ export class Engine {
   private v3 = new THREE.Vector3();
   // For things that have to be turned about to be drawn in the water.
   onMirror: ((on: boolean) => void) | null = null;
+  own: THREE.Object3D[] = []; // sky, water, and what is in the air
+  // Up to the chip before it is seen: drawn once, on a picture of one point.
+  send(list: THREE.Object3D[]) {
+    this.dot ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.gl.setRenderTarget(this.dot);
+    list.forEach((o) => this.gl.render(o, this.cam));
+    this.gl.setRenderTarget(null);
+  }
+  private dot?: THREE.WebGLRenderTarget;
   // Too far off to be missed in the water.
   notMirrored: THREE.Object3D[] = [];
   render() {
@@ -345,7 +359,8 @@ export class Engine {
     lens.uniforms.uFadeC.value.set(this.lens.fadeC.r, this.lens.fadeC.g, this.lens.fadeC.b);
     lens.uniforms.uDull.value = this.lens.dull;
     lens.uniforms.uAsp.value = cam.aspect;
-    this.pass(lens, null);
+    this.pass(lens, this.out?.() ?? null);
+    this.after?.();
     // What is still to be seen in the thick of a cloud.
     if (this.over && this.lens.fade > 0.01 && this.over.on) this.over.draw(this.gl, cam, this.lens.fade);
   }
@@ -388,7 +403,7 @@ export class Engine {
     b.w *= Math.exp(-dt * 2.6);
   }
   destroy() {
-    [this.main, this.mirror, this.rays, ...this.chain, ...this.skies].forEach((t) => t?.dispose());
+    [this.main, this.mirror, this.rays, this.dot, ...this.chain, ...this.skies].forEach((t) => t?.dispose());
     Object.values(this.fx).forEach((m) => m.dispose());
     this.gl.dispose();
     this.gl.forceContextLoss();
