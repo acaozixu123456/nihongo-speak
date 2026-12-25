@@ -1,6 +1,7 @@
 // 一指成词: the whole picture on the glass is one sheet of paper. A finger pulls it over from the side, along a crease that is
-// always square to the way the finger goes, and under it lies the next country, alive already. A tap folds its four corners in
-// and then its two ends; and where a kana is taken away, the sheet is torn in two. The cranes belong to none of the sheets:
+// always square to the way the finger goes, and under it lies the next country, alive already. Doubled over it is folded smaller
+// still and flies off as a scrap. A tap folds its four corners in and then its two ends; and where a kana is taken away, the
+// sheet is torn in two, from under the finger on. The cranes belong to none of the sheets:
 // they stay above them all.
 // Here is only the paper; what world is under it, and which way is right, is known elsewhere. Places are in pixels of the page.
 import * as THREE from "three";
@@ -204,13 +205,15 @@ export class Folio {
     u.uKind.value = d.kind;
     u.uBad.value = 0;
     const r = () => Math.random() - 0.5;
-    if (!again) u.uTorn.value.set(Math.random() * 4000, 0.5 * r(), 0.24 * r(), (Math.random() < 0.34 ? 2 : 0) + (Math.random() < 0.5 ? 1 : 0));
+    if (!again) u.uTorn.value.set(Math.random() * 4000, 0.5 * r(), 0.24 * r(), 2 + (Math.random() < 0.5 ? 1 : 0));
     this.flat();
     u.uOn.value = 1;
   }
-  // It is torn from below, and its halves go up and away.
-  get low() {
-    return this.mat.uniforms.uTorn.value.w > 1.5;
+  // It is torn from below, where the finger holds it, and slantwise up to somewhere about the middle.
+  tear(x: number) {
+    const u = this.mat.uniforms.uTorn.value as THREE.Vector4, { W } = this, w = Math.min(W, this.H), top = W * (0.38 + 0.2 * Math.random());
+    u.y = (top - x) / w;
+    u.z = (x + top - W) / (2 * w);
   }
   flat() {
     const u = this.mat.uniforms;
@@ -234,6 +237,28 @@ export class Folio {
     u.uL.value[0].set(n[0], n[1], far - m * (far + reach(c, s)));
     u.uUp.value.set(m > 0 ? up : -1, -1, -1, -1);
   }
+  // Turned over all the way: doubled over, both ends in if it is long still, and what is left goes on a little the way it was
+  // thrown, and then to where its crane is to be. m, up: as the finger left it; k: 0 to 1.
+  tuck(to: number, m: number, up: number, k: number, at: [number, number]) {
+    const u = this.mat.uniforms, { W, H } = this, w = Math.min(W, H), first = 1 - (1 - clamp(k / 0.46, 0, 1)) ** 1.8, c = Math.cos(to), s = Math.sin(to), flat = Math.abs(c) > Math.abs(s);
+    this.pull(to, m + (0.5 - m) * first, up * (1 - first) + 1.05 * Math.sin(Math.PI * first));
+    let kw = flat ? W / 2 : W, kh = flat ? H : H / 2;
+    if (Math.max(kw / kh, kh / kw) > 1.8) {
+      const tall = kh > kw, long = tall ? kh : kw;
+      [-1, 1].forEach((d, i) => {
+        const e = ease(clamp((k - 0.38 - 0.05 * i) / 0.27, 0, 1));
+        u.uM.value[i].set(tall ? 0 : d, tall ? d : 0, (d > 0 ? long : 0) - (e * long) / 3);
+        u.uUp2.value.setComponent(i, e > 0.001 ? Math.sin(Math.PI * e) : -1);
+      });
+      if (tall) kh /= 3;
+      else kw /= 3;
+    }
+    const go = clamp((k - 0.44) / 0.56, 0, 1), e = 1 - (1 - go) ** 2.2, near = ease(go), size = 0.965 * (1 - e) + (SCRAP / Math.sqrt(kw * kh)) * e, a = Math.sin(Math.PI * near) * (c + s) * 0.5;
+    // The middle of what is left of it.
+    const x = W / 2 + (flat ? (Math.sign(c) * W) / 4 : 0), y = H / 2 + (flat ? 0 : (Math.sign(s) * H) / 4), out = Math.sin(Math.PI * near) * w * 0.12, dx = size * (W / 2 - x), dy = size * (H / 2 - y);
+    u.uAt.value.set(size, a, x + (at[0] - x) * near + c * out + Math.cos(a) * dx + Math.sin(a) * dy, y + (at[1] - y) * near + s * out - Math.sin(a) * dx + Math.cos(a) * dy);
+    if (k >= 1) this.flat();
+  }
   static all(to: number, W: number, H: number) {
     return Math.abs(Math.cos(to)) * W + Math.abs(Math.sin(to)) * H;
   }
@@ -253,11 +278,11 @@ export class Folio {
       u.uM.value[i].set(n[0], n[1], far * d - ends[i] * long * 0.25);
       u.uUp2.value.setComponent(i, ends[i] > 0.001 ? Math.sin(Math.PI * ends[i]) : -1);
     });
-    const e = 1 - (1 - go) ** 2.2, size = (1 - 0.035) * (1 - 0.1 * ease(clamp(k / 0.6, 0, 1))) * (1 - e) + (SCRAP / w) * e;
+    const e = 1 - (1 - go) ** 2.2, size = (1 - 0.035) * (1 - 0.1 * ease(clamp(k / 0.6, 0, 1))) * (1 - e) + ((SCRAP * Math.SQRT2) / w) * e;
     u.uAt.value.set(size, ease(go) * 0.785, W / 2 + (to[0] - W / 2) * ease(go), H / 2 + (to[1] - H / 2) * ease(go) - Math.sin(Math.PI * go) * H * 0.04);
     if (k >= 1) this.flat();
   }
-  // Torn in two from the top down, and the halves fall away to both sides. k: 0 to 1; to 0.3 it could still be left.
+  // Torn in two from below, and the halves fall away to both sides. k: 0 to 1; to 0.3 it could still be left.
   rip(k: number) {
     const { W, H } = this, a = clamp(k / 0.42, 0, 1), b = ease(clamp((k - 0.2) / 0.8, 0, 1));
     this.mat.uniforms.uRip.value.set(H * 1.25 * a, 0.03 + 0.1 * a, 0.62 * b * b, (W > H ? 0.42 : 0.78) * b * b);

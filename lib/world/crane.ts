@@ -83,6 +83,14 @@ function sheet(): THREE.BufferGeometry {
   return g;
 }
 
+// The hind edge of a wing as it is drawn, at k from the body (0) to the tip (1), and so much behind it. beat: where the wing
+// is in its beat; what is farther behind is later.
+export function hind(k: number, back: number, beat: number): P3 {
+  const q = Math.min(1, k), z = 0.3 * (1 - q ** 2.6), x = 0.085 + 1.055 * k, f = beat - Math.max(0, back) * 0.55;
+  const a = (Math.sin(f) * 0.55 + 0.14) * x + Math.sin(f - 1.1) * 0.25 * x * x;
+  return [x * Math.cos(a), 0.12 + 0.07 * q + 0.12 * q * (1 - q) - z * 0.75 * q * q + x * Math.sin(a), 0.1 * q + z + back + 0.05 * x * Math.cos(f)];
+}
+
 export type Bird = {
   x: number; y: number; z: number; size: number;
   yaw: number; pitch: number; roll: number; beat: number;

@@ -175,7 +175,7 @@ function One({ chain, n, of, shop, flight, hand, onDone }: { chain: Chain; n: nu
               <ol className="fw-steps" aria-label={`${Math.min(k, end)} / ${end}`}>
                 {links.map((x, i) => (
                   <li key={i} className={i < k + +made ? "done" : i === k ? "now" : ""}>
-                    <span lang="ja" style={{ fontSize: `min(18px, ${(76 / end / ((x.join?.length ?? 0) + x.add.length + 2.1)).toFixed(2)}vw)` }}>{x.join}<i>＋</i>{x.add}</span>{i < k + +made && <Tick />}
+                    <span lang="ja" style={{ fontSize: `min(18px, ${(76 / end / (plain(x.join ?? "").length + x.add.length + 2.1)).toFixed(2)}vw)` }}>{plain(x.join ?? "")}<i>＋</i>{x.add}</span>{i < k + +made && <Tick />}
                   </li>
                 ))}
               </ol>

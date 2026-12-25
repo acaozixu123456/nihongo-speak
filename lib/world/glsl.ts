@@ -307,9 +307,10 @@ void main(){
   // them, more and more towards its edge and towards us.
   float big=smoothstep(.13,.2,SUN(i).a);
   if(big>0.){ float ca=acos(clamp(dot(-v,vec3(L.x,-L.y,L.z)),-1.,1.))/SUN(i).a;
-    vec2 q=vec2(p.x*.42,p.y*.95); float g=vn(q*1.1+vec2(uT*.12,uT*.5))*.5+vn(q*2.7+vec2(-uT*.2,uT*.9))*.32+vn(q*6.1+vec2(uT*.3,uT*1.5))*.18*smoothstep(40.,8.,dist)+.09*smoothstep(8.,40.,dist);
+    vec2 q=vec2(p.x*.42,p.y*.95); float close_=smoothstep(22.,7.,dist); // close by one sees the small ripples and not the broad ones, or it would look like floes of ice
+    float g=vn(q*1.1+vec2(uT*.12,uT*.5))*mix(.5,.2,close_)+vn(q*2.7+vec2(-uT*.2,uT*.9))*mix(.32,.26,close_)+vn(q*6.1+vec2(uT*.3,uT*1.5))*mix(.18*smoothstep(40.,8.,dist),.3,close_)+.09*smoothstep(8.,40.,dist)+(close_>0.?vn(q*vec2(9.,16.)+vec2(-uT*.6,uT*2.6))*.24*close_:0.);
     float cut=.40+.16*smoothstep(.2,1.,ca)+.10*smoothstep(30.,6.,dist), w=mix(.05,.12,smoothstep(10.,60.,dist));
-    m*=mix(1.,mix(.20,1.22,smoothstep(cut-w,cut+w,g)),big*smoothstep(1.25,.95,ca)); }
+    m*=mix(1.,mix(mix(.20,.30,close_),mix(1.22,.95,close_),smoothstep(cut-w,cut+w,g)),big*smoothstep(1.25,.95,ca)); }
   if(sky>0.) deep=mix(DEEP(0).rgb,starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky),in1);
   vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
   // Glitter where the light comes from.
@@ -449,7 +450,7 @@ void main(){ float k=position.z, D=${CLOUD_ROW.toFixed(1)}; float row=floor(-uCa
   // Heaps of a middling size nearer by, standing alone.
   float hp=vn(vec2(q*.043+31.,row*.17+5.)); top+=smoothstep(13.,21.,side)*smoothstep(.56,.86,hp)*(2.4+rounds(q,8.,s+17.)*.62);
   // Far out to the sides they pile up into towers.
-  float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1);
+  float tw=vn(vec2(q*.012+7.,row*.045)); top+=smoothstep(26.,80.,side)*smoothstep(.48,.88,tw)*(17.+rounds(q,17.,s+9.)*1.1)*(uClear[3].x<-1e5?.4:1.); // on a page of its own they leave the mountain free
   // They bank up softly at both sides of a tower. The river before it stays open, and has the tower standing in it upside down.
   float shore=smoothstep(10.,14.,side);
   for(int n=0;n<4;n++){ vec4 c=uClear[n]; c.w*=shore; float ds=-z-c.z; float bank=(-1.05+rounds(q,5.2,s+3.)*.52+b*.30)*1.; top=mix(top,max(top,bank),c.w*smoothstep(-15.,-8.,ds)*smoothstep(9.,2.,ds)*smoothstep(24.,13.,side));
