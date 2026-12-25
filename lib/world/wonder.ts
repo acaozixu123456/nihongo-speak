@@ -9,7 +9,7 @@ import { COMMON, DRIFT_FRAG, HAZE, PAL_N } from "./glsl";
 import { Mesher, rgb, rng, STILL, type P3, type RGB } from "./kit";
 import type { Band } from "./band";
 
-export type WonderName = "flock" | "lanterns" | "koi" | "storm" | "stars" | "still" | "fire";
+export type WonderName = "flock" | "lanterns" | "koi" | "storm" | "stars" | "still";
 
 // What it needs of the world round it.
 export type Around = {

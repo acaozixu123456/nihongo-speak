@@ -61,6 +61,7 @@ export class Doors {
     this.mesh.visible = false;
     this.s = 1e9;
     this.e.u.uDoor.value = 1e9;
+    this.e.u.uFlood.value = 0;
   }
 }
 export type Art = "natsu" | "aki" | "fuyu" | "ten" | "asa" | "haru";

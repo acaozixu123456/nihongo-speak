@@ -4,7 +4,7 @@
 // that storey's paper window, down the hall behind it and out at the back.
 import * as THREE from "three";
 import type { Key, Pane } from "@/lib/verbs-model";
-import { DEEP, COMMON, HAZE, TOWER_VERT, WINDOW_FRAG, WINDOW_VERT, wayD, wayX } from "./glsl";
+import { DEEP, COMMON, HAZE, NOD, TOWER_VERT, WINDOW_FRAG, WINDOW_VERT, wayD, wayX } from "./glsl";
 import type { Engine } from "./engine";
 import { ALL, FIVE, GATE, paneW, PARTS, THREE_, type Made, type Storey } from "./forms";
 import { toGeo } from "./geo";
@@ -94,6 +94,10 @@ export class Rack {
   span = { left: -12.4, right: 11, top: 26.6, win: 22 }; // how much of the picture they need, in metres where the rack stands; win: up to the top of the highest window
   protected parts = {} as Record<Part, THREE.Group>;
   private of = "";
+  protected nod = { value: 0 };
+  // As it comes up it bows, and then raises its head.
+  polite = false;
+  private stood = 0;
   private fall = 0;
   private sunk = 0; // the second high one, on its way down
   private quick = 1;
@@ -108,7 +112,7 @@ export class Rack {
     this.tex.generateMipmaps = true;
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
-    const own = { uRack: this.pos, uTurn: this.turn, uRise: this.rise, uFloor: this.floors, uLamp: this.lamp };
+    const own = { uRack: this.pos, uTurn: this.turn, uRise: this.rise, uNod: this.nod, uFloor: this.floors, uLamp: this.lamp };
     this.mats = this.spots.map((uAt) => {
       const m = e.paper({ ...own, uAt });
       m.vertexShader = COMMON + TOWER_VERT;
@@ -212,6 +216,8 @@ export class Rack {
     this.rise.value = 0;
     this.quick = o.quick ? 3.3 : 1;
     this.fall = this.sunk = 0;
+    this.polite = false;
+    this.stood = 0;
     const z = -s, a = Math.atan(wayD(z)) + this.phi;
     this.at.set(wayX(z), 0, z);
     this.base = 0;
@@ -260,8 +266,8 @@ export class Rack {
       g.clip();
       g.translate(x, y);
       // What goes is written pale, and struck through in red, which is the second colour of the picture.
-      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = (two ? 176 : 226) * (this.slim < 1 ? 0.88 : 1);
-      g.scale((two ? 0.71 : 1) / Math.max(0.8, this.slim), -1); // the picture is laid in bottom up; two kana stand narrow side by side
+      const cut = t[0] === "−", w1 = cut ? t.slice(1) : t, two = w1.length > 1, fs = (two ? 122 : 226) * (this.slim < 1 ? 0.88 : 1);
+      g.scale(1 / Math.max(0.8, this.slim), -1); // the picture is laid in bottom up; two kana are smaller, side by side, and not squeezed
       g.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`;
       g.fillStyle = cut ? "#e40000" : "#f00";
       g.fillText(w1, 0, fs * 0.04);
@@ -341,6 +347,9 @@ export class Rack {
       this.rise.value = Math.min(this.rise.value, 1 - this.fall);
       if (this.fall >= 1) return this.hide();
     } else this.rise.value = Math.min(1, this.rise.value + dt * 0.85 * this.quick);
+    this.stood += dt * (this.quick > 1 ? 2 : 1);
+    const u = Math.min(1, Math.max(0, (this.stood - 0.7) / 0.65));
+    this.nod.value = this.polite && !this.fall ? 1.15 * (1 - u * u * (3 - 2 * u)) : 0;
     if (this.sunk > 0 && this.sunk < 1) {
       this.sunk = Math.min(1, this.sunk + dt / 1.5);
       this.spots[2].value.w = this.sunk ** 2.2 * DEEP;
@@ -362,8 +371,8 @@ export class Rack {
   }
 }
 const TOWER_HALO = /* glsl */ `
-in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise, uLamp; out vec2 vQ; out vec3 vC; out vec3 vW;
-void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; l.y*=1.+uRack.w; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
+in vec4 at; in vec4 tint; uniform vec3 uCam; uniform vec4 uRack, uAt; uniform vec2 uTurn; uniform float uRise, uLamp, uNod; out vec2 vQ; out vec3 vC; out vec3 vW;
+void main(){ vec3 l=at.xyz; l.xz+=uAt.xy; ${NOD("uAt.y")} l.xz=mat2(uTurn.x,-uTurn.y,uTurn.y,uTurn.x)*l.xz; l.y*=1.+uRack.w; vec3 q=l+uRack.xyz; q.y-=uAt.w; float on=smoothstep(.75,1.,uRise*1.9-at.y*.034); vQ=position.xy; vW=q;
   vC=tint.rgb*on*uLamp*(.92+.08*sin(uT*6.+at.x*4.+at.y)); vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; v.xy+=position.xy*at.w*(1.+uRack.w)*(1.+d*.006)*step(.01,on); v.z+=.4; gl_Position=projectionMatrix*v; vC*=smoothstep(1.5,7.,d); }`;
 const HALO_IN = /* glsl */ `
 in vec2 vQ; in vec3 vC; in vec3 vW; out vec4 o; uniform float uClip;

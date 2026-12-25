@@ -241,7 +241,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
   async function through(key: Key, o: { grade: Grade; fixed?: boolean }, said?: Promise<void>) {
     const on = !said && !o.fixed && o.grade === "fast" && (streak + 1) % 5 ? peek() : null;
     if (on) {
-      const t = flight.right(key, { ...o, swift: true, secs: 0.6 });
+      const t = flight.right(key, { ...o, form: ask.form, swift: true, secs: 0.6 });
       void wait(140).then(() => (gone.current ? undefined : sayText(playKey(v, ask.tail, key).src)));
       await wait(t * 1000 + 70);
       if (gone.current) return;
@@ -255,7 +255,7 @@ export default function Ask({ id, card, run: streak, peek, voice, flight, hand, 
     const text = spoken(ask), grand = (streak + 1) % 5 === 0, runs = !grand && !said && !o.fixed && o.grade === "fine", least = runs ? 900 : grand ? 2000 : streak < 3 ? 1750 : streak < 7 ? 1450 : 1200, secsOf = said ? 1.6 : Math.max(1.3, Math.min(3.2, 0.1 + text.length / 7.5));
     const s = playKey(v, ask.tail, key), head = [...s.ja].length - s.hit.length - s.tail.length;
     flight.tow([...s.ja.replace(/[、。…！？\s]/g, "")].map((ch, i) => ({ ch, part: i < head ? 0 : 1 })), head);
-    const t = flight.right(key, { ...o, secs: secsOf });
+    const t = flight.right(key, { ...o, form: ask.form, secs: secsOf });
     // It is read out from the first beat of the flight: the crane goes through the paper to it.
     let over = false, posed = false;
     void (said ?? wait(260).then(() => (gone.current ? undefined : hearIt()))).then(() => (over = true));

@@ -9,7 +9,7 @@ export type Light = {
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
-export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake";
+export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake" | "shiro";
 
 // Angle round (0 = straight ahead, right is plus) and up, in degrees.
 const dir = (az: number, el: number): P3 => {
@@ -73,6 +73,13 @@ export const LIGHTS: Record<Season, Light> = {
     sun: dir(2, 9.6), r: 0.19, disc: [0xffe6c8, 0.98], moon: 0.8, cLit: [0xffb49c, 0.95], cOp: 0.8, cDrk: [0x6c5aa6, 0.6], cSize: 1.0,
     sky: [0x8c90e4, 0.46], haze: 0.0026, gnd: [0x7a5a88, 0.3], key: [0xffd8cc, 0.7], rim: 1.1, deep: [0x1c2458, 0.6], mirror: 0.4, lamp: [0xffa850, 1.0],
     exp: 1.0, sat: 1.12, bloom: 0.48, hazeH: 0.016, glowK: 2.4, halo: 0.75, wave: 0.8,
+  },
+  // And after the night: a white morning, the sun small and pale behind the mist.
+  shiro: {
+    zen: [0x6cb0ec, 0.95], stars: 0, mid: [0xf4d0c4, 0.9], milky: 0, low: [0xffe6c4, 1.0], clouds: 0.4, glow: [0xffcf98, 0.34], tight: 9,
+    sun: dir(-6, 15), r: 0.045, disc: [0xfff4dc, 1.7], moon: false, cLit: [0xfff0e0, 0.95], cOp: 0.8, cDrk: [0xa8b4d0, 0.7], cSize: 1.0,
+    sky: [0xb0ccf0, 0.66], haze: 0.0042, gnd: [0xc8a89c, 0.38], key: [0xffdcb0, 1.0], rim: 0.9, deep: [0x3f86a4, 0.62], mirror: 0.36, lamp: [0xffb060, 0.5],
+    exp: 1.06, sat: 1.16, bloom: 0.34, hazeH: 0.02, glowK: 2.0, halo: 0.45, wave: 0.7,
   },
   // The blue hour, for the first page.
   yoi: {
