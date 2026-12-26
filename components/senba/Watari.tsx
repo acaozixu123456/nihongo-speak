@@ -5,7 +5,7 @@ import { jstToday, plain, type Src } from "@/lib/kintsugi-model";
 import { VERB_LIST, freely, type FormId, type Shape, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import { STANDS, hopsOf, inBits, plotsOf } from "@/lib/verbs-isles";
 import { FORM_IDS, hearAny, sayText, shapeOf, warmSay } from "@/lib/client/verbs";
-import { LEGS, stopAt, threeOf, tripWay, type Stop } from "@/lib/client/verbs-trip";
+import { LEGS, passing, stopAt, threeOf, tripWay, type Stop } from "@/lib/client/verbs-trip";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz } from "@/lib/client/fx";
@@ -25,7 +25,7 @@ const SEEN = "nihongo-speak:senba-trip";
 const STUCK = 7000; // ms after which most of both is there to be read
 
 export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAgain }: {
-  p: VerbsProgress; flight: Flight | null; onBack: () => void; onSaid: (v: Verb, f: FormId, clean: boolean) => void; onMiss: (v: Verb, f: FormId) => void; onEnd: (ms: number, by: FormId[]) => void; onAgain: () => void;
+  p: VerbsProgress; flight: Flight | null; onBack: () => void; onSaid: (v: Verb, f: FormId, clean: boolean) => void; onMiss: (v: Verb, f: FormId) => void; onEnd: (ms: number | null, by: FormId[]) => void; onAgain: () => void;
 }) {
   const [way] = useState<Verb[]>(() => tripWay(p));
   const [now, setNow] = useState<Stop | null>(() => stopAt(p, way, 0, [], [])); // which verb it is about
@@ -39,7 +39,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
   const [end, setEnd] = useState<{ ms: number; best: boolean; old?: number; by: FormId[]; ever: FormId[]; fresh: FormId[] } | null>(null);
   const [first, setFirst] = useState(false), [over, setOver] = useState(false);
   const mic = useRef<Ear | null>(null), pill = useRef<HTMLButtonElement>(null), tabi = useRef<Tabi | null>(null);
-  const r = useRef({ at: now, from: 0, by: [] as FormId[], left: [] as FormId[], peeked: false, to: 0, over: false, card: false, gone: false, missed: new Set<string>() });
+  const r = useRef({ at: now, next: [] as Stop[], from: 0, by: [] as FormId[], left: [] as FormId[], peeked: false, to: 0, over: false, card: false, gone: false, missed: new Set<string>() });
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const later = (ms: number, f: () => void, of = "all") => (timers.current[of] ??= []).push(setTimeout(f, ms));
   const drop = (...of: string[]) => (of.length ? of : Object.keys(timers.current)).forEach((k) => (timers.current[k]?.forEach(clearTimeout), (timers.current[k] = [])));
@@ -64,6 +64,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
       t.gunto.signs = false;
       size();
       t.offer(0, now!.two);
+      t.asked = 1;
       t.onLand = (n) => {
         if (n < LEGS) return;
         w.over = true;
@@ -72,6 +73,8 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
         later(900, () => (size(), t.finish()));
         later(11600, () => close.current());
       };
+      // Too late for that one: it is told, as if one had asked for it.
+      t.onLate = () => late.current();
       setReady(true);
     });
     warmSay(now!.two.map((f) => shapeOf(now!.v, f).src));
@@ -88,11 +91,28 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flight]);
 
+  // What is asked next: on the way over two islands the verb of the second, else whatever waits at the next pier.
+  const onward = useRef<(ms: number, said?: number) => void>(() => {});
+  onward.current = (ms, said) => {
+    const w = r.current;
+    w.at = w.next.shift() ?? null;
+    w.peeked = false;
+    setOpen(null);
+    if (w.at) warmSay(w.at.two.map((x) => shapeOf(w.at!.v, x).src));
+    else shut();
+    drop("says");
+    setSays(null);
+    drop("next");
+    const go = () => (setTook(null), setFirst(false), setNow(w.at));
+    if (said !== undefined) setBeen((b) => [...b, said]);
+    if (ms) later(ms, go, "next");
+    else go();
+  };
   // ---- One of them is taken ----
   const take = (f: FormId, clean: boolean) => {
     const w = r.current, s = w.at, t = tabi.current;
     if (!s || !t) return;
-    const { n, v } = s, to = n + hopsOf(f);
+    const { n, v, air } = s, to = n + (air ? 1 : hopsOf(f));
     w.from ||= performance.now();
     if (f !== "dic") {
       onSaid(v, f, clean && !w.missed.has(`${n}${f}`));
@@ -101,23 +121,19 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
       mic.current?.mind(380);
       flight?.beat("gold", 0.4, 1 + 0.03 * n);
     }
-    w.left.push(...s.two.filter((x) => x !== f));
-    t.take(n, f);
-    w.at = to < LEGS ? stopAt(p, way, to, w.by, w.left) : null;
-    w.peeked = false;
+    if (air) f !== "dic" && t.also(n - 1);
+    else {
+      w.left.push(...s.two.filter((x) => x !== f));
+      t.take(n, f);
+      const then = to < LEGS ? stopAt(p, way, to, w.by, w.left) : null, by = passing(way, n, f);
+      if (then) t.offer(to, then.two);
+      w.next = [by, then].filter((x) => !!x);
+    }
     setTook(f);
-    setOpen(null);
-    if (w.at) {
-      const { v: next, two } = w.at;
-      t.offer(to, two);
-      warmSay(two.map((x) => shapeOf(next, x).src));
-    } else shut();
-    drop("says");
-    setSays(null);
     try {
       localStorage.setItem(SEEN, "1");
     } catch {}
-    later(520, () => (setTook(null), setFirst(false), setBeen((b) => [...b, n]), setNow(w.at)), "next");
+    onward.current(520, f === "dic" ? undefined : n);
   };
   const say = (x: Says, ms: number) => {
     drop("says");
@@ -127,24 +143,34 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
   // Whoever stands there and doesn't know: all of both but the one kana that matters.
   useEffect(() => {
     if (!ready || !now || took || first || open || says || out) return;
-    const id = setTimeout(() => ((r.current.peeked = true), setSays({ k: "gap" })), STUCK);
+    const id = setTimeout(() => ((r.current.peeked = true), setSays({ k: "gap" })), now.air ? STUCK / 2 : STUCK);
     return () => clearTimeout(id);
   }, [ready, now, took, first, open, says, out]);
+  // Up there the time nearly stands still for as long as it is asked, and quite as long as somebody is speaking.
+  useEffect(() => {
+    const t = tabi.current;
+    if (!t) return;
+    t.pace = now?.air && !took && says?.k !== "show" ? (out || open || ear === "voice" ? "hold" : "wait") : "go";
+    if (now) t.asked = now.n + 1;
+  }, [now, took, out, open, ear, says, ready]);
   // Not to be had: both are read, and a boat of paper comes for him all the same.
+  const late = useRef(() => {});
   const giveUp = () => {
     const w = r.current, s = w.at;
     if (!s || took || says?.k === "show") return;
     unlock();
+    w.peeked = true;
     s.two.forEach((f) => onMiss(s.v, f));
     setOpen(null);
     drop("says");
     setSays({ k: "show" });
     void sayText(shapeOf(s.v, s.two[0]).src).then(() => {
-      if (w.at === s && !w.gone) void sayText(shapeOf(s.v, s.two[1]).src);
+      if (s.two[1] && w.at === s && !w.gone) void sayText(shapeOf(s.v, s.two[1]).src);
     });
-    later(2300, () => w.at === s && take("dic", false), "says");
+    later(s.two[1] ? 2300 : 1500, () => w.at === s && take("dic", false), "says");
   };
 
+  late.current = giveUp;
   // ---- By ear ----
   const shut = () => {
     mic.current?.close();
@@ -233,9 +259,9 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     w.card = true;
     drop();
     if (tabi.current) (tabi.current.gunto.lift = innerWidth > innerHeight ? 0.04 : 0.14), tabi.current.finish();
-    const ms = Math.round(w.to - w.from), had = inBits(p.rides ?? 0), best = !!p.sail && ms < p.sail;
+    const ms = Math.round(w.to - w.from), had = inBits(p.rides ?? 0), whole = w.by.length === LEGS, best = whole && !!p.sail && ms < p.sail;
     setEnd({ ms, best, old: p.sail, by: w.by, ever: [...new Set([...had, ...w.by])], fresh: w.by.filter((f, k) => !had.includes(f) && w.by.indexOf(f) === k) });
-    onEnd(ms, w.by);
+    onEnd(whole ? ms : null, w.by);
   };
   const live = ear !== "off" && ear !== "shut";
   const mend = says?.k === "mend" ? says : null, heard = live && says?.k === "else" ? says.src : null, told = first && !now?.n; // the very first time it says what is to be said
@@ -249,7 +275,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
         <div className={`trip${ready ? " on" : ""}${open ? " picks" : ""}`}>
           <button ref={pill} data-new={!live && told ? "" : undefined} className={`fw-say ${live ? (ear === "voice" ? "voice" : "live") : ear}${out ? " judge" : ""}`} onClick={listen}>
             <span><i /><i /><Mic size={24} /></span>
-            {heard ? <b className="heard kg-ja" lang="ja"><Tiles src={heard} /><em><Cross /></em></b> : ear === "shut" ? <b>麦克风没打开</b> : !live ? <b>开口说</b> : ear === "opening" ? <b>…</b> : ear === "none" ? <b>没听到</b> : <b>说一个</b>}
+            {heard ? <b className="heard kg-ja" lang="ja"><Tiles src={heard} /><em><Cross /></em></b> : ear === "shut" ? <b>麦克风没打开</b> : !live ? <b>开口说</b> : ear === "opening" ? <b>…</b> : ear === "none" ? <b>没听到</b> : <b>{now.two[1] ? "说一个" : "说出来"}</b>}
           </button>
           <div className="trip-word">
             <span key={now.v.id} className="kg-ja" lang="ja" style={{ "--n": plain(now.v.src).length } as React.CSSProperties}><Tiles src={now.v.src} /></span>
@@ -262,17 +288,17 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
               {open.of.map((s) => <button key={s.kana} className={open.no.includes(s.kana) ? "no" : took ? (s.kana === shapeOf(now.v, open.f).kana ? "ok" : "") : ""} onClick={() => pick(s)}><span className="kg-ja" lang="ja" style={{ "--n": Math.max(...open.of.map((x) => plain(now.v.cls === "k" ? x.kana : x.src).length)) } as React.CSSProperties}><Tiles src={now.v.cls === "k" ? s.kana : s.src} /></span>{open.no.includes(s.kana) && <Cross />}</button>)}
             </div>
           ) : (
-            <div className="trip-two" key={now.n}>
+            <div className={`trip-two${now.two[1] ? "" : " one"}`} key={now.n}>
               {now.two.map((f, k) => {
-                const mine = took === f, right = shapeOf(now.v, f), fix = mend?.f === f ? mend : null, show = mine || says?.k === "show", gap = !show && says?.k === "gap", n = { "--n": plain((fix && !fix.done ? fix.was : right.src)).length } as React.CSSProperties;
+                const mine = took === f, right = shapeOf(now.v, f), fix = mend?.f === f ? mend : null, show = mine || says?.k === "show", shown = show && !mine, gap = !show && says?.k === "gap", n = { "--n": plain((fix && !fix.done ? fix.was : right.src)).length } as React.CSSProperties;
                 return (
-                  <button key={f} data-form={f} className={`${k ? "r" : "l"}${mine ? " ok" : took ? " gone" : ""}${says?.k === "else" ? " here" : ""}${fix ? " fix" : ""}`} onClick={() => touch(f)}>
+                  <button key={f} data-form={f} className={`${k ? "r" : "l"}${mine ? " ok" : took ? " gone" : ""}${says?.k === "else" ? " here" : ""}${fix ? " fix" : ""}${shown ? " shown" : ""}`} onClick={() => touch(f)}>
                     <Ticket f={f} />
                     <span className={!show && (told || gap || fix) ? "told" : ""}>
-                      {!show && <b><FormName f={f} v={now.v} /></b>}
+                      {!show && !fix && <b><FormName f={f} v={now.v} /></b>}
                       {fix ? <span className="kg-ja" lang="ja" style={n}><Mend was={fix.was} now={right.src} done={fix.done} /></span> : gap ? <span className="kg-ja" lang="ja" style={n}><Gap s={right} /></span> : (show || told) && <span className="kg-ja" lang="ja" style={n}><Tiles src={right.src} /></span>}
                     </span>
-                    {hopsOf(f) > 1 && !mine && <i className="far" lang="zh-Hans">飞 2 座</i>}
+                    {hopsOf(f) > 1 && !mine && !now.air && <i className="far" lang="zh-Hans">飞 2 座</i>}
                     {mine && <Tick />}
                   </button>
                 );

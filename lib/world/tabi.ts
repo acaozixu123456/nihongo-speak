@@ -331,9 +331,10 @@ type Ride = {
   held?: (c: Ctx, h: Held) => void;
   wait: (c: Ctx) => void; // as it lies there
   eye?: (k: number) => Eye;
+  still?: { at: number; to: number; turn?: number; eye: (q: number) => Eye }; // where the time stands nearly still while the word of the second island is asked for, from where that is seen, a little way round it, and how far she turns to us for it
   sees?: (c: Ctx) => P3; // what the glass follows, where that isn't whoever goes
   wide?: number; // how far from the middle its lights lie
-  back?: [number, number, number?]; // how far one looks round on the way: all of one, and the head besides; and from when on
+  back?: [number, number, number?, ((k: number) => number)?]; // how far one looks round on the way: all of one, and the head besides; from when on; or how much of it at every moment
   dyes?: number; // when the island beside it takes on its colours, as a share of the way
   hear: (c: Ctx) => void;
 };
@@ -449,7 +450,7 @@ const gale = (c: Ctx, k: number): P3 => {
 };
 const pass: Ride = {
   secs: 4.6,
-  back: [1.15, 1.2],
+  back: [1.15, 1.2, 0, (k) => clamp(2.4 * Math.sin(2 * Math.PI * k), -1, 1) * (1 - soft(seg(k, 0.84, 0.95)))], // to that side on which one sees it, and that changes
   hear: (c) => { const i = part(c, 5); if (i >= 0) c.fx("gust", 0.42 - 0.05 * i, 0.9 + 0.12 * (i % 3)); },
   who: (c) => {
     const [x, y, z] = gale(c, c.k), w = Math.sin(Math.PI * c.k) ** 0.5, on = seg(c.k, 0, 0.05) * (1 - seg(c.k, 0.96, 1));
@@ -465,6 +466,8 @@ const pass: Ride = {
       s.put("brolly", x - 9 * c.away * c.out * (1 - q) + (c.lane(LEAP * 0.7)[0] + 2 * Math.sin(a) - x) * q, y + 2.3 + 5 * c.out + 4 * Math.min(1, c.after) * (1 - q) + 10 * q + 0.8 * Math.sin(a * 2.3), z + (LEAP * 0.7 + 2 * Math.cos(a) - z) * q, { s: 1.7 + 1.5 * q, c: RED, ry: c.after * 2 + a, rz: 0.4 * Math.sin(c.after + a), rx: 0.3 });
       return;
     }
+    // While she is still on her way through the air to it, it comes up from the planks to meet her hands.
+    if (t < 0.01 && c.lead > 0) { const q = soft(c.lead / EARLY), [x, y, z] = gale(c, ON), x0 = c.sd * BERTH; s.put("brolly", x0 + (x - x0) * q, DECK + 0.02 + (y + 1.62 - DECK) * q, -0.35 + (z + 0.6 + 0.35) * q, { s: 1.7, c: RED, rx: -0.697 + 0.9 * q, ry: 0.35 * (1 - q) }); }
     for (let i = 0; i < 11; i++) {
       const q = (t * 1.6 + i * 0.31) % 1, z = k * LEAP - 9 + 22 * q, [x] = lane(clamp(z, 0, LEAP));
       s.put("dash", x + 4.4 * osc(i * 0.37, 1), gale(c, k)[1] + 1.4 + 3.6 * osc(i * 0.61, 1), z, { ry: -1.5708, sx: 4 * Math.sin(Math.PI * q), s: 1.2 });
@@ -474,6 +477,7 @@ const pass: Ride = {
   wait: ({ s, now }) => void s.push(0, DECK + 0.02, -0.35, 1, 0.35 + 0.12 * osc(now, 0.23)).put("brolly", 0, 0, 0, { s: 1.7, c: RED, rx: -0.697 + 0.1 * Math.max(0, osc(now, 0.7)) }).pop(),
   // Two islands it comes by, one on each side: first the one is behind it, then the other.
   eye: (k) => ({ back: 14, up: 3.4, yaw: 0.85 * Math.sin(2 * Math.PI * k), high: 0.8, ahead: 4 }),
+  still: { at: 0.56, to: 0.68, eye: (q) => ({ back: 13.4, up: 2.8, yaw: -0.5 - 0.35 * q, high: 0.6, ahead: 4 }) },
 };
 
 // In a boat folded from a sheet of paper.
@@ -665,7 +669,7 @@ const vol: Ride = {
   hear: (c) => { const i = part(c, 5); if (i >= 0) (c.twang(TUNE[[2, 5, 7, 5, 8][i]], 0.45), c.fx("gust", 0.14, 1.3)); },
   who: (c) => {
     const z = from(1.4, 2.6, soft(c.k)), [x, ry] = c.lane(z), on = seg(c.k, 0.03, 0.08) * (1 - seg(c.k, 0.92, 0.96));
-    return { ...hop(c, [x + 0.72 * Math.cos(ry), DECK + lift(c.k), z - 0.72 * Math.sin(ry)], 0.07, 0.93), ry: ry - 0.55 * on, hy: -0.75 * on, hip: 0.4 * on, l: [0.13, -0.12, 0.42 + 0.12 * osc(c.t, 0.9)], r: [-0.13, -0.12, 0.42 + 0.12 * osc(c.t, 0.9, 0.5)], L: [0.52, 0.85, 0], R: [-0.4, 0.5, 0.1], eye: "happy", mouth: "open" };
+    return { ...hop(c, [x + 0.72 * Math.cos(ry), DECK + lift(c.k) + 0.13 * on, z - 0.72 * Math.sin(ry)], 0.07, 0.93), ry: ry - 0.55 * on, hy: -0.75 * on, hip: 0.4 * on, l: [0.13, -0.12, 0.42 + 0.12 * osc(c.t, 0.9)], r: [-0.13, -0.12, 0.42 + 0.12 * osc(c.t, 0.9, 0.5)], L: [0.52, 0.85, 0], R: [-0.4, 0.5, 0.1], eye: "happy", mouth: "open" };
   },
   draw: (c) => {
     if (c.after > 2) { const q = soft(seg(c.after, 2, 4)), a = c.now * 0.3; return flock(c, c.lane(LEAP / 2)[0] + 4 * Math.sin(a), 9 + 14 * (1 - q), LEAP / 2 + 3 * Math.cos(a), a + 1.5708, 2, q); }
@@ -715,7 +719,7 @@ const ren: Ride = {
       const wave = (q: number): P3 => [c.lane(q)[0] + 0.5 * Math.sin(q * 0.9), 0.09, q];
       s.beam("thread", wave(a), wave(b), 1.4);
     }
-    if (!c.after) for (let i = 0; i < 5; i++) { const q = (c.t * 0.5 + i / 5) % 1; s.put("note", x + 1 + 2.4 * q + 0.4 * osc(q, 1.3), 2 * BIG + 1.6 + 3.2 * q, z - 1.6 * q, { ry: Math.PI, s: 2.2 * Math.sin(Math.PI * q) }); }
+    if (!c.after) for (let i = 0; i < 5; i++) { const q = (c.t * 0.5 + i / 5) % 1; s.put("note", x + (1 + 2.4 * q + 0.4 * osc(q, 1.3)) * c.away, 2 * BIG + 1.6 + 3.2 * q, z - 1.6 * q, { ry: Math.PI, s: 2.2 * Math.sin(Math.PI * q) }); }
     if (c.k !== c.was && Math.floor(c.t * 6) !== Math.floor((c.t - (c.k - c.was) * 3.6) * 6)) c.wet(x, z, 1.1, 4);
   },
   wait: ({ s, now }) => void s.put("temari", 0, BIG - 0.3 + 0.08 * osc(now, 0.5), 2.2, { rx: 0.2 * osc(now, 0.2), ry: 0.5, rz: 0.3, s: BIG, c: RED }),
@@ -743,9 +747,9 @@ const imp: Ride = {
     const oh = seg(c.k, 0.16, 0.185) * (1 - seg(c.k, 0.24, 0.29)), sit = soft(seg(c.k, 0.23, 0.29)) * (1 - soft(seg(c.k, 0.57, 0.64))), back = Math.PI * soft(seg(c.k, 0.01, 0.09)) * (1 - soft(seg(c.k, 0.55, 0.69)));
     const arm = (e: number): P3 => [e * (0.3 + 0.35 * oh + 0.12 * sit), 0.7 + 0.35 * Math.max(g, oh) + 0.1 * sit + 0.5 * flap * sit * e, 0.42 - 0.2 * g - 0.3 * oh + 0.16 * sit];
     return {
-      x, y: DECK + (y - DECK + 0.3 - 0.55 * g) * on * (1 - seg(c.k, 0.93, 1)) + 1.0 * Math.sin(Math.PI * seg(c.k, 0.165, 0.25)), z: z - (0.2 + 2.5 * g) + 0.35 * sit,
-      ry: Math.atan2(n[0] - x, Math.max(0.4, n[2] - z)) * 0.8 * g + back, rx: 1.28 * g - 0.26 * sit, hx: -0.85 * g - 0.25 * oh + 0.16 * sit, hip: 0.36 * sit, L: arm(1), R: arm(-1),
-      l: [0.12 + 0.06 * sit, 0.02 + 0.2 * sit + flap * sit, flap * g + 0.5 * sit], r: [-0.12 - 0.06 * sit, 0.02 + 0.2 * sit - flap * sit, -flap * g + 0.5 * sit],
+      x, y: DECK + (y - DECK + 0.3 - 0.06 * g) * on * (1 - seg(c.k, 0.93, 1)) + 1.0 * Math.sin(Math.PI * seg(c.k, 0.165, 0.25)), z: z - 0.2 * (1 - g) + 0.35 * sit,
+      ry: Math.atan2(n[0] - x, Math.max(0.4, n[2] - z)) * 0.8 * g + back + 0.75 * g * c.away, hy: -0.6 * g * c.away, lean: 0.34 * g, rx: 0.1 * g - 0.26 * sit, hx: -0.12 * g - 0.25 * oh + 0.16 * sit, hip: 0.36 * sit + 0.1 * g, rz: 0.12 * g * osc(c.t, 0.8), L: arm(1), R: arm(-1),
+      l: [0.12 + 0.06 * sit, 0.02 + 0.2 * sit + flap * sit, 0.34 * g + 0.5 * sit], r: [-0.12 - 0.06 * sit, 0.02 + 0.2 * sit - flap * sit, -0.34 * g + 0.5 * sit],
       eye: c.k < 0.06 ? "dot" : c.k < 0.62 ? "wide" : "tight", mouth: c.k < 0.06 ? "flat" : c.k < 0.23 ? "o" : "shout",
     };
   },
@@ -780,11 +784,11 @@ const imp: Ride = {
 };
 
 // She has herself drawn by somebody who would sooner not: a carp, that has to leap when the fan says so, over a whole island.
-const LEAPS = [0, 0.17, 0.33, 0.71, 0.86, 1]; // where each begins, as a share of the way
+const LEAPS = [0, 0.17, 0.33, 0.71, 0.84, 0.945, 1], CALM = LEAPS.length - 2; // where each begins, as a share of the way; the last bit before the landing is swum
 // Which leap that is, and how far into it.
 const leapAt = (u: number): [number, number] => { const q = clamp(u, 0, 1 - 1e-6), i = LEAPS.findLastIndex((a) => q >= a); return [i, (q - LEAPS[i]) / (LEAPS[i + 1] - LEAPS[i])]; };
 // Where on the way, how high there, and how steeply up; the third leap is the great one.
-const vault = (z: number) => { const [i, q] = leapAt(z / LEAP), H = i === 2 ? 11.5 : 4.4; return { y: H * Math.sin(Math.PI * q), up: Math.atan((Math.PI * H * Math.cos(Math.PI * q)) / ((LEAPS[i + 1] - LEAPS[i]) * LEAP)) }; };
+const vault = (z: number) => { const [i, q] = leapAt(z / LEAP), H = i === CALM ? 0 : i === 2 ? 11.5 : 4.4; return { y: H * Math.sin(Math.PI * q), up: Math.atan((Math.PI * H * Math.cos(Math.PI * q)) / ((LEAPS[i + 1] - LEAPS[i]) * LEAP)) }; };
 const TOW = 6.4;
 // It never swims right before the tub, but to the side of it that one sees, and changes over in the great leap.
 const beside = (k: number) => -3 * soft(seg(k, 0.02, 0.16)) + 6 * soft(seg(k, 0.48, 0.66));
@@ -795,7 +799,8 @@ const fishAt = (c: Ctx, k: number) => {
   const off = beside(k), lean = Math.atan((beside(k + 0.02) - off) / (0.02 * LEAP));
   return { x: x + (off + 8 * by) * c.away, y: v.y - 1.15, z: z - 5 * by, ry: ry + (1.3 * by + lean * (1 - by)) * c.away + 2.6 * ask * -c.away, up: v.up * (1 - by) * (1 - ask) };
 };
-const tubAt = (k: number) => 3.3 + (LEAP - 5.5) * (0.3 * soft(k) + 0.7 * k);
+// From one landing to just before the next: it is she who jumps over, not the tub.
+const tubAt = (k: number) => 3.3 + (LEAP - 6.7) * (0.3 * soft(k) + 0.7 * k);
 const rope = (c: Ctx, a: P3, b: P3, sag: number) => { const n = 7, p = (q: number): P3 => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q - sag * 4 * q * (1 - q), a[2] + (b[2] - a[2]) * q]; for (let i = 0; i < n; i++) c.s.beam("thread", p(i / n), p((i + 1) / n), 0.85); };
 // The tub, the fish and what ties them. What the fish thinks of it hangs over its head.
 const turned = (p: P3, ry: number, rx: number, a: P3): P3 => { const y = a[1] * Math.cos(rx) - a[2] * Math.sin(rx), z = a[1] * Math.sin(rx) + a[2] * Math.cos(rx); return [p[0] + a[0] * Math.cos(ry) + z * Math.sin(ry), p[1] + y, p[2] - a[0] * Math.sin(ry) + z * Math.cos(ry)]; };
@@ -813,7 +818,7 @@ const tubOf = (c: Ctx, k: number): [P3, number, number] => {
 const caus: Ride = {
   secs: 5.2,
   back: [0.4, 1.0],
-  hear: (c) => { const q = (k: number) => { const [i, e] = leapAt(tubAt(k) / LEAP); return i * 2 + (e > 0.12 ? 1 : 0) + (e > 0.88 ? 1 : 0); }; if (c.k !== c.was && q(c.k) > q(c.was)) c.fx("splash", 0.34, 0.85 + 0.1 * (q(c.k) % 2)); if (hit(c, 0.02)) c.fx("clang", 0.25, 1.6); },
+  hear: (c) => { const q = (k: number) => { const [i, e] = leapAt(tubAt(k) / LEAP); return i * 2 + (i < CALM && e > 0.12 ? 1 : 0) + (i < CALM && e > 0.88 ? 1 : 0); }; if (c.k !== c.was && q(c.k) > q(c.was)) c.fx("splash", 0.34, 0.85 + 0.1 * (q(c.k) % 2)); if (hit(c, 0.02)) c.fx("clang", 0.25, 1.6); },
   who: (c) => {
     const [p, ry, rx] = tubOf(c, c.k), on = seg(c.k, 0, 0.05) * (1 - seg(c.k, 0.95, 1)), v = vault(tubAt(c.k)), air = seg(v.y, 1.5, 4), end = seg(c.k, 0.95, 1), whip = Math.max(0, osc(c.t, 1.05));
     // At the top of it there is nothing under the feet for a moment.
@@ -837,7 +842,7 @@ const caus: Ride = {
     if (b[0][1] > 0.6 !== a[0][1] > 0.6) c.wet(b[0][0], b[0][2], 2, 22);
     if (b[0][1] < 0.6 && Math.floor(c.t * 8) !== Math.floor((c.t - (c.k - c.was) * 5.2) * 8)) c.wet(b[0][0], b[0][2] - 1.2, 1, 5);
     // Where it went in and out there are rings of drops that hang on the way.
-    for (let i = 0; i < LEAPS.length - 1; i++) for (const e of [0, 1]) {
+    for (let i = 0; i < CALM; i++) for (const e of [0, 1]) {
       const z = (LEAPS[i] + (LEAPS[i + 1] - LEAPS[i]) * (0.08 + 0.84 * e)) * LEAP, q = (f.z - z) / 5;
       if (q > 0 && q < 1 && (z < REACH - 1 || z > GAP + 2)) s_crown(c, z, q, i + e);
     }
@@ -846,6 +851,8 @@ const caus: Ride = {
   // Between the two of them.
   sees: (c) => { const [p] = tubOf(c, c.k), f = fishAt(c, c.k), q = 0.42 * soft(seg(c.k, 0.02, 0.14)) * (1 - soft(seg(c.k, 0.8, 0.96))); return [p[0] + (f.x - p[0]) * q, p[1] + (f.y - p[1]) * q, p[2] + (f.z - p[2]) * q]; },
   eye: (k) => ({ back: 19, up: 3.2, yaw: 0.85 * Math.sin(2 * Math.PI * k), high: 1.8, ahead: 4 }),
+  // The fish well ahead of her and the rope tight.
+  still: { at: 0.395, to: 0.435, turn: 2.5, eye: (q) => ({ back: 16, up: 2.4, yaw: -0.3 + 0.26 * q, high: 1.4, ahead: 4 }) },
 };
 const s_crown = (c: Ctx, z: number, q: number, i: number) => void c.s.put("crown", c.lane(z)[0], -0.1, z, { s: 0.8 + 1.5 * out(q), sy: (2.1 * Math.sin(Math.PI * q ** 0.8)) / (0.8 + 1.5 * out(q)), ry: i });
 
@@ -858,14 +865,16 @@ export const RIDES: Record<FormId, Ride> = { dic, masu, te, ta, nai, tai, pot, v
 export type Sounds = { fx: (name: string, k: number, rate?: number, wait?: number) => void; twang: (midi: number, k: number) => void; light: (to: "shima" | "yoi" | "hanabi", T: number) => void };
 const EARLY = 0.45, UNDER = new Set<FormId>(["te", "nai", "ta", "masu", "vol", "pass"]); // under a beam, a roof, wings: one has to come in low and from behind
 const ON = 0.06; // so much of the way is behind one as soon as one sits
+const WAIT = 10; // so many secs one has for the word of the second island
 const FLY = 2.3; // so long he is glad to be there, before the glass goes up
 // When, how far to the right of the market, how high, how far along the way (of 1), how big, which colour. All go up before the
 // dark side of the mountain: there one sees all of each, and none stands before the moon. Before the snow only gold and red burn.
 const SHOW: [number, number, number, number, number, number][] = [[2.6, 24, 60, 1.02, 21, 6], [3.1, 42, 66, 1.04, 17, 2], [3.8, 6, 64, 1.03, 24, 5], [4.5, 36, 50, 0.98, 17, 4], [4.8, 14, 68, 1.05, 19, 6], [5.5, 42, 58, 1, 18, 3], [6.1, 22, 62, 1.04, 25, 5], [6.6, 2, 54, 1, 18, 6]];
+const RING = 11.6; // the lanterns round an island at the end: how far from its middle
 const HOME = 5.2; // and so long the way back over everything takes
 const RUN = HOME + 0.3, RUNS = 2.6; // a light runs along all of the way: when, and for how long
 const THROWN: Record<FormId, "roll" | "glide" | "twirl" | "stride"> = { ren: "roll", tai: "roll", caus: "roll", pot: "glide", pass: "glide", imp: "glide", masu: "twirl", dic: "twirl", vol: "twirl", te: "stride", ta: "stride", nai: "stride", ba: "stride" };
-type Leg = { two: [FormId, FormId] | null; went: FormId | null; sd: 1 | -1; k: number; was: number; t: number; after: number; open: number; since: number; left: boolean; gone: number; dyed: number; lead: number }; // lead: for so long it had been opening before anybody came aboard; dyed: how many of the islands it passes have their colours; left: it goes on by itself, and has for so long
+type Leg = { two: FormId[] | null; both: boolean; went: FormId | null; sd: 1 | -1; k: number; was: number; t: number; after: number; open: number; since: number; left: boolean; gone: number; dyed: number; lead: number }; // both: of the two islands it passes the word of the second has been said as well; lead: for so long it had been opening before anybody came aboard; dyed: how many of the islands it passes have their colours; left: it goes on by itself, and has for so long
 export class Tabi {
   readonly gunto: Gunto;
   private co: Company;
@@ -903,7 +912,7 @@ export class Tabi {
     this.gunto.list[0].dye.z = 99;
     this.gunto.glass = (dt, P, L) => this.glass(dt, P, L);
     this.pier = lane.map((p, i) => ({ x: mid(i) + sideOf(i) * SIDE, z: p.z - AHEAD }));
-    this.legs = plots.slice(1).map(() => ({ two: null, went: null, sd: 1, k: 0, was: 0, t: 0, after: 0, open: 0, since: 0, left: false, gone: 0, dyed: 0, lead: 0 }));
+    this.legs = plots.slice(1).map(() => ({ two: null, both: false, went: null, sd: 1, k: 0, was: 0, t: 0, after: 0, open: 0, since: 0, left: false, gone: 0, dyed: 0, lead: 0 }));
     this.co = new Company(e, SHAPES, 22);
     this.s = new Show(this.co);
     this.look = castOf("行く")[0];
@@ -911,9 +920,18 @@ export class Tabi {
     this.gunto.group.add(this.co.group, this.birds.mesh);
   }
   // ---- What is asked and what is said ----
-  offer(i: number, two: [FormId, FormId]) {
+  offer(i: number, two: FormId[]) {
     this.legs[i].two = two;
   }
+  // On the way over two islands the word of the second one has been said, too.
+  also(i: number) {
+    this.legs[i].both = true;
+  }
+  pace: "go" | "wait" | "hold" = "go"; // up there while it is asked for: the time nearly stands still, and does so quite while somebody is speaking
+  onLate: (() => void) | null = null; // and has gone by without a word
+  asked = 99; // the island whose word is asked for: those after it don't show their flags yet, or one would read the wrong one
+  readonly rides = RIDES;
+  private lag = 0; // how much of the standing still one has got into
   take(i: number, f: FormId) {
     const l = this.legs[i];
     if (!l || l.went || !l.two) return;
@@ -1010,15 +1028,23 @@ export class Tabi {
       this.e.lens.fade = Math.max(this.white * 0.75, 0);
       this.e.lens.fadeC.setRGB(1, 0.98, 0.94);
     }
+    // While colours spread all else is a little darker for a moment.
+    if (this.held > 0) {
+      this.held = Math.max(0, this.held - dt / 0.85);
+      this.e.lens.exp = 1 - 0.3 * Math.sin(Math.PI * clamp(this.held, 0, 1) ** 1.6);
+    }
+    this.gunto.shown = this.fin ? 99 : this.asked;
     this.gunto.step(dt);
   }
+  private held = 0;
   private going(dt: number) {
     for (const [i, l] of this.legs.entries()) {
       const far = l.went ? hopsOf(l.went) : 0;
-      if (l.dyed < far && (l.left || (this.riding && i === this.i && l.k * far > (RIDES[l.went!].dyes ?? 0.2) + l.dyed))) {
-        // The word has been said: its island takes on its colours as one comes by, and what was said stands there too. Whoever goes far wakes the next one as well.
+      if (l.dyed < (l.went === "dic" ? 0 : l.both ? far : Math.min(far, 1)) && (l.left || (this.riding && i === this.i && l.k * far > (RIDES[l.went!].dyes ?? 0.2) + 0.75 * l.dyed))) {
+        // The word has been said: its island takes on its colours as one comes by, and what was said stands there too. One that nobody said stays white.
         this.gunto.dye(i + ++l.dyed);
-        if (l.dyed < 2 && STANDS.has(l.went!)) this.gunto.grow(i + 1, [l.went!], true);
+        this.held = 1;
+        if (STANDS.has(l.went!)) this.gunto.grow(i + l.dyed, [l.went!], true);
       }
       l.was = l.k;
       if (l.left) l.gone += dt;
@@ -1037,6 +1063,11 @@ export class Tabi {
     if (this.fly) return this.flight(dt);
     if (this.riding) {
       const r = RIDES[l.went!], n = this.next(this.i);
+      // While it is asked for the word of the second island, the time nearly stands still before it.
+      const S = r.still, ask = S && this.pace !== "go";
+      this.lag = near(this.lag, ask && l.k > S.at - 0.05 ? 1 : 0, ask ? 6 : 9, dt);
+      if (S) dt *= 1 + (((S.to - S.at) * r.secs) / WAIT / (this.pace === "hold" ? 8 : 1) - 1) * this.lag;
+      if (ask && l.k >= S.to && this.pace === "wait") (this.pace = "go"), this.onLate?.();
       // Whoever has said the next one already doesn't wait to be there: off this, and through the air onto that.
       if (this.legs[n]?.went && l.t > (ahead > 1 ? 0.55 : 0.95) && l.k > (FAR.has(l.went!) ? 0.56 : 0) && l.k < 0.9) return this.jump(n);
       l.t += dt;
@@ -1119,18 +1150,21 @@ export class Tabi {
   private aloft(): Partial<Pose> {
     const f = this.fly!, q = clamp(f.t / f.T, 0, 1), to = this.aboard(this.i), b: P3 = [to.x!, to.y!, to.z!], a = f.from, e = 0.5 * q + 0.5 * soft(q), how = THROWN[f.off];
     const v = UNDER.has(this.legs[this.i].went!) ? Math.min(1, q / 0.8) : q;
-    const x = a[0] + (b[0] - a[0]) * e, z = a[2] + (b[2] - a[2]) * e, y = a[1] + (b[1] - a[1]) * (0.5 * v + 0.5 * soft(v)) + ((how === "roll" ? 4.4 : how === "stride" ? 2.4 : 3.4) + 0.12 * Math.hypot(a[0] - b[0], a[2] - b[2])) * 4 * v * (1 - v);
-    const way = Math.atan2(b[0] - a[0], b[2] - a[2]), open = seg(q, 0.74, 0.95), up = Math.sin(Math.PI * q), us = sideOf(this.i + 1) * soft(seg(q, 0.02, 0.22)) * (1 - soft(seg(q, 0.72, 0.98))), arms = 0.3 + 0.35 * open;
+    const x = a[0] + (b[0] - a[0]) * e, z = a[2] + (b[2] - a[2]) * e;
+    const y0 = a[1] + (b[1] - a[1]) * (0.5 * v + 0.5 * soft(v)) + ((how === "roll" ? 4.4 : how === "stride" ? 2.4 : 3.4) + 0.12 * Math.hypot(a[0] - b[0], a[2] - b[2])) * 4 * v * (1 - v);
+    // Over the planks, not through them.
+    const over = soft(seg(z, -LONG - 2.5, -LONG)) * (1 - soft(seg(z, 0.2, 1.6))), y = Math.max(y0, y0 + (DECK + 0.3 - y0) * over);
+    const way = Math.atan2(b[0] - a[0], b[2] - a[2]), up = Math.sin(Math.PI * q), face = Math.atan2(this.pier[this.i].x - this.P.x - x, this.pier[this.i].z - this.P.z - z), d = Math.atan2(Math.sin(face - way), Math.cos(face - way)), us = clamp(d, -2.6, 2.6) * soft(seg(q, 0.02, 0.22)) * (1 - soft(seg(q, 0.72, 0.98))); // us: how far round it is to who looks on
     if (how === "glide") {
       // Head first, arms wide, and upright again just before.
       const flat = soft(seg(q, 0.04, 0.26)) * (1 - soft(seg(q, 0.62, 0.92))), c = 0.72 * SIZE, rx = 1.25 * flat;
-      return { x: x - c * Math.sin(rx) * Math.sin(way), y: y + c * (1 - Math.cos(rx)), z: z - c * Math.sin(rx) * Math.cos(way), ry: way + 0.7 * us, hy: 0.9 * us, rx, hx: -0.6 * flat, rz: 0.25 * Math.sin(q * 9) * flat, l: [0.12, 0, -0.1 * flat], r: [-0.12, 0, -0.1 * flat], L: [0.72, 0.86, 0.05], R: [-0.72, 0.86, 0.05], eye: "happy", mouth: "open" };
+      return { x: x - c * Math.sin(rx) * Math.sin(way), y: y + c * (1 - Math.cos(rx)), z: z - c * Math.sin(rx) * Math.cos(way), ry: way + 0.34 * us, hy: 0.42 * us, rx, hx: -0.6 * flat, rz: 0.25 * Math.sin(q * 9) * flat, l: [0.12, 0, -0.1 * flat], r: [-0.12, 0, -0.1 * flat], L: [0.72, 0.86, 0.05], R: [-0.72, 0.86, 0.05], eye: "happy", mouth: "open" };
     }
     if (how === "twirl") return { x, y, z, ry: way + 6.283 * soft(seg(q, 0.05, 0.85)), l: [0.14 + 0.26 * up, 0.12 * up, 0], r: [-0.14 - 0.26 * up, 0.12 * up, 0], L: [0.5, 0.95 + 0.1 * up, 0.05], R: [-0.5, 0.95 + 0.1 * up, 0.05], eye: "happy", mouth: "open" };
-    if (how === "stride") return { x, y, z, ry: way + 0.95 * us, hy: 0.95 * us, lean: 0.16 * up, l: [0.12, 0.2 * up, 0.62 * up], r: [-0.12, 0.26 * up, -0.6 * up], L: [0.36, 0.72, -0.46 * up], R: [-0.36, 0.82, 0.5 * up], eye: "wide", mouth: "open" };
-    const turn = 6.283 * soft(seg(q, 0.12, 0.8)), tuck = Math.sin(Math.PI * seg(q, 0.08, 0.84)), c = 0.72 * SIZE;
-    // It is the middle of the body that it turns about, not the feet.
-    return { x: x - c * Math.sin(turn) * Math.sin(way), y: y + c * (1 - Math.cos(turn)), z: z - c * Math.sin(turn) * Math.cos(way), ry: way, rx: turn, hip: 0.26 * tuck, l: [0.13, 0.2 * tuck, 0.3 * tuck], r: [-0.13, 0.2 * tuck, 0.3 * tuck], L: [arms, 0.3 + 0.6 * open, 0.4 * (1 - open)], R: [-arms, 0.3 + 0.6 * open, 0.4 * (1 - open)], eye: open > 0.3 ? "happy" : "tight", mouth: "open" };
+    if (how === "stride") return { x, y, z, ry: way + 0.45 * us, hy: 0.43 * us, lean: 0.16 * up, l: [0.12, 0.2 * up, 0.62 * up], r: [-0.12, 0.26 * up, -0.6 * up], L: [0.36, 0.72, -0.46 * up], R: [-0.36, 0.82, 0.5 * up], eye: "wide", mouth: "open" };
+    // A wheel with arms and legs wide, her face to us all the way round; it is the middle of the body that it turns about, not the feet.
+    const turn = 6.283 * soft(seg(q, 0.12, 0.8)) * -sideOf(this.i + 1), wide = Math.sin(Math.PI * seg(q, 0.04, 0.9)) ** 0.6, c = 0.72 * SIZE, ry = way + us;
+    return { x: x + c * Math.sin(turn) * Math.cos(ry), y: y + c * (1 - Math.cos(turn)), z: z - c * Math.sin(turn) * Math.sin(ry), ry, rz: turn, l: [0.12 + 0.24 * wide, 0.05 * wide, 0], r: [-0.12 - 0.24 * wide, 0.05 * wide, 0], L: [0.3 + 0.44 * wide, 0.62 + 0.26 * wide, 0.06], R: [-0.3 - 0.44 * wide, 0.62 + 0.26 * wide, 0.06], eye: "happy", mouth: "open" };
   }
   // They have known for some time that somebody is coming.
   private market() {
@@ -1170,7 +1204,17 @@ export class Tabi {
       s.start(this.base(i));
       const up = this.gunto.list[i].up;
       if (up > 0.25) s.put("pier", 0, -2.6 * (1 - pop(seg(up, 0.25, 0.7))), 0).put("gang", 0, -3 * (1 - pop(seg(up, 0.5, 0.9))), -8.4, { sx: i % 2 ? 1 : -1 });
-      const l = this.legs[i];
+      const l = this.legs[i], q = this.gunto.list[i].dye;
+      // In the end a ring of lanterns goes on round each that has its colours, one after another.
+      if (this.fin && q.z > 0) {
+        const t = this.fin.t - FLY - HOME * 0.45 - 0.16 * i, W = sideOf(i), n = 13;
+        q.w = 1 + soft(seg(t, 0, 1.4));
+        for (let j = 0; j < n; j++) {
+          const a = ((j + 0.5) / n) * 6.283, up = pop(seg(t, 0.05 * j, 0.05 * j + 0.5)), x = RING * Math.cos(a);
+          // Not where the pier is.
+          if (up > 0 && x < 7.4) s.put("toro", (x - OUT + SIDE) * W, -0.02 + 0.04 * osc(this.now, 0.4, j * 0.3), RING * 0.86 * Math.sin(a) - AHEAD, { s: 1.9 * up, ry: 0.5 * j, rz: 0.05 * osc(this.now, 0.33, j * 0.7) });
+        }
+      } else if (this.fin) q.w = 1 + soft(seg(this.fin.t - FLY - HOME * 0.45, 0, 1.4));
       if (!l) return;
       if (l.t > 0 && l.went) {
         const c = this.ctx(i);
@@ -1187,10 +1231,10 @@ export class Tabi {
       }
       if (l.two && !(l.t > 0.5))
         (l.went && !l.two.includes(l.went) ? [...l.two, l.went] : l.two).forEach((f, j) => {
-          const sd = j % 2 ? -1 : 1, mine = l.went === f;
+          const mine = l.went === f, sd = mine ? l.sd : j % 2 ? -1 : 1;
           if (mine && l.t > 0) return;
           // What wasn't asked for is not there any more; what nobody asked for comes only when nothing else is left.
-          const k = j > 1 ? pop(seg(l.since, 0.35, 0.9)) : pop(seg(l.open, 0.1 + 0.18 * j, 0.75 + 0.18 * j)) * (l.went && !mine ? 1 - soft(seg(l.since, 0.05, 0.45)) : 1);
+          const k = !l.two!.includes(f) ? pop(seg(l.since, 0.35, 0.9)) : pop(seg(l.open, 0.1 + 0.18 * j, 0.75 + 0.18 * j)) * (l.went && !mine ? 1 - soft(seg(l.since, 0.05, 0.45)) : 1);
           if (k < 0.02) return;
           this.shrink = k;
           s.push(sd * BERTH, 0.4 * (1 - k), 0.6 * (1 - k), k);
@@ -1204,9 +1248,12 @@ export class Tabi {
     s.start(this.base(this.i));
     if (this.fly) s.one({ ...this.aloft(), s: SIZE });
     else if (this.riding) {
-      const c = this.ctx(this.i), r = RIDES[this.legs[this.i].went!], p = r.who(c), g = r.back ? soft(seg(c.k, r.back[2] ?? 0.1, (r.back[2] ?? 0.1) + 0.1)) * (1 - soft(seg(c.k, 0.6, 0.76))) * sideOf(this.i + 1) : 0;
+      const c = this.ctx(this.i), r = RIDES[this.legs[this.i].went!], p = r.who(c), g = r.back ? (r.back[3]?.(c.k) ?? soft(seg(c.k, r.back[2] ?? 0.1, (r.back[2] ?? 0.1) + 0.1)) * (1 - soft(seg(c.k, 0.6, 0.76)))) * sideOf(this.i + 1) : 0;
       // On the way one looks round, to where one is seen from.
-      const h = s.one({ ...p, s: SIZE, ry: (p.ry ?? 0) + g * (r.back?.[0] ?? 0), hy: (p.hy ?? 0) + g * (r.back?.[1] ?? 0) });
+      // And while she waits for the word she turns to who has to say it, as she does on a pier.
+      const ask = soft(this.lag), turn = (r.still?.turn ?? 0) * ask * sideOf(this.i + 1), b = r.still?.turn ? g * (1 - ask) : g;
+      const h = s.one({ ...p, s: SIZE, ry: (p.ry ?? 0) + b * (r.back?.[0] ?? 0) + turn, hy: (p.hy ?? 0) + b * (r.back?.[1] ?? 0) });
+      if (ask > 0.05 && this.pace !== "go") s.over(h, "quest", r.still?.turn ? -0.42 : 0.62, r.still?.turn ? 1.16 : 0.98, 0, { s: 0.62 * pop(ask), rz: r.still?.turn ? 0.18 : -0.18 });
       r.held?.(c, h);
     } else {
       const cheer = this.fin ? (this.fin.t * 1.5) % 1 : -1;
@@ -1249,6 +1296,10 @@ export class Tabi {
       const c = this.ctx(this.i), r = RIDES[this.legs[this.i].went!], w = r.who(c);
       p = r.sees?.(c) ?? [w.x!, w.y!, w.z!];
       want = { ...NEAR, ...r.eye?.(c.k) };
+      if (r.still && this.lag > 0.01) {
+        const s = { ...NEAR, ...r.still.eye(seg(c.k, r.still.at, r.still.to)) }, q = soft(this.lag);
+        for (const k of ["back", "up", "yaw", "high", "ahead", "track"] as const) want[k] = (want[k] ?? 0) + ((s[k] ?? 0) - (want[k] ?? 0)) * q;
+      }
       // Always with the next island behind it.
       want.yaw = (want.yaw ?? 0) * -sideOf(this.i + 1);
     } else if (this.fly) {
@@ -1289,6 +1340,7 @@ export class Tabi {
     return 0;
   }
   destroy() {
+    this.e.lens.exp = 1;
     this.co.destroy();
     if (this.sky) (this.sky.mesh.geometry.dispose(), (this.sky.mesh.material as THREE.Material).dispose());
     this.birds.mesh.geometry.dispose();
