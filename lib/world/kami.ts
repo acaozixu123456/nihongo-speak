@@ -86,7 +86,7 @@ function figure(): THREE.BufferGeometry {
   eye("side", (s) => dot(s * EX + 0.05, EY));
   eye("happy", (s) => line(arc(s * EX, EY - 0.03, 0.075, 0.075), 0.02));
   eye("shut", (s) => line(arc(s * EX, EY + 0.02, 0.075, -0.045), 0.018));
-  eye("wide", (s) => (spot(s * EX, EY + 0.02, 0.1, 0.115, WHITE, 1.03, 14, 0.25), line([...Array.from({ length: 13 }, (_, i): [number, number] => [s * EX + Math.cos(i * 0.5236) * 0.1, EY + 0.02 + Math.sin(i * 0.5236) * 0.115])], 0.012), spot(s * EX, EY + 0.02, 0.034, 0.042, INK, 1.045)));
+  eye("wide", (s) => (spot(s * EX, EY + 0.02, 0.1, 0.115, WHITE, 1.03, 14, 0.25), line([...Array.from({ length: 9 }, (_, i): [number, number] => [s * EX + Math.cos(0.35 + i * 0.305) * 0.104, EY + 0.02 + Math.sin(0.35 + i * 0.305) * 0.12])], 0.013), spot(s * EX, EY + 0.012, 0.052, 0.062, INK, 1.045), spot(s * EX + 0.018, EY + 0.034, 0.016, 0.02, WHITE, 1.06)));
   eye("tight", (s) => line([[s * (EX + 0.07), EY + 0.06], [s * (EX - 0.06), EY], [s * (EX + 0.07), EY - 0.06]], 0.02));
   eye("angry", (s) => (dot(s * EX, EY - 0.02, 0.046, 0.058), line([[s * (EX - 0.08), EY + 0.055], [s * (EX + 0.09), EY + 0.135]], 0.024)));
   eye("sad", (s) => (dot(s * EX, EY - 0.01, 0.046, 0.062), line([[s * (EX - 0.07), EY + 0.15], [s * (EX + 0.08), EY + 0.085]], 0.017)));

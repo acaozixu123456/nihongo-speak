@@ -346,7 +346,7 @@ const grounds = (p: Plot, R: Rnd) => (p.known ? { rx: 7.6 + Math.min(4, p.days) 
 type Made = { all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[] };
 type Isle = {
   p: Plot; x: number; z: number; flip: number; all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; rise: { value: number }; up: number; made: boolean; seen: boolean;
-  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; flown?: number; turn?: number; leap?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; model: Made | null; haze: { value: number };
+  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; flown?: number; turn?: number; leap?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; model: Made | null; haze: { value: number }; dye: THREE.Vector4;
 };
 
 const CELL: [number, number] = [100, 256], GRID: [number, number] = [20, 5], WIDE = 2.5;
@@ -464,7 +464,7 @@ export class Gunto {
     plots.forEach((p, i) => {
       let h = 7;
       for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-      this.list.push({ p, x: where[i].x, z: where[i].z, flip: lane ? lane[i].flip : h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, model: null, haze: { value: 1 } });
+      this.list.push({ p, x: where[i].x, z: where[i].z, flip: lane ? lane[i].flip : h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, model: null, haze: { value: 1 }, dye: new THREE.Vector4(where[i].x, where[i].z, -3, 0) });
     });
     this.end = Math.min(...where.map((w) => w.z)) + 10;
     // First of all over the finest of one's own.
@@ -693,6 +693,21 @@ export class Gunto {
       if (!quiet) this.touch(f, i, light);
     }
   }
+  // An island of white paper, and then the colours come: from what stands in the middle of it out to its shore.
+  blank(i: number) {
+    this.list[i].dye.w = 1;
+  }
+  dye(i: number) {
+    const l = this.list[i], c = LOOK[l.p.climate].leaf[0], x = l.x + STAND[0] * l.flip, z = l.z + STAND[2];
+    if (l.dye.w < 0.5 || l.dye.z > 0) return;
+    l.dye.set(x, z, 0.01, 1);
+    this.e.u.uBurst.value.set(x, 5, z + 3, 3);
+    this.e.u.uBurstC.value.set(0.5, 0.38, 0.2, 0);
+    this.bits.burst([x, 4.4, z], 70, 10, [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2], { kind: 0, size: 0.34, life: 1.9, k: 1.2, r: 1.8, v: [0, 3.4, 0] });
+    this.bits.burst([x, 3.4, z], 50, 9, [1, 0.8, 0.36], { kind: 1, size: 0.18, life: 1.2, k: 1.5, r: 1.2, v: [0, 3.6, 0] });
+    this.fx("unfold", 0.4, 1.25);
+    this.fx("gold", 0.34, 0.9 + 0.1 * (i % 6));
+  }
   // One is taken close to where something new will stand; it stirs there, and up it comes. How long that takes comes back.
   sprout(f: FormId): number {
     const i = this.to?.i;
@@ -769,7 +784,7 @@ export class Gunto {
   }
   private put(l: Isle, m: Mesher, rise: { value: number }): Made {
     const n = [l.all.length, l.geo.length, l.mats.length];
-    const off = { value: l.z }, raw = m.raw(), geo = toGeo(raw), mat = this.e.paper({ uOff: off, uFront: rise, uThin: l.haze }), body = new THREE.Mesh(geo, mat), lamps = raw.lamps.filter((q) => q.s > 0);
+    const off = { value: l.z }, raw = m.raw(), geo = toGeo(raw), mat = this.e.paper({ uOff: off, uFront: rise, uThin: l.haze, uDye: { value: l.dye } }), body = new THREE.Mesh(geo, mat), lamps = raw.lamps.filter((q) => q.s > 0);
     l.all.push(body);
     l.geo.push(geo);
     l.mats.push(mat);
@@ -1057,6 +1072,7 @@ export class Gunto {
   // ---- One moment ----
   step(dt: number) {
     this.now += dt;
+    for (const { dye: q } of this.list) if (q.w > 0.5 && q.z > 0 && q.z < 99) q.z = Math.min(99, q.z + dt * (11 + q.z * 0.9));
     this.stir(dt);
     this.feast(dt);
     this.rising(dt);

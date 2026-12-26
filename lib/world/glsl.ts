@@ -237,7 +237,7 @@ void main(){
 }`;
 export const PAPER_FRAG = /* glsl */ `
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vA; in vec3 vL; in float vK; in float vS; out vec4 o;
-uniform vec4 uFree; uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide, uVeil, uHush, uRip, uMoonlit; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
+uniform vec4 uFree, uDye; uniform sampler2D uPaper; uniform float uClip, uStill, uThin, uSide, uVeil, uHush, uRip, uMoonlit; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec3 uWave;
 void main(){
   if(uClip>.5&&vW.y<-.02) discard;
   int i=side(vW);
@@ -259,16 +259,24 @@ void main(){
   // Not yet opened: a blank sheet in the dusk.
   float open=uFree.y>.5?1.:smoothstep(.2,.9,vK);
   float grey=dot(base,vec3(.3,.55,.15)); base=mix(vec3(.34,.37,.46)*(.35+grey*1.1),base,open);
+  // Not yet dyed: all in white paper, but for what lies within the ring that spreads. uDye: its middle, how far it has come, whether there is any.
+  float raw=0., ring=0.;
+  if(uDye.w>.5){ float q=length(vW.xz-uDye.xy)+(fib-.5)*2.6+1.1*sin(vW.x*1.7+vW.y*2.1)*sin(vW.z*1.9-vW.y*1.3)-uDye.z; raw=smoothstep(-.35,.35,q); ring=uDye.z>0.?exp(-abs(q)*1.5):0.;
+    base=mix(base,vec3(.80,.77,.76)*(.68+.34*sqrt(dot(base/(leaf?1.:1.+edge*.42),vec3(.3,.55,.15))))*(.9+.2*fib+edge*.08),raw); }
   float up=n.y*.5+.5;
   vec3 L=SUN(i).xyz; float nl=dot(n,L);
   float wrap=leaf?smoothstep(-.7,1.,nl):smoothstep(-.25,1.,nl);
   vec3 amb=mix(AGND(i).rgb,ASKY(i).rgb,up);
   vec3 c=base*(amb+KEY(i).rgb*wrap);
+  // White paper is white by night too: it keeps what light there is.
+  // And what has its colours is not to lose them again in the dark: it stands there as if by lamplight.
+  if(uDye.w>.5) c=base*max(amb+KEY(i).rgb*wrap,mix(vec3(.98,.87,.88)*(.42+.58*wrap)*(.72+.28*up),vec3(.46,.48,.64)*(.55+.45*wrap),raw));
   // Light through thin paper.
   if(leaf) c+=base*KEY(i).rgb*pow(max(dot(-v,L),0.),3.)*.9;
   float lamp=vA.w*vA.w*open, off=uStill<.5?1.-dark(-vW.z):1.; lamp*=off;
   c+=base*LAMP(i).rgb*lamp*3.4;
-  float em=vC.a*off; float fl=uStill>.5?1.:.93+.07*sin(uT*7.+vL.x*3.)*sin(uT*4.3+vL.z);
+  c+=vec3(1.,.62,.24)*ring*1.5;
+  float em=vC.a*off*(1.-raw); float fl=uStill>.5?1.:.93+.07*sin(uT*7.+vL.x*3.)*sin(uT*4.3+vL.z);
   c+=vC.rgb*vC.rgb*em*em*AIR(i).y*fl*smoothstep(.6,1.,vK);
   // Fuji by night: the moon hangs behind it, but it is painted as if it came round the side, one flank silver, the other gone into the blue.
   if(uMoonlit>0.){ vec3 M=normalize(vec3(L.x>0.?.86:-.86,.5,.42)); float q=dot(n,M), s=smoothstep(-.12,.8,q), sn=smoothstep(.28,.3,em); vec3 cool=ASKY(i).rgb*.55+DEEP(i).rgb*.8, moon=KEY(i).rgb*1.05+ASKY(i).rgb*.35;
