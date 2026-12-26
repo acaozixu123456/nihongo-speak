@@ -39,7 +39,7 @@ const PALE = rgb(0xe8c89a), WOOD = rgb(0xb8845a), DARK = rgb(0x6a4636), RED = rg
 const BOARDS = [0xd9a86c, 0xe6bd86, 0xcf9a60, 0xdfb078, 0xc99258].map(rgb);
 
 // ---- What there is only here ----
-const SHAPES: Shapes = {
+export const SHAPES: Shapes = {
   ...DOGU,
   // Its front edge is at 0, and it comes from behind; at the front it goes out to both sides.
   pier: (m) => {

@@ -9,7 +9,7 @@ export type Light = {
   sky: C; haze: number; gnd: C; key: C; rim: number; deep: C; mirror: number; lamp: C;
   exp: number; sat: number; bloom: number; hazeH: number; glowK: number; halo: number; wave: number; river?: number;
 };
-export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake" | "shiro" | "shima" | "hanabi";
+export type Season = "haru" | "natsu" | "aki" | "fuyu" | "ten" | "asa" | "yoi" | "tsuki" | "ake" | "shiro" | "shima" | "hanabi" | "hiru" | "yuu";
 
 // Angle round (0 = straight ahead, right is plus) and up, in degrees.
 const dir = (az: number, el: number): P3 => {
@@ -94,6 +94,20 @@ export const LIGHTS: Record<Season, Light> = {
     sun: dir(-6, 15), r: 0.045, disc: [0xfff4dc, 1.7], moon: false, cLit: [0xfff0e0, 0.95], cOp: 0.8, cDrk: [0xa8b4d0, 0.7], cSize: 1.0,
     sky: [0xb0ccf0, 0.66], haze: 0.0042, gnd: [0xc8a89c, 0.38], key: [0xffdcb0, 1.0], rim: 0.9, deep: [0x3f86a4, 0.62], mirror: 0.36, lamp: [0xffb060, 0.5],
     exp: 1.06, sat: 1.16, bloom: 0.34, hazeH: 0.02, glowK: 2.0, halo: 0.45, wave: 0.7,
+  },
+  // Noon: the sun high behind one's back, so that everything has its own colours, under white clouds.
+  hiru: {
+    zen: [0x1c5cc4, 0.95], stars: 0, mid: [0x5aa8ec, 0.92], milky: 0, low: [0xb4dcf4, 1.0], clouds: 0.5, glow: [0xffffff, 0.06], tight: 9,
+    sun: dir(-128, 46), r: 0.03, disc: [0xfff8e4, 4], moon: false, cLit: [0xffffff, 1.12], cOp: 0.95, cDrk: [0x9cbce4, 0.86], cSize: 1.05,
+    sky: [0xbcd8ff, 0.74], haze: 0.0015, gnd: [0xa8c4b0, 0.42], key: [0xfff0d4, 1.02], rim: 0.6, deep: [0x0f78a4, 0.72], mirror: 0.36, lamp: [0xffc070, 0.4],
+    exp: 0.98, sat: 1.12, bloom: 0.26, hazeH: 0.012, glowK: 1.6, halo: 0.3, wave: 0.7,
+  },
+  // Late in the afternoon: the sky still blue above, and a low gold sun that runs along every edge.
+  yuu: {
+    zen: [0x3c6cc0, 0.88], stars: 0, mid: [0xa8b4dc, 0.82], milky: 0, low: [0xffcf8a, 0.98], clouds: 0.62, glow: [0xffb054, 0.5], tight: 12,
+    sun: dir(-11, 11), r: 0.036, disc: [0xfff4d0, 5], moon: false, cLit: [0xffdca8, 1.12], cOp: 0.94, cDrk: [0x9a90c0, 0.7], cSize: 1.05,
+    sky: [0xa8bce8, 0.6], haze: 0.0017, gnd: [0xc8a080, 0.34], key: [0xffc67c, 1.1], rim: 1.0, deep: [0x1c5a98, 0.66], mirror: 0.36, lamp: [0xffb050, 0.8],
+    exp: 0.98, sat: 1.14, bloom: 0.3, hazeH: 0.014, glowK: 1.8, halo: 0.36, wave: 0.7,
   },
   // The blue hour, for the first page.
   yoi: {
