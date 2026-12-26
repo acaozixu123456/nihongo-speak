@@ -11,10 +11,12 @@ const MS: Record<string, Record<string, number>> = {
   str: each(range(48, 83, 5), 3900),
   pno: each(range(38, 88, 5), 2400),
   bass: each(range(28, 52, 4), 1500),
-  sham: each(range(57, 81, 6), 1000),
+  sham: each(range(51, 81, 6), 1000),
   bell: each(range(72, 96, 6), 2000),
   pizz: each(range(48, 84, 6), 700),
   choir: each(range(55, 79, 6), 3900),
+  kokyu: each(range(55, 85, 5), 2700),
+  sho: each(range(64, 88, 6), 2900),
   drum: { taikoL: 1500, taikoH: 700, kick: 320, snare: 280, rim: 90, hat: 90, ohat: 380, shaker: 130, clave: 160, wood: 200, clap: 260, crash: 1900, tri: 1100, jingle: 260, tom: 520 },
   fx: {
     boom: 1500, boomL: 2900, tear: 520, shard: 900, unfold: 1700, whoosh: 1300, rush: 900, gold: 1900, thud: 420, fizz: 700, wood: 260, crackle: 1800,
@@ -36,15 +38,16 @@ export const LENGTH = Math.ceil((end / 1000) * RATE);
 
 // ---- Tools ----
 let seed = 1;
-const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0), seed / 4294967296);
-const noise = () => rand() * 2 - 1;
+export const sow = (n: number) => void (seed = n);
+export const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0), seed / 4294967296);
+export const noise = () => rand() * 2 - 1;
 const TAU = Math.PI * 2;
-const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
-type Wave = Float32Array;
-const wave = (ms: number) => new Float32Array(Math.floor((ms / 1000) * RATE));
+export const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+export type Wave = Float32Array;
+export const wave = (ms: number) => new Float32Array(Math.floor((ms / 1000) * RATE));
 
 type Kind = "low" | "high" | "band";
-class Filter {
+export class Filter {
   private b0 = 0;
   private b1 = 0;
   private b2 = 0;
@@ -76,7 +79,7 @@ class Filter {
   }
 }
 // As loud as it should be: rms over the first 0.6 s, but never over the peak.
-function level(w: Wave, rms: number, peak: number) {
+export function level(w: Wave, rms: number, peak: number) {
   const n = Math.min(w.length, Math.floor(RATE * 0.6));
   let s = 0, p = 0;
   for (let i = 0; i < w.length; i++) {
@@ -124,7 +127,7 @@ function pluck(ms: number, midi: number, o: Pluck): Wave {
 
 // ---- Struck: a sum of tones that die away at their own pace ----
 type Tone = { f: number; a: number; d: number; to?: number; drop?: number };
-function struck(w: Wave, tones: Tone[], from = 0) {
+export function struck(w: Wave, tones: Tone[], from = 0) {
   for (const t of tones) {
     let p = rand() * 0.4;
     const kd = Math.exp(-1 / (RATE * t.d));
@@ -138,7 +141,7 @@ function struck(w: Wave, tones: Tone[], from = 0) {
   }
   return w;
 }
-function hiss(w: Wave, kind: Kind, f: number, q: number, a: number, d: number, from = 0, rise = 0.0005) {
+export function hiss(w: Wave, kind: Kind, f: number, q: number, a: number, d: number, from = 0, rise = 0.0005) {
   const flt = new Filter(kind, f, q);
   for (let i = from; i < w.length; i++) {
     const t = (i - from) / RATE;
@@ -206,10 +209,10 @@ function piano(ms: number, midi: number): Wave {
 
 const DRUM: Record<string, (w: Wave) => Wave> = {
   // A big barrel of zelkova: the skin drops in pitch as it settles, and the wood answers.
-  taikoL: (w) => hiss(hiss(struck(w, [{ f: 118, to: 66, drop: 0.035, a: 1, d: 0.42 }, { f: 108, a: 0.36, d: 0.2 }, { f: 151, a: 0.22, d: 0.13 }, { f: 196, a: 0.14, d: 0.09 }, { f: 262, a: 0.09, d: 0.06 }]), "low", 900, 0.8, 0.7, 0.018), "band", 210, 1.2, 0.5, 0.11),
+  taikoL: (w) => hiss(hiss(hiss(struck(w, [{ f: 118, to: 66, drop: 0.035, a: 1, d: 0.42 }, { f: 108, a: 0.36, d: 0.2 }, { f: 151, a: 0.22, d: 0.13 }, { f: 196, a: 0.14, d: 0.09 }, { f: 262, a: 0.09, d: 0.06 }]), "low", 900, 0.8, 0.7, 0.018), "band", 1500, 0.8, 2.4, 0.012), "band", 210, 1.2, 0.5, 0.11),
   taikoH: (w) => hiss(struck(w, [{ f: 262, to: 184, drop: 0.018, a: 1, d: 0.13 }, { f: 295, a: 0.35, d: 0.08 }, { f: 421, a: 0.2, d: 0.05 }, { f: 556, a: 0.1, d: 0.04 }]), "low", 2400, 0.8, 0.7, 0.012),
   tom: (w) => hiss(struck(w, [{ f: 190, to: 112, drop: 0.03, a: 1, d: 0.14 }, { f: 178, a: 0.3, d: 0.07 }]), "low", 1600, 0.8, 0.4, 0.014),
-  kick: (w) => hiss(struck(w, [{ f: 170, to: 47, drop: 0.022, a: 1, d: 0.1 }]), "low", 3000, 0.7, 0.35, 0.004),
+  kick: (w) => hiss(hiss(struck(w, [{ f: 170, to: 47, drop: 0.022, a: 1, d: 0.1 }]), "low", 3000, 0.7, 0.35, 0.004), "band", 1900, 0.9, 2, 0.01),
   snare: (w) => hiss(hiss(struck(w, [{ f: 205, to: 182, a: 0.6, d: 0.045 }, { f: 330, a: 0.25, d: 0.03 }]), "high", 1700, 0.7, 0.5, 0.055), "band", 5200, 0.7, 0.3, 0.035),
   rim: (w) => hiss(struck(w, [{ f: 1710, a: 0.8, d: 0.008 }, { f: 478, a: 0.7, d: 0.012 }, { f: 2630, a: 0.3, d: 0.005 }]), "high", 3000, 0.7, 0.3, 0.003),
   hat: (w) => hiss(w, "high", 8200, 0.9, 1, 0.016),
@@ -227,7 +230,7 @@ const DRUM: Record<string, (w: Wave) => Wave> = {
 };
 
 // A sheet of paper bending: many tiny clicks, each a crease that gives.
-function paper(w: Wave, n: number, when: (u: number) => number, f: [number, number], a: (t: number) => number, d = 0.0022) {
+export function paper(w: Wave, n: number, when: (u: number) => number, f: [number, number], a: (t: number) => number, d = 0.0022) {
   for (let k = 0; k < n; k++) {
     const t = when(rand()), i0 = Math.floor(t * RATE);
     if (i0 < 0 || i0 >= w.length) continue;
@@ -237,7 +240,7 @@ function paper(w: Wave, n: number, when: (u: number) => number, f: [number, numb
   return w;
 }
 // Air going past: noise through a window that moves.
-function wind(w: Wave, f: (t: number) => number, a: (t: number) => number, q = 1.2) {
+export function wind(w: Wave, f: (t: number) => number, a: (t: number) => number, q = 1.2) {
   const flt = new Filter("band", 500, q);
   for (let i = 0; i < w.length; i++) {
     const t = i / RATE;
@@ -247,14 +250,14 @@ function wind(w: Wave, f: (t: number) => number, a: (t: number) => number, q = 1
   return w;
 }
 // Said once more, from across the valley.
-function echo(w: Wave, secs: number, a: number) {
+export function echo(w: Wave, secs: number, a: number) {
   const d = Math.floor(secs * RATE);
   for (let i = d; i < w.length; i++) w[i] += w[i - d] * a;
   return w;
 }
-const hill = (t: number, at: number, up: number, down: number) => (t < at ? Math.exp(-(((t - at) / up) ** 2)) : Math.exp(-(((t - at) / down) ** 2)));
+export const hill = (t: number, at: number, up: number, down: number) => (t < at ? Math.exp(-(((t - at) / up) ** 2)) : Math.exp(-(((t - at) / down) ** 2)));
 
-const FX: Record<string, (w: Wave) => Wave> = {
+export const FX: Record<string, (w: Wave) => Wave> = {
   boom: (w) => wind(struck(w, [{ f: 130, to: 42, drop: 0.05, a: 1, d: 0.26 }, { f: 74, a: 0.4, d: 0.2 }]), (t) => 160 + 1300 * Math.exp(-t / 0.07), (t) => 1.6 * Math.exp(-t / 0.2) * Math.min(1, t / 0.003), 0.6),
   boomL: (w) => wind(struck(w, [{ f: 118, to: 34, drop: 0.09, a: 1, d: 0.62 }, { f: 58, a: 0.5, d: 0.5 }]), (t) => 90 + 1500 * Math.exp(-t / 0.09), (t) => 1.7 * Math.exp(-t / 0.55) * Math.min(1, t / 0.004) * (0.8 + 0.2 * Math.sin(t * 37)), 0.5),
   // Through the paper of a drum.
@@ -399,6 +402,12 @@ function make(inst: string, name: string, ms: number): Wave {
       return level(players(ms, m, 7, { detune: 13, vib: 11, rate: 5.4, rise: 0.13, breath: 0.012, shape: [["low", Math.min(7000, 1500 + hz(m) * 2.2), 0.6, 1], ["band", 480, 2, 0.35], ["band", 1150, 2, 0.3], ["band", 2700, 1.6, 0.4]] }), 0.125, 0.7);
     case "choir":
       return level(players(ms, m, 6, { detune: 16, vib: 24, rate: 5.1, rise: 0.17, breath: 0.03, shape: [["low", 420, 0.7, 0.35], ["band", 640, 5, 1], ["band", 1060, 6, 0.75], ["band", 2750, 7, 0.28], ["band", 3500, 8, 0.12]] }), 0.155, 0.8);
+    case "kokyu":
+      // Three strings of silk over cat's skin, and one bow: it speaks through its nose, and never holds quite still.
+      return level(players(ms, m, 1, { detune: 0, vib: 26, rate: 5.7, rise: 0.06, breath: 0.03, shape: [["low", 900 + hz(m) * 2.6, 0.7, 0.55], ["band", 560, 2.6, 0.7], ["band", 1320, 3, 1.3], ["band", 2900, 2.2, 1]] }), 0.09, 0.4);
+    case "sho":
+      // Free reeds in pipes of bamboo: rich, quite still, and two that beat a little.
+      return level(players(ms, m, 2, { detune: 2.4, vib: 0, rate: 1, rise: 0.05, breath: 0.012, shape: [["low", 900 + hz(m) * 2.4, 0.7, 0.8], ["band", hz(m) * 2, 3, 0.5], ["band", 3100, 1.6, 0.35]] }), 0.09, 0.4);
     case "drum":
       return level(DRUM[name](wave(ms)), name === "taikoL" ? 0.2 : 0.17, 0.76);
     default:

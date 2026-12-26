@@ -232,6 +232,7 @@ export class Mending extends Flight {
   // ---- What the page says ----
   homeward(light: Season = "yoi") {
     this.stage = "home";
+    this.hears("pond");
     this.combo = 0;
     this.dull = 0;
     this.swarm = null;
@@ -310,7 +311,7 @@ export class Mending extends Flight {
   cut(k: number, ok: boolean) {
     if (ok) {
       this.combo = k;
-      this.setLevel();
+      this.setLevel(1);
       this.boost = Math.max(this.boost, 0.35);
       this.band?.pluck(k);
       const h = this.front_;
@@ -320,7 +321,7 @@ export class Mending extends Flight {
   // Right, but nothing was mended by it: the light spreads and the vessel looks up.
   nod(o: { secs?: number } = {}): number {
     this.combo++;
-    this.setLevel();
+    this.setLevel(1);
     this.band?.dull(false);
     this.dull = 0;
     const T = this.phrase(), h = this.front_;
@@ -347,7 +348,7 @@ export class Mending extends Flight {
   }
   no(o: { soft?: boolean } = {}) {
     this.combo = 0;
-    this.setLevel();
+    this.setLevel(-1);
     this.band?.dull(true);
     this.dull = 1;
     const h = this.front_;
@@ -371,7 +372,7 @@ export class Mending extends Flight {
     const h = this.front_;
     if (!h) return this.nod(o);
     this.combo++;
-    this.setLevel();
+    this.setLevel(1);
     this.band?.dull(false);
     this.dull = 0;
     const T = this.phrase(), from = h.levels[m] ?? 0, up = to > from, i = h.pot.shardsOf(m)[0] ?? 0, dir = new THREE.Vector3();

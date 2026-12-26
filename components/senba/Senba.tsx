@@ -113,7 +113,7 @@ export default function Senba() {
     };
   }, []);
 
-  const tune = () => songFor(p.tune ?? 0, jstToday());
+  const tune = (salt = 0) => songFor(p.tune ?? 0, jstToday(), salt);
   const wake = () => {
     unlock();
     renewAudio();
@@ -227,7 +227,7 @@ export default function Senba() {
       {fail && <p className="fw-err">画面没能打开，请刷新一次</p>}
       {view.v === "sit" && flight && <Sit key={view.song.id + view.cards.length} view={view} shop={shop} flight={flight} hand={hand} onClose={back} onDone={(tally) => setView({ v: "done", tally })} />}
       {view.v === "done" && flight && <Done tally={view.tally} p={p} before={before.current} flight={flight} onHome={back} onRush={() => rush(true)} />}
-      {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune()} onClose={back} onAgain={() => rush(true)} />}
+      {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune(view.n)} onClose={back} onAgain={() => rush(true)} />}
       {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} onTrip={() => setOut()} />}
       {view.v === "album" && <Album p={p} tab={tab} onTab={setTab} onBack={back} onVerb={(verb) => go({ v: "verb", verb })} onForm={(form) => go({ v: "form", form })} />}
       {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} onSaid={(f, clean) => void shop.update((q) => countSaid(q, view.verb, f, clean))} onLit={(ms, clean) => void shop.update((q) => countLit(q, view.verb, ms, clean))} />}
