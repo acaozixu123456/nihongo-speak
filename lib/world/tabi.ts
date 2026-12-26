@@ -5,8 +5,9 @@ import * as THREE from "three";
 import { FAR, STANDS, hopsOf } from "../verbs-isles";
 import type { FormId } from "../verbs-model";
 import { Cranes, newBird, type Bird, type Bits } from "./crane";
-import { DOGU, bare, dye } from "./dogu";
+import { DOGU, bare, dye, mark } from "./dogu";
 import type { Engine } from "./engine";
+import { BEATS, Garland, reach } from "./garland";
 import { castOf, clamp, jump, out, pop, run, seg, Show, soft, walk, type Held } from "./geki";
 import { Gunto, type Place, type Plot } from "./gunto";
 import { Hanabi } from "./hanabi";
@@ -14,6 +15,7 @@ import { carp } from "./isles";
 import { mix, rgb, type Mesher, type P3, type RGB } from "./kit";
 import { Company, type Look, type Pose, type Shapes } from "./kami";
 import * as T from "./things";
+import { SLOT, Uta } from "./uta";
 
 const near = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const osc = (t: number, hz: number, off = 0) => Math.sin((t * hz + off) * 6.283);
@@ -103,6 +105,14 @@ export const SHAPES: Shapes = {
     for (const x of [-0.33, 0.33]) for (const z of [-0.33, 0.33]) m.box(0.06, 0.92, 0.06, x, 0.1, z);
     for (const e of [-0.33, 0.33]) m.box(0.7, 0.06, 0.06, 0, 0.94, e).box(0.06, 0.06, 0.7, e, 0.94, 0);
   },
+  // The same with its light turned low, as long as the song hasn't come by.
+  ember: (m) => {
+    m.color(rgb(0x3c3048)).box(0.92, 0.12, 0.92, 0, 0, 0);
+    m.color(rgb(0x6f6690), 0.12).box(0.62, 0.8, 0.62, 0, 0.12, 0);
+    m.color(rgb(0x3c3048));
+    for (const x of [-0.33, 0.33]) for (const z of [-0.33, 0.33]) m.box(0.06, 0.92, 0.06, x, 0.1, z);
+    for (const e of [-0.33, 0.33]) m.box(0.7, 0.06, 0.06, 0, 0.94, e).box(0.06, 0.06, 0.7, e, 0.94, 0);
+  },
   // Where it ends: boards enough for a small market, on their piles.
   wharf: (m) => {
     const R = m.rnd;
@@ -174,6 +184,11 @@ export const SHAPES: Shapes = {
     for (const e of [1, -1]) for (let i = 0; i < 7; i++) chochin(m, e * 1.62, y(-2.6 + i * 0.87) - 0.16, -2.6 + i * 0.87, 0.74);
   },
   lampion: (m) => chochin(m, 0, 0, 0, 1),
+  // Lights round a question: one that burns, and one that has gone out.
+  pip: (m) => { for (const [r, z, c, glow] of [[0.1, 0, rgb(0x5a1c10), 0.1], [0.074, 0.03, rgb(0xf0560c), 0.8], [0.074, -0.03, rgb(0xf0560c), 0.8]] as const) disc(m.color(c, glow), r, z); },
+  dead: (m) => { for (const z of [0.02, -0.02]) disc(m.color(rgb(0x8d86a8), 0.12), 0.062, z); },
+  // And one that nobody has lit.
+  unlit: (m) => chochin(m, 0, 0, 0, 1, rgb(0xb9bfd8), 0.1),
   // One that is let go: a bag of thin paper with a flame at its mouth, brightest there.
   tento: (m) => { m.plain = true; m.color(rgb(0xfff0b8), 1.5).lathe([[0.17, -0.62], [0.215, -0.42]], 10, {}); m.color(rgb(0xffcf70), 1.2).lathe([[0.215, -0.42], [0.25, -0.18]], 10, {}); m.color(rgb(0xffa040), 0.95).lathe([[0.25, -0.18], [0.23, 0], [0.12, 0.1], [0, 0.12]], 10, {}); },
   // What a picture is taken on: sky, sea and a hill far off.
@@ -275,7 +290,7 @@ export const SHAPES: Shapes = {
   blast: (m) => { m.plain = true; m.color(rgb(0xfff0c4), 0.9).lathe([[0.94, 0], [1.04, 0.05], [1.0, 0.12], [0.94, 0]], 30, {}); },
   // What the horn stands on.
   stand: (m) => { m.color(DARK); for (const [x, z] of [[0.75, 0.5], [-0.75, 0.5], [0, -0.85]]) m.stick([x, 0, z], [0, 1.25, 0], 0.09, 0.07, 6); m.color(GOLD, 0.2).lump(0, 1.28, 0, 0.17, 0.17, 0, 1); },
-  thread: (m) => { m.color(RED, 0.15).stick([0, 0, 0], [0, 1, 0], 0.07, 0.07, 5); },
+  thread: (m) => { m.color(RED, 0.05).stick([0, 0, 0], [0, 1, 0], 0.07, 0.07, 5); },
 };
 // た and い, stroke by stroke, in a square of one.
 const TAI: [number, number][][][] = [
@@ -294,9 +309,10 @@ function still(m: Mesher, what: (hill: (x: number, w: number, h: number, c: numb
   what((x, w, h, c, y, up = 0) => m.color(rgb(c), 0.2).tri([x + w, 0.03 + y, -0.62 + up], [x, 0.03 + y, -0.62 + up + h], [x - w, 0.03 + y, -0.62 + up]));
 }
 // A paper lantern hanging from there.
-function chochin(m: Mesher, x: number, y: number, z: number, k: number) {
+const disc = (m: Mesher, r: number, z: number) => { for (let i = 0; i < 12; i++) m.tri([0, 0, z], [r * Math.cos(i * 0.5236), r * Math.sin(i * 0.5236), z], [r * Math.cos((i + 1) * 0.5236), r * Math.sin((i + 1) * 0.5236), z]); };
+function chochin(m: Mesher, x: number, y: number, z: number, k: number, c = rgb(0xff8038), glow = 0.62) {
   m.color(INK).lathe([[0.1 * k, 0], [0.1 * k, 0.07 * k]], 7, { x, y: y - 0.07 * k, z });
-  m.color(rgb(0xff8038), 0.62).lathe([[0.1 * k, -0.62 * k], [0.21 * k, -0.52 * k], [0.24 * k, -0.34 * k], [0.21 * k, -0.17 * k], [0.1 * k, -0.07 * k]], 9, { x, y, z });
+  m.color(c, glow).lathe([[0.1 * k, -0.62 * k], [0.21 * k, -0.52 * k], [0.24 * k, -0.34 * k], [0.21 * k, -0.17 * k], [0.1 * k, -0.07 * k]], 9, { x, y, z });
   m.color(INK).lathe([[0.1 * k, -0.68 * k], [0.1 * k, -0.62 * k]], 7, { x, y, z });
 }
 
@@ -434,9 +450,9 @@ const pot: Ride = {
   },
   draw: (c) => {
     // Afterwards it stays up there and turns its rounds.
-    if (c.after > 2.6) { const a = c.after * 0.55; return c.bird({ x: c.lane(LEAP / 2)[0] + 6 * Math.sin(a), y: 11 + Math.sin(a * 1.7), z: LEAP / 2 + 6 * Math.cos(a), size: 3.4 * soft(seg(c.after, 2.6, 4)), fold: 1, yaw: a + 1.5708, roll: -0.35, beat: c.now * 3, glow: 0.35 }); }
+    if (c.after > 2.6) { const a = c.after * 0.55; return c.bird({ x: c.lane(LEAP / 2)[0] + 6 * Math.sin(a), y: 11 + Math.sin(a * 1.7) + 11 * soft(seg(c.fin, 0, 3)), z: LEAP / 2 + 6 * Math.cos(a), size: 3.4 * soft(seg(c.after, 2.6, 4)), fold: 1, yaw: a + 1.5708, roll: -0.35, beat: c.now * 3, glow: 0.35 }); }
     const k = c.k + c.after * 0.3, z = from(2, 3.4, k), [x] = c.lane(from(2, 3.4, c.k)), up = (high(Math.min(1, k + 0.02)) - high(Math.min(1, k))) / 0.02 / LEAP;
-    c.bird({ x: x + 3 * Math.sin(c.k * 6.283) + c.away * (9 * c.out + 4.6 * soft(seg(c.k, 0.9, 1)) + 5 * c.after), y: Math.max(3, high(c.k) - 5 * c.out) + 9 * c.after, z, size: (2.8 + 0.6 * soft(seg(c.t, 0, 0.6))) * (1 - soft(seg(c.after, 1.4, 2.6))), fold: 1, pitch: clamp(up, -0.12, 0.6) + 0.7 * Math.sin(Math.PI * Math.min(1, c.out * 1.4)), roll: 0.5 * Math.cos(c.k * 6.283) * Math.sin(Math.PI * c.k), beat: c.t * 9, glow: 0.35 });
+    c.bird({ x: x + 3 * Math.sin(c.k * 6.283) + c.away * (9 * c.out + 6 * soft(seg(c.k, 0.86, 1)) + 9 * c.after), y: Math.max(3, high(c.k) - 5 * c.out) + 9 * c.after, z, size: (2.8 + 0.6 * soft(seg(c.t, 0, 0.6))) * (1 - soft(seg(c.after, 1.4, 2.6))), fold: 1, pitch: clamp(up, -0.12, 0.6) + 0.7 * Math.sin(Math.PI * Math.min(1, c.out * 1.4)), roll: 0.5 * Math.cos(c.k * 6.283) * Math.sin(Math.PI * c.k), beat: c.t * 9, glow: 0.35 });
     if (c.k !== c.was && !c.off) c.glow([x + 3 * Math.sin(c.k * 6.283), high(c.k), z - 1], 2, 1.2, [1, 0.8, 0.36], { kind: 1, size: 0.16, life: 1.5, k: 1.4, r: 1.5 });
   },
   wait: (c) => c.bird({ x: 0, y: DECK + 0.5 + 0.2 * osc(c.now, 0.4), z: 2, size: 2.8, fold: 1, beat: 0.6 + 0.3 * osc(c.now, 0.5), glow: 0.35 }),
@@ -706,19 +722,18 @@ const ren: Ride = {
   hear: (c) => { const i = part(c, 12); if (i >= 0) c.twang(TUNE[[5, 4, 3, 4, 5, 6, 5, 8, 7, 5, 6, 8][i]], 0.5); },
   who: (c) => {
     const z = ballAt(c.k), [x, ry] = c.lane(z), w = walk(-c.t * 2.2);
-    return { ...w, ...hop(c, [x, 2 * BIG - 0.25, z]), ry: ry + 0.12 * osc(c.t, 0.7), tilt: 0.1 * osc(c.t, 0.7), L: [0.34, 0.92, 0.36], R: [0.02, 0.9, 0.42], hz: 0.1 * osc(c.t, 1.4), eye: "shut", mouth: "o" };
+    return { ...w, ...hop(c, [x, 2 * BIG - 0.38, z]), ry: ry + 0.12 * osc(c.t, 0.7), tilt: 0.1 * osc(c.t, 0.7), L: [0.34, 0.92, 0.36], R: [0.02, 0.9, 0.42], hz: 0.1 * osc(c.t, 1.4), eye: "shut", mouth: "o" };
   },
   held: ({ s }, h) => { const a = s.where(h, "L"), b = s.where(h, "R"), d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], l = Math.hypot(...d) || 1; s.rod([b[0] - (d[0] / l) * 0.25, b[1] - (d[1] / l) * 0.25, b[2] - (d[2] / l) * 0.25], [b[0] + (d[0] / l) * 1.5, b[1] + (d[1] / l) * 1.5, b[2] + (d[2] / l) * 1.5], 0.05, rgb(0x9a5a34)); },
   draw: (c) => {
     const { s } = c, z = ballAt(c.k), [x, ry] = c.lane(z), by = soft(seg(c.after, 0.05, 0.8)), n = 26;
     s.put("temari", x + 4.4 * by * c.away, BIG - 0.3 + 0.06 * osc(c.now, 0.5) + (c.off ? -1.1 * Math.sin(Math.min(c.out * 2, 1) * 6.283) * (1 - c.out) : 0), z - 1.4 * by, { ry, rx: z / BIG, s: BIG, c: RED });
-    // Its thread runs out behind it.
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * LEAP, b = Math.min(z, ((i + 1) / n) * LEAP);
-      if (b <= a) break;
-      const wave = (q: number): P3 => [c.lane(q)[0] + 0.5 * Math.sin(q * 0.9), 0.09, q];
-      s.beam("thread", wave(a), wave(b), 1.4);
-    }
+    // Its thread is tied to the post where it lay, and runs out behind it all the way.
+    const wave = (q: number): P3 => [c.lane(q)[0] + 0.5 * Math.sin(q * 0.9), 0.09, q], ball: P3 = [x + 4.4 * by * c.away, 0.25, z - 1.4 * by];
+    let last: P3 = [c.sd * (BERTH + 1.3), DECK + 0.4, -0.3];
+    const on = (p: P3) => (s.beam("thread", last, p, c.fin ? 0.9 : 1.4), (last = p));
+    for (let i = 0; i <= n && (i / n) * LEAP < z - 0.4; i++) on(wave((i / n) * LEAP));
+    on(ball);
     if (!c.after) for (let i = 0; i < 5; i++) { const q = (c.t * 0.5 + i / 5) % 1; s.put("note", x + (1 + 2.4 * q + 0.4 * osc(q, 1.3)) * c.away, 2 * BIG + 1.6 + 3.2 * q, z - 1.6 * q, { ry: Math.PI, s: 2.2 * Math.sin(Math.PI * q) }); }
     if (c.k !== c.was && Math.floor(c.t * 6) !== Math.floor((c.t - (c.k - c.was) * 3.6) * 6)) c.wet(x, z, 1.1, 4);
   },
@@ -768,10 +783,10 @@ const imp: Ride = {
     // It has done what it was told, and goes up in gold.
     if (c.after > 0 && c.after < 0.05) c.glow([p[0], p[1], p[2]], 40, 6, [1, 0.8, 0.36], { kind: 1, size: 0.24, life: 0.8, k: 2, r: 0.9, v: [0, 3, 0] });
     const fade = 1 - soft(seg(c.out, 0, 0.3));
-    if (c.after < 0.3 && fade > 0) s.put("nimbus", p[0], p[1], p[2], { s: 1.15 * fade * (1 - soft(seg(c.after, 0, 0.24))) + 0.001, sz: 1 + 0.5 * on * (1 - seg(c.k, 0.7, 1)), ry: Math.atan2(n[0] - p[0], Math.max(0.4, n[2] - p[2])) * on });
+    if (c.after < 0.3 && fade > 0) s.put("nimbus", p[0], Math.max(p[1], c.k > 0.85 ? DECK + 0.62 : 0), p[2], { s: 1.15 * fade * (1 - soft(seg(c.after, 0, 0.24))) + 0.001, sz: 1 + 0.5 * on * (1 - seg(c.k, 0.7, 1)), ry: Math.atan2(n[0] - p[0], Math.max(0.4, n[2] - p[2])) * on });
     // Little ones of it hang where it has been.
     if (fade > 0) for (let i = 0; i < 9; i++) { const k = 0.34 + i * 0.06, q = seg(c.k + c.after * 0.4, k + 0.02, k + 0.12) * (1 - seg(c.k + c.after * 0.4, k + 0.22, k + 0.32)); if (q > 0) { const a = bolt(c, k); s.put("nimbus", a[0] + 0.5 * Math.sin(i * 2.6), a[1] - 0.3 + 0.12 * osc(c.now, 0.3, i * 0.2), a[2], { s: (0.2 + 0.09 * ((i * 5) % 3)) * pop(q) * fade, ry: i * 1.7 }); } }
-    if (on > 0 && !c.after && !c.off) for (let i = 0; i < 8; i++) { const q = (c.t * 3.2 + i * 0.29) % 1; s.put("dash", p[0] + 3.4 * osc(i * 0.41, 1), p[1] + 1.2 + 2.6 * osc(i * 0.67, 1), p[2] + 5 - 14 * q, { ry: 1.5708, sx: 5, s: 1.4 }); }
+    if (on > 0 && !c.after && !c.off) for (let i = 0; i < 8; i++) { const q = (c.t * 3.2 + i * 0.29) % 1; s.put("dash", p[0] + (i % 2 ? 1 : -1) * (2 + 1.7 * Math.abs(osc(i * 0.41, 1))), p[1] + 1.2 + 2.6 * osc(i * 0.67, 1), p[2] + 5 - 14 * q, { ry: 1.5708, sx: 5, s: 1.4 }); }
   },
   wait: (c) => {
     const n = Math.floor(c.now * 9), b = 1 - 0.07 * Math.max(0, osc(c.now, 0.8));
@@ -804,12 +819,12 @@ const tubAt = (k: number) => 3.3 + (LEAP - 6.7) * (0.3 * soft(k) + 0.7 * k);
 const rope = (c: Ctx, a: P3, b: P3, sag: number) => { const n = 7, p = (q: number): P3 => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q - sag * 4 * q * (1 - q), a[2] + (b[2] - a[2]) * q]; for (let i = 0; i < n; i++) c.s.beam("thread", p(i / n), p((i + 1) / n), 0.85); };
 // The tub, the fish and what ties them. What the fish thinks of it hangs over its head.
 const turned = (p: P3, ry: number, rx: number, a: P3): P3 => { const y = a[1] * Math.cos(rx) - a[2] * Math.sin(rx), z = a[1] * Math.sin(rx) + a[2] * Math.cos(rx); return [p[0] + a[0] * Math.cos(ry) + z * Math.sin(ry), p[1] + y, p[2] - a[0] * Math.sin(ry) + z * Math.cos(ry)]; };
-const team = (c: Ctx, tub: [P3, number, number], f: { x: number; y: number; z: number; ry: number; up: number }, sulk: number) => {
+const team = (c: Ctx, tub: [P3, number, number], f: { x: number; y: number; z: number; ry: number; up: number }, sulk: number, cry = 0) => {
   const { s } = c, [p, ry, rx] = tub, cs = Math.cos(f.ry), sn = Math.sin(f.ry), wag = 0.13 * osc(c.now, 1.5);
   s.put("tub", ...p, { ry, rx, s: 1.12, rz: 0.04 * osc(c.now, 0.5) }).put("koi", f.x, f.y, f.z, { ry: f.ry - 1.5708 + wag, rz: f.up, s: 1.75 });
   const tie: P3 = [f.x - 0.4 * sn, f.y + 1.9, f.z - 0.4 * cs], bow: P3 = turned(p, ry, rx, [0, 1.0, 1.66]);
   rope(c, bow, tie, 0.5 * sulk + 0.1);
-  for (let i = 0; i < 3; i++) { const q = (c.now * 1.1 + i / 3) % 1; s.put("drop", f.x + (i - 1) * 1.1 * (0.5 + q) + 2 * sn, f.y + 3 + 1.5 * q - 1.4 * q * q, f.z + 2 * cs, { ry: Math.PI, s: 5 * Math.sin(Math.PI * q) * sulk, rz: (i - 1) * 0.5 }); }
+  if (cry) for (let i = 0; i < 3; i++) { const q = (c.now * 1.1 + i / 3) % 1; s.put("drop", f.x + (i - 1) * 1.1 * (0.5 + q) + 2 * sn, f.y + 3 + 1.5 * q - 1.4 * q * q, f.z + 2 * cs, { ry: Math.PI, s: 5 * Math.sin(Math.PI * q) * cry, rz: (i - 1) * 0.5 }); }
 };
 const tubOf = (c: Ctx, k: number): [P3, number, number] => {
   const z = tubAt(k), v = vault(z), [x, ry] = c.lane(z), fly = seg(v.y, 0.7, 1.6);
@@ -822,14 +837,14 @@ const caus: Ride = {
   who: (c) => {
     const [p, ry, rx] = tubOf(c, c.k), on = seg(c.k, 0, 0.05) * (1 - seg(c.k, 0.95, 1)), v = vault(tubAt(c.k)), air = seg(v.y, 1.5, 4), end = seg(c.k, 0.95, 1), whip = Math.max(0, osc(c.t, 1.05));
     // At the top of it there is nothing under the feet for a moment.
-    return { x: p[0] + (c.dx - p[0]) * end, y: DECK * (1 - on) + (p[1] + 0.06 + 0.55 * air * (v.up < 0.3 ? 1 : 0.4)) * on + 1.2 * Math.sin(Math.PI * end), z: p[2] + (LEAP - p[2]) * end, ry, rx: rx * on, hip: 0.12 * (1 - air) * on, l: [0.3, 0, 0.16], r: [-0.3, 0, -0.14], lean: 0.12 * on, L: [0.36, 0.42, -0.12], R: [-0.34, 0.95 + 0.25 * whip, 0.12 + 0.5 * (1 - whip)], eye: "star", mouth: "shout" };
+    return { x: p[0] + (c.dx - p[0]) * end, y: DECK * (1 - on) + (p[1] + 0.06 + 0.55 * air * (v.up < 0.3 ? 1 : 0.4)) * on + 1.2 * Math.sin(Math.PI * end), z: p[2] + (LEAP - p[2]) * end, ry, rx: rx * on, hip: 0.12 * (1 - air) * on, l: [0.3, 0, 0.16], r: [-0.3, 0, -0.14], lean: 0.12 * on, L: [0.36, 0.42, -0.12], R: [-0.66, 0.86 + 0.2 * whip, 0.2 + 0.36 * (1 - whip)], eye: "star", mouth: "shout" };
   },
   held: ({ s }, h) => void s.on(h, "R", "fan", 0, 0, 0, { s: 1.7, c: GOLD }),
   draw: (c) => {
     if (c.off && !c.after) return team(c, tubOf(c, c.k), fishAt(c, c.k), 0.4);
     if (c.after > 0) {
       // Let off at last, it leaps for itself, round about where it had to.
-      const q = soft(seg(c.after, 0.6, 2.6)), a = c.now * 0.7, up = Math.max(0, Math.sin(a * 2)), f = fishAt(c, c.k), X = c.lane(LEAP * 0.72)[0] + 7 * Math.sin(a), Z = LEAP * 0.72 + 6 * Math.cos(a);
+      const q = soft(seg(c.after, 0.6, 2.6)), a = c.now * 0.7, up = Math.max(0, Math.sin(a * 2)), f = fishAt(c, c.k), X = c.lane(LEAP * 0.6)[0] - 4 * c.away + 5 * Math.sin(a), Z = LEAP * 0.6 + 6 * Math.cos(a);
       const tub = tubOf(c, c.k), by = soft(seg(c.after, 0.2, 2));
       c.s.put("tub", tub[0][0] + 3.6 * by * c.away, tub[0][1], tub[0][2] - 1.5 * by, { ry: tub[1] + by, rx: tub[2], s: 1.12 });
       if (q < 1) c.s.put("koi", f.x, f.y - 3 * q, f.z + 5 * q, { ry: f.ry - 1.5708, rz: f.up, s: 1.75 });
@@ -847,7 +862,7 @@ const caus: Ride = {
       if (q > 0 && q < 1 && (z < REACH - 1 || z > GAP + 2)) s_crown(c, z, q, i + e);
     }
   },
-  wait: (c) => team(c, [[0, 0.12 + bob(c), 3.3], 0, 0], { x: 0.5, y: -1.0 + 0.12 * osc(c.now, 0.5), z: 3.3 + TOW - 0.6, ry: 0.5 + 0.16 * osc(c.now, 0.35), up: 0.05 * osc(c.now, 0.5, 0.2) }, 1),
+  wait: (c) => team(c, [[0, 0.12 + bob(c), 3.3], 0, 0], { x: 0.5, y: -1.0 + 0.12 * osc(c.now, 0.5), z: 3.3 + TOW - 0.6, ry: 0.5 + 0.16 * osc(c.now, 0.35), up: 0.05 * osc(c.now, 0.5, 0.2) }, 1, 1),
   // Between the two of them.
   sees: (c) => { const [p] = tubOf(c, c.k), f = fishAt(c, c.k), q = 0.42 * soft(seg(c.k, 0.02, 0.14)) * (1 - soft(seg(c.k, 0.8, 0.96))); return [p[0] + (f.x - p[0]) * q, p[1] + (f.y - p[1]) * q, p[2] + (f.z - p[2]) * q]; },
   eye: (k) => ({ back: 19, up: 3.2, yaw: 0.85 * Math.sin(2 * Math.PI * k), high: 1.8, ahead: 4 }),
@@ -866,13 +881,14 @@ export type Sounds = { fx: (name: string, k: number, rate?: number, wait?: numbe
 const EARLY = 0.45, UNDER = new Set<FormId>(["te", "nai", "ta", "masu", "vol", "pass"]); // under a beam, a roof, wings: one has to come in low and from behind
 const ON = 0.06; // so much of the way is behind one as soon as one sits
 const WAIT = 10; // so many secs one has for the word of the second island
-const FLY = 2.3; // so long he is glad to be there, before the glass goes up
-// When, how far to the right of the market, how high, how far along the way (of 1), how big, which colour. All go up before the
-// dark side of the mountain: there one sees all of each, and none stands before the moon. Before the snow only gold and red burn.
-const SHOW: [number, number, number, number, number, number][] = [[2.6, 24, 60, 1.02, 21, 6], [3.1, 42, 66, 1.04, 17, 2], [3.8, 6, 64, 1.03, 24, 5], [4.5, 36, 50, 0.98, 17, 4], [4.8, 14, 68, 1.05, 19, 6], [5.5, 42, 58, 1, 18, 3], [6.1, 22, 62, 1.04, 25, 5], [6.6, 2, 54, 1, 18, 6]];
-const RING = 11.6; // the lanterns round an island at the end: how far from its middle
-const HOME = 5.2; // and so long the way back over everything takes
-const RUN = HOME + 0.3, RUNS = 2.6; // a light runs along all of the way: when, and for how long
+const FLY = 1.1; // so long he is glad to be there, before the glass goes up
+const HOME = 3.2; // and so long the way back over everything takes, till all of it is in one picture
+const SONG = FLY + HOME - 0.2; // then the song begins that has been said on the way
+const LONGEST = 0.9; // so long a firework climbs
+// On which beat it opens, how far to the right of the market, how high, how far along the way (of 1), how big, which colour. All go
+// up before the dark side of the mountain. The first of all, on the last chord, is the word that was said last.
+const SHOW: [number, number, number, number, number, number][] = [[18, 44, 26, 1.12, 11, 2], [19, -30, 34, 1.14, 11, 5], [20, 46, 30, 1.12, 12, 4], [22, 34, 44, 1.12, 15, 3], [23, 3, 50, 1.14, 16, 6], [24, 38, 56, 1.12, 16, 5], [25, 18, 58, 1.14, 18, 2], [26, 4, 44, 1.12, 14, 6]];
+const RING = 12.9; // the lanterns round an island at the end: how far from its middle
 const THROWN: Record<FormId, "roll" | "glide" | "twirl" | "stride"> = { ren: "roll", tai: "roll", caus: "roll", pot: "glide", pass: "glide", imp: "glide", masu: "twirl", dic: "twirl", vol: "twirl", te: "stride", ta: "stride", nai: "stride", ba: "stride" };
 type Leg = { two: FormId[] | null; both: boolean; went: FormId | null; sd: 1 | -1; k: number; was: number; t: number; after: number; open: number; since: number; left: boolean; gone: number; dyed: number; lead: number }; // both: of the two islands it passes the word of the second has been said as well; lead: for so long it had been opening before anybody came aboard; dyed: how many of the islands it passes have their colours; left: it goes on by itself, and has for so long
 export class Tabi {
@@ -896,6 +912,7 @@ export class Tabi {
   private P = new THREE.Vector3();
   private L = new THREE.Vector3();
   private set = false;
+  private garland: Garland;
   private white = 0;
   private shrink = 1;
   private sight = 190;
@@ -903,7 +920,7 @@ export class Tabi {
   onLand: ((i: number) => void) | null = null; // he has come to that pier
   onGo: ((i: number, f: FormId) => void) | null = null; // and leaves it, that way
   private eye: Required<Eye> = { back: 13, up: 5.4, yaw: 0, high: 1.6, ahead: 7, track: 0 };
-  constructor(private e: Engine, private bits: Bits, plots: Plot[], paper: THREE.Texture, private snd: Sounds) {
+  constructor(private e: Engine, private bits: Bits, plots: Plot[], paper: THREE.Texture, private snd: Sounds, readonly uta: Uta) {
     const lane: Place[] = plots.map((_, i) => ({ x: mid(i) + sideOf(i) * OUT, z: -i * GAP, flip: -sideOf(i) }));
     this.gunto = new Gunto(e, plots, paper, bits, (name, k, rate, wait) => snd.fx(name, k * this.loud, rate, wait), lane);
     this.gunto.reach = 150;
@@ -916,8 +933,10 @@ export class Tabi {
     this.co = new Company(e, SHAPES, 22);
     this.s = new Show(this.co);
     this.look = castOf("行く")[0];
+    const n = plots.length - 1, last = this.pier[n];
+    this.garland = new Garland(e, bits, this.gunto.list.slice(1), [last.x, DECK + 4, last.z - 3]);
     this.birds = new Cranes(e, 12, paper, 1);
-    this.gunto.group.add(this.co.group, this.birds.mesh);
+    this.gunto.group.add(this.co.group, this.birds.mesh, this.garland.group);
   }
   // ---- What is asked and what is said ----
   offer(i: number, two: FormId[]) {
@@ -987,20 +1006,79 @@ export class Tabi {
     };
   }
   // ---- The end of it ----
-  // Everything one has come by is seen from above, with the lights that have been left on the way.
-  private fin: { t: number; P: THREE.Vector3; L: THREE.Vector3 } | null = null;
+  // Everything one has come by is seen from above; and then the song that has been said on the way goes along it once more, from
+  // island to island, each of which lights up at its word.
+  private fin: { t: number; P: THREE.Vector3; L: THREE.Vector3; sung: boolean } | null = null;
   private sky: Hanabi | null = null;
+  private when = -99; // on which beat of the song it is; long before 0 as long as there is none
+  last = { word: "", ends: 0 }; // what the first fireworks write, and how many kana of it are the ending
+  onWord: ((slot: number) => void) | null = null;
+  onSung: (() => void) | null = null; // and all of it
   finish() {
     if (this.fin) return;
-    this.fin = { t: 0, P: this.P.clone(), L: this.L.clone() };
+    this.fin = { t: 0, P: this.P.clone(), L: this.L.clone(), sung: false };
     this.sight = this.gunto.reach = 620;
     this.gunto.group.add((this.sky = new Hanabi(this.e)).mesh);
+  }
+  // Once more, from just before the first word.
+  encore() {
+    if (!this.fin) return;
+    this.uta.stop();
+    this.fin.t = SONG - 1.2;
+    this.fin.sung = false;
+    this.when = -99;
+  }
+  // Whoever has seen enough of it sees only how it ends.
+  cut() {
+    const f = this.fin;
+    if (!f || this.when > BEATS) return;
+    this.uta.stop();
+    if (!f.sung) this.garland.hang(this.uta.line(), this.uta.own, 0);
+    f.sung = true;
+    f.t = SONG + (BEATS - 1.8) * this.uta.spb;
+    this.when = -99;
+    this.garland.skip(BEATS - 1.8);
+  }
+  // To the island whose word is asked for again; and back.
+  visit(slot: number | null) {
+    this.guest = slot;
+    this.white = 1;
+  }
+  private guest: number | null = null;
+  private since = 0; // how far it had got when the time began to stand still
+  // A word that was missing has been said after all: its island gets its colours, and it belongs to the song.
+  mend(slot: number, f: FormId) {
+    this.gunto.dye(slot + 1);
+    if (STANDS.has(f)) this.gunto.grow(slot + 1, [f], true);
+  }
+  get singing() {
+    return this.when > -1 && this.when < BEATS + 3;
+  }
+  // Where the word of that island is to be read.
+  over(slot: number): P3 {
+    const l = this.gunto.list[slot + 1];
+    return [l.x, 13.5, l.z];
   }
   private feast(dt: number) {
     const f = this.fin;
     if (!f) return;
-    const was = f.t, n = this.pier.length - 1, len = n * GAP, run = (t: number) => Math.floor(((t - FLY - RUN) / RUNS) * n), hit = (at: number) => was < at && f.t >= at;
     f.t += dt;
+    const { uta } = this, was = this.when, n = this.pier.length - 1, len = n * GAP;
+    if (!f.sung && f.t > FLY && (!uta.ready() || f.t > SONG - 1.6)) {
+      f.sung = true;
+      this.garland.hang(uta.line(), uta.own, 0);
+      uta.play(SONG - f.t);
+    }
+    // What is seen goes by what is heard.
+    const heard = f.sung ? uta.beat : null;
+    if (heard !== null) {
+      const off = SONG + heard * uta.spb - f.t;
+      f.t += Math.abs(off) > 0.8 ? off : off * Math.min(1, 5 * dt);
+    }
+    const now = (this.when = f.sung ? (f.t - SONG) / uta.spb : -99), hit = (beat: number) => was < beat && now >= beat;
+    uta.swell(now);
+    for (let i = 0; i < n; i++) if (hit(i * SLOT)) this.onWord?.(i);
+    if (hit(BEATS + 7)) this.onSung?.();
     const side = (x: number) => this.pier[n].x + x * (this.e.cam.aspect > 1 ? 1.8 : 1);
     const shoot = (x: number, y: number, z: number, r: number, o: Parameters<Hanabi["shoot"]>[2] = {}) => {
       const rise = this.sky!.shoot([x, y, z], r, o);
@@ -1008,18 +1086,25 @@ export class Tabi {
       this.snd.fx("boomL", 0.3, o.sign ? 0.8 : 1.05 + Math.random() * 0.2, rise + 0.1);
       this.snd.fx("crackle", 0.18, 1, rise + 0.7);
     };
-    SHOW.forEach(([at, x, y, z, r, hue], i) => hit(FLY + HOME - 2.4 + at) && shoot(side(x), y, -len * z, r, { hue, rise: 0.9, weep: i % 4 === 3 }));
-    if (f.t > FLY + HOME + 4.6 && Math.floor(f.t / 1.7) !== Math.floor(was / 1.7)) {
-      const x = 48 * Math.random();
-      shoot(side(x), 50 + Math.random() * 18, -len * (0.98 + 0.06 * Math.random()), 16 + Math.random() * 7, { hue: x < 32 ? 5 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 5), rise: 0.9 });
+    const early = LONGEST / uta.spb;
+    if (hit(BEATS - early)) {
+      // All of it high up beside the moon: the kanji in gold, a little later the rest below, and what the form has made of it in pink.
+      const { word, ends } = this.last, wide = this.e.cam.aspect > 1, m = /^[一-龯々]*/.exec(word)![0].length || 1, head = [...word.slice(0, m)], rest = [...word.slice(m)];
+      const X = this.pier[n].x + (wide ? 34 : 6), Z = -len * 1.13, [high, low, big, small] = wide ? [51, 37.5, 9, 5.5] : [64, 48.5, 12.5, 7], r = big / Math.max(1, 0.75 * m), q = Math.min(small, 40 / rest.length);
+      head.forEach((sign, i) => shoot(X + (i - (m - 1) / 2) * 2 * r, high, Z, r, { sign, bare: m > 1, hue: 5, rise: LONGEST }));
+      rest.forEach((sign, i) => this.sky!.shoot([X + (i - (rest.length - 1) / 2) * 1.8 * q, low, Z], q, { sign, bare: true, hue: i >= rest.length - ends ? 2 : 5, rise: LONGEST + 0.4 + 0.07 * i }));
     }
-    if (run(f.t) > run(was) && run(f.t) >= 0 && run(f.t) < n) this.snd.twang(TUNE[2 + (run(f.t) % 9)], 0.55);
+    SHOW.forEach(([beat, x, y, z, r, hue], i) => hit(beat - early) && shoot(side(x), y, -len * z, r, { hue, rise: LONGEST, weep: i % 4 === 3 }));
+    if (now > BEATS + 9 && Math.floor(now / 3) !== Math.floor(was / 3)) {
+      shoot(side(40 * Math.random()), 38 + Math.random() * 22, -len * (1.1 + 0.05 * Math.random()), 12 + Math.random() * 6, { hue: 2 + Math.floor(Math.random() * 5), rise: LONGEST });
+    }
     this.sky!.flush();
   }
   // ---- One moment ----
   step(dt: number) {
     this.now += dt;
     this.feast(dt);
+    this.uta.step(this.loud < 1);
     this.no = Math.max(0, this.no - dt);
     this.going(dt);
     this.draw();
@@ -1066,7 +1151,8 @@ export class Tabi {
       // While it is asked for the word of the second island, the time nearly stands still before it.
       const S = r.still, ask = S && this.pace !== "go";
       this.lag = near(this.lag, ask && l.k > S.at - 0.05 ? 1 : 0, ask ? 6 : 9, dt);
-      if (S) dt *= 1 + (((S.to - S.at) * r.secs) / WAIT / (this.pace === "hold" ? 8 : 1) - 1) * this.lag;
+      if (this.lag < 0.9) this.since = l.k;
+      if (S) dt *= 1 + (((S.to - Math.min(this.since, S.at)) * r.secs) / WAIT / (this.pace === "hold" ? 8 : 1) - 1) * this.lag;
       if (ask && l.k >= S.to && this.pace === "wait") (this.pace = "go"), this.onLate?.();
       // Whoever has said the next one already doesn't wait to be there: off this, and through the air onto that.
       if (this.legs[n]?.went && l.t > (ahead > 1 ? 0.55 : 0.95) && l.k > (FAR.has(l.went!) ? 0.56 : 0) && l.k < 0.9) return this.jump(n);
@@ -1181,7 +1267,7 @@ export class Tabi {
     }
     // Once the glass is off, they let lanterns go, one after another: from far away it is those that show where the market is.
     if (this.fin) for (let i = 0; i < 26; i++) {
-      const q = this.fin.t - FLY - 1.4 - i * 0.36, u = 1 - Math.exp(-q * 0.16);
+      const q = this.fin.t - SONG - (BEATS + 3) * this.uta.spb - i * 0.3, u = 1 - Math.exp(-q * 0.16);
       if (q > 0) s.put("tento", 5.5 * Math.sin(i * 2.4) + 26 * u * osc(i * 0.381, 1) + 1.5 * osc(t, 0.07, i * 0.3), DECK + 3 + 78 * u * (0.7 + 0.3 * Math.abs(osc(i * 0.617, 1))), 7 + 3 * Math.cos(i * 1.7) + 14 * u, { s: (1.2 + 6.4 * soft(seg(q, 0.6, 6))) * pop(seg(q, 0, 0.5)), ry: i, rz: 0.1 * osc(t, 0.2, i * 0.4) });
     }
     const me = s.cast;
@@ -1206,15 +1292,17 @@ export class Tabi {
       if (up > 0.25) s.put("pier", 0, -2.6 * (1 - pop(seg(up, 0.25, 0.7))), 0).put("gang", 0, -3 * (1 - pop(seg(up, 0.5, 0.9))), -8.4, { sx: i % 2 ? 1 : -1 });
       const l = this.legs[i], q = this.gunto.list[i].dye;
       // In the end a ring of lanterns goes on round each that has its colours, one after another.
+      const word = (this.when - (i - 1) * SLOT) * this.uta.spb; // since it has been sung
       if (this.fin && q.z > 0) {
-        const t = this.fin.t - FLY - HOME * 0.45 - 0.16 * i, W = sideOf(i), n = 13;
-        q.w = 1 + soft(seg(t, 0, 1.4));
+        const t = (i ? word : this.when * this.uta.spb) + 0.12, W = sideOf(i), n = 13;
+        // Dark till then.
+        q.w = 1 - 0.72 * soft(seg(this.fin.t, FLY, FLY + 1.5)) * (1 - seg(t, 0, 0.12)) + soft(seg(t, 0, 0.5)) + 0.9 * Math.exp(-2.4 * Math.max(0, t)) * seg(t, 0, 0.12);
         for (let j = 0; j < n; j++) {
           const a = ((j + 0.5) / n) * 6.283, up = pop(seg(t, 0.05 * j, 0.05 * j + 0.5)), x = RING * Math.cos(a);
           // Not where the pier is.
-          if (up > 0 && x < 7.4) s.put("toro", (x - OUT + SIDE) * W, -0.02 + 0.04 * osc(this.now, 0.4, j * 0.3), RING * 0.86 * Math.sin(a) - AHEAD, { s: 1.9 * up, ry: 0.5 * j, rz: 0.05 * osc(this.now, 0.33, j * 0.7) });
+          if (up > 0 && x < 7.8) s.put("toro", (x - OUT + SIDE) * W, -0.02 + 0.04 * osc(this.now, 0.4, j * 0.3), RING * 0.9 * Math.sin(a) - AHEAD, { s: 1.9 * up, ry: 0.5 * j, rz: 0.05 * osc(this.now, 0.33, j * 0.7) });
         }
-      } else if (this.fin) q.w = 1 + soft(seg(this.fin.t - FLY - HOME * 0.45, 0, 1.4));
+      } else if (this.fin) q.w = 1 - 0.42 * soft(seg(this.fin.t, FLY, FLY + 1.5)) * (1 - seg(word, -0.1, 0.2)) + 0.5 * soft(seg(word, 0.1, 0.8));
       if (!l) return;
       if (l.t > 0 && l.went) {
         const c = this.ctx(i);
@@ -1224,9 +1312,13 @@ export class Tabi {
           const z = ((j + 0.5) * LEAP) / n, up = pop(seg(l.k * LEAP + 6 * l.after - z, 3, 6));
           // Where one goes over a pier there is no water.
           if (up <= 0 || (hops > 1 && z > REACH - 2 && z < GAP + 2)) continue;
-          // Seen from high above each is a small thing, so there they burn bigger; and a light runs from the first to the last.
-          const f = this.fin, x = f ? i + (hops * (j + 0.5)) / n - ((f.t - FLY - RUN) / RUNS) * (this.pier.length - 1) : 9, by = Math.exp(-6 * x * x), big = f ? 1 + 1.1 * soft(seg(f.t, FLY + HOME * 0.6, FLY + HOME + 1)) + 1.5 * by : 1;
-          s.put("toro", c.lane(z)[0] + (RIDES[l.went].wide ?? 2.8) * (j % 2 ? 1 : -1), -0.02 + 0.04 * osc(this.now, 0.4, j * 0.3) + 1.2 * by, z, { s: 1.15 * up * big, ry: 0.4 * j + 0.1 * osc(this.now, 0.1, j), rz: 0.05 * osc(this.now, 0.33, j * 0.7) });
+          const tub = l.went === "caus" && l.after > 0 && z > LEAP - 7 && (j % 2 ? 1 : -1) === Math.sign(c.away);
+          if (tub) continue;
+          // In the end they go out as the glass flies back over them, and burn again as soon as the song has got to them. Seen from high above
+          // each is a small thing, so there they are bigger.
+          const f = this.fin, x = f ? i + 0.25 + (hops * (j + 0.5)) / n - reach(this.when) : 0, on = !f || x < 0 || (this.when < -4 && f.t < SONG && this.world(i, [0, 0, z])[2] < this.P.z - 60);
+          const by = f ? Math.exp(-14 * x * x) : 0, big = f ? 1 + 0.9 * soft(seg(f.t, FLY + HOME * 0.6, FLY + HOME)) * (1 - 0.6 * soft(seg(this.when, 0, 4))) + by : 1;
+          s.put(on ? "toro" : "ember", c.lane(z)[0] + (RIDES[l.went].wide ?? 2.8) * (j % 2 ? 1 : -1), -0.02 + 0.04 * osc(this.now, 0.4, j * 0.3) + 1.2 * by, z, { s: 1.15 * up * big, ry: 0.4 * j + 0.1 * osc(this.now, 0.1, j), rz: 0.05 * osc(this.now, 0.33, j * 0.7) });
         }
       }
       if (l.two && !(l.t > 0.5))
@@ -1244,6 +1336,13 @@ export class Tabi {
         });
     });
     this.market();
+    if (this.fin) {
+      s.start(new THREE.Matrix4());
+      this.garland.step(this.when, this.now, s, this.P, (own, p) => {
+        this.bits.burst(p, own ? 26 : 8, own ? 6.5 : 3, own ? [1, 0.82, 0.45] : [0.75, 0.82, 1], { kind: 1, size: 0.34, life: 0.9, k: own ? 2 : 1, r: 0.6 });
+        this.e.ripple(p[0], p[2], own ? 1.6 : 0.6);
+      });
+    }
     // And whoever goes.
     s.start(this.base(this.i));
     if (this.fly) s.one({ ...this.aloft(), s: SIZE });
@@ -1252,8 +1351,17 @@ export class Tabi {
       // On the way one looks round, to where one is seen from.
       // And while she waits for the word she turns to who has to say it, as she does on a pier.
       const ask = soft(this.lag), turn = (r.still?.turn ?? 0) * ask * sideOf(this.i + 1), b = r.still?.turn ? g * (1 - ask) : g;
-      const h = s.one({ ...p, s: SIZE, ry: (p.ry ?? 0) + b * (r.back?.[0] ?? 0) + turn, hy: (p.hy ?? 0) + b * (r.back?.[1] ?? 0) });
-      if (ask > 0.05 && this.pace !== "go") s.over(h, "quest", r.still?.turn ? -0.42 : 0.62, r.still?.turn ? 1.16 : 0.98, 0, { s: 0.62 * pop(ask), rz: r.still?.turn ? 0.18 : -0.18 });
+      const asks = ask > 0.05 && this.pace !== "go";
+      const h = s.one({ ...p, s: SIZE, ry: (p.ry ?? 0) + b * (r.back?.[0] ?? 0) + turn, hy: (p.hy ?? 0) + b * (r.back?.[1] ?? 0), ...(asks ? { eye: "wide", mouth: "o" } : {}) });
+      if (asks) {
+        // Round the mark there is a ring of ten lights, and one after another goes out: so long there is time.
+        const q = pop(ask), X = r.still?.turn ? -1.6 : -1.0, Y = r.still?.turn ? 1.2 : 0.86, left = 10 * (1 - seg(c.k, Math.min(this.since, r.still!.at), r.still!.to));
+        s.over(h, "quest", X, Y, 0, { s: 0.72 * q, rz: r.still?.turn ? 0.14 : -0.14 });
+        for (let j = 0; j < 10; j++) {
+          const a = (j / 10) * 6.283, on = clamp((left - j) * 3, 0, 1);
+          s.over(h, on > 0 ? "pip" : "dead", X - 0.56 * Math.sin(a), Y + 0.08 + 0.56 * Math.cos(a), 0, { s: q * (on > 0 ? on * (left < 3.2 ? 1.35 + 0.35 * Math.max(0, osc(this.now, 3)) : 1) : 1) });
+        }
+      }
       r.held?.(c, h);
     } else {
       const cheer = this.fin ? (this.fin.t * 1.5) % 1 : -1;
@@ -1273,20 +1381,36 @@ export class Tabi {
   }
   private glass(dt: number, P: THREE.Vector3, L: THREE.Vector3) {
     if (this.fin) {
-      // Up, and back over all of it to where it began.
-      const f = this.fin, t = f.t, n = this.pier.length - 1, end = this.world(n, [this.x, DECK, this.z]), a = 0.05 * Math.sin(t * 0.22), wide = this.e.cam.aspect > 1, len = n * GAP;
+      const f = this.fin, t = f.t, n = this.pier.length - 1, end = this.world(n, [this.x, DECK, this.z]), wide = this.e.cam.aspect > 1, len = n * GAP;
       const W = sideOf(n), near0 = new THREE.Vector3(end[0] - 2.4 * W, end[1] + 3.3, end[2] + 11), look0 = new THREE.Vector3(end[0] + 0.5 * W, end[1] + 2.3, end[2] - 2), k = 1 - Math.exp(-3.2 * dt);
       f.P.lerp(near0, k);
       f.L.lerp(look0, k);
       // First back over all of it, so low that one knows it again; then up, till it is all in one picture.
-      const g = seg(t, FLY, FLY + HOME), run = 0.45 * soft(g) + 0.55 * g * g * (1.6 - 0.6 * g), top = soft(seg(t, FLY + HOME * 0.62, FLY + HOME + 1.3)), away = soft(seg(t, FLY, FLY + 1.1));
-      const back = wide ? 78 : 118, z = f.P.z + (back - f.P.z) * run, u = (-z - AHEAD + 24) / GAP, over = mid(clamp(u, 0, n)), low = 21;
-      // And as soon as all of it has been seen, a long glass draws the mountain near, and the market at its foot.
-      const near = soft(seg(t, FLY + HOME + 0.4, FLY + HOME + 3.4)), goal = this.pier[n].x;
-      P.set(f.P.x + (over - f.P.x) * away, f.P.y + (low - f.P.y) * away, z).lerp(new THREE.Vector3(90 * a, (wide ? 44 : 56) - (wide ? 8 : 12) * near, back + (4 - back) * near), top);
-      const at = new THREE.Vector3(mid(clamp(u + 0.7, 0, n)), 0, z - 40);
-      L.lerpVectors(f.L, at, away).lerp(new THREE.Vector3(0, wide ? 12 : 8, -len * 0.62), top).lerp(new THREE.Vector3(goal * 0.6, wide ? 34 : 18, -len), near);
-      this.gunto.zoom = (1 - 0.16 * top) * (1 - 0.3 * near);
+      const g = seg(t, FLY, FLY + HOME), run = 0.45 * soft(g) + 0.55 * g * g * (1.6 - 0.6 * g), top = soft(seg(t, FLY + HOME * 0.55, FLY + HOME)), away = soft(seg(t, FLY, FLY + 1));
+      const back = wide ? 78 : 112, z = f.P.z + (back - f.P.z) * run, u = (-z - AHEAD + 24) / GAP, over = mid(clamp(u, 0, n)), low = 21;
+      P.set(f.P.x + (over - f.P.x) * away, f.P.y + (low - f.P.y) * away, z).lerp(new THREE.Vector3(0, wide ? 44 : 56, back), top);
+      L.lerpVectors(f.L, new THREE.Vector3(mid(clamp(u + 0.7, 0, n)), 0, z - 40), away).lerp(new THREE.Vector3(0, wide ? 12 : 8, -len * 0.62), top);
+      // Then down to the first of them and along with the song: what is sung is always as far before the glass.
+      // It lingers at each and hurries on between them, always turned a little to the side on which that one lies.
+      const b = this.when, on = soft(seg(b, -1.8, 1)), r = reach(Math.min(b, BEATS)) - 0.05, at = r - 0.13 * Math.sin(6.283 * r), q = at - 0.22, W8 = Math.cos(Math.PI * at), m = (mid(q - 0.5) + mid(q) + mid(q + 0.5)) / 3, dist = wide ? 46 : 58;
+      if (on > 0) {
+        P.lerp(new THREE.Vector3(m * 0.85 + 2 * W8, wide ? 21 : 25, -q * GAP + dist), on);
+        L.lerp(new THREE.Vector3(m + (wide ? 3 : 7.5) * W8, wide ? 7 : 7, -q * GAP - 12), on);
+      }
+      // And up at the market, to the mountain and the fireworks.
+      const far = soft(seg(b, BEATS - 1.4, BEATS + 1.6)), goal = this.pier[n].x, drift = 3 * Math.sin((b - BEATS) * 0.05);
+      if (far > 0) {
+        // When all of them have gone up it comes down again to those who look on.
+        const low = soft(seg(b, BEATS + 3, BEATS + 7));
+        P.lerp(new THREE.Vector3(goal * 0.7 + drift, (wide ? 13 : 15) - 3 * low, -len + (wide ? 58 : 66) - 14 * low), far);
+        L.lerp(new THREE.Vector3(goal * 0.8 + 5 - 4 * low, (wide ? 22 : 27) - (wide ? 5 : 13) * low, -len - 30), far);
+      }
+      if (this.guest !== null) {
+        const l = this.gunto.list[this.guest + 1], a = 0.12 * Math.sin(this.now * 0.3);
+        P.set(l.x + 5 * sideOf(this.guest + 1) + 38 * Math.sin(a), wide ? 12 : 14, l.z + 38 * Math.cos(a));
+        L.set(l.x * 0.95, 4.5, l.z);
+      }
+      this.gunto.zoom = 1 - 0.16 * top * (1 - on);
       this.P.copy(P);
       return 0;
     }
@@ -1341,7 +1465,9 @@ export class Tabi {
   }
   destroy() {
     this.e.lens.exp = 1;
+    this.uta.stop();
     this.co.destroy();
+    this.garland.destroy();
     if (this.sky) (this.sky.mesh.geometry.dispose(), (this.sky.mesh.material as THREE.Material).dispose());
     this.birds.mesh.geometry.dispose();
     (this.birds.mesh.material as THREE.Material).dispose();

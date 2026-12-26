@@ -779,20 +779,43 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .trip .trip-out { margin: 9px 0 6px; height: 34px; padding: 0 20px; border-radius: 17px; background: #fffaf0; color: #7a5a48; text-shadow: none; font-size: 15px; box-shadow: 0 2px 0 #e4d5b4, 0 0 0 1.3px #e0cfa8; }
 .fw .fw-say.judge > span { animation: fw-ask 0.8s ease-in-out infinite; }
 .fw .trip-skip { position: absolute; inset: 0; z-index: 4; background: none; }
+.trip-skip svg { position: absolute; right: 16px; top: calc(env(safe-area-inset-top) + 13px); width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: rgba(40, 32, 80, 0.55); fill: #fff; }
 .trip-end { position: absolute; z-index: 5; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); max-width: 420px; margin: 0 auto; width: calc(100% - 28px); padding: 14px 18px 16px; border-radius: 22px; background: linear-gradient(var(--washi), #f7eed9); box-shadow: 0 14px 44px -10px rgba(10, 10, 40, 0.8); text-align: center; animation: fw-up 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .trip-end p { margin: 0; font-size: 16px; color: var(--sub); }
 .trip-end p b { font-size: 46px; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
 .trip-end p small { margin-left: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .trip-end p em { margin-left: 10px; padding: 3px 10px; border-radius: 11px; background: #ffe08a; color: #7a4a10; font-style: normal; font-size: 14px; font-weight: 700; vertical-align: 9px; }
-.trip-end ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px 4px; margin: 8px 0 14px; padding: 0; list-style: none; justify-items: center; }
-.trip-end .fw-token { position: static; display: block; width: 36px; height: 36px; filter: grayscale(1) brightness(1.15); opacity: 0.28; }
-.trip-end .had .fw-token { filter: none; opacity: 1; }
-.trip-end .new .fw-token { animation: trip-new 0.7s 0.7s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
-.trip-end .new, .trip-end .by { border-radius: 50%; box-shadow: 0 0 0 5px rgba(255, 214, 110, 0.55); background: rgba(255, 214, 110, 0.55); }
+.trip-end ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px 7px; margin: 8px 0 14px; padding: 0; list-style: none; }
+.trip-end ol button { position: relative; width: 100%; height: 58px; padding: 0; border-radius: 10px; background: linear-gradient(#ffe9ae, #ffd573); box-shadow: 0 2px 0 #dba63f, 0 0 0 1.3px #e8b957; color: #4a2c10; display: grid; place-items: center; align-content: center; }
+.trip-end ol li:nth-child(-n + 4) { position: relative; z-index: 1; }
+.trip-end ol button:active { transform: translateY(2px); }
+.trip-end ol .kg-ja { font-size: min(18px, calc((min(100vw, 448px) - 118px) / 4 / var(--n, 4))); font-weight: 800; line-height: 1.4; white-space: nowrap; }
+.trip-end ol .kg-ja { transform: translateY(-3px); }
+.trip-end ol .fw-token { position: absolute; top: auto; left: auto; right: -5px; bottom: -9px; width: 22px; height: 22px; filter: none; opacity: 1; border-radius: 50%; box-shadow: 0 0 0 2px #fff6dc; }
+.trip-end ol .new .fw-token { animation: trip-new 0.7s 0.7s cubic-bezier(0.2, 1.8, 0.4, 1) both; box-shadow: 0 0 0 2.5px #f59a1e; }
+.fw .trip-end ol .miss { background: #fffdf6; box-shadow: 0 0 0 1.6px #c33f26; color: var(--ink); animation: trip-miss 1.8s 1s ease-in-out infinite; }
+.trip-end .miss b { display: flex; align-items: center; gap: 2px; font-size: 13px; line-height: 1.2; font-weight: 700; color: #c33f26; }
+@keyframes trip-miss { 50% { box-shadow: 0 0 0 1.6px #c33f26, 0 0 0 6px rgba(216, 85, 58, 0.22); } }
+.trip-do { display: grid; grid-template-columns: 108px 1fr; gap: 10px; }
+.fw .trip-play { display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 28px; background: #fffdf6; box-shadow: 0 2px 0 #e0cfa8, 0 0 0 1.5px #e0c690; color: #8a4a12; font-size: 17px; font-weight: 700; }
+.trip-play svg { width: 19px; height: 19px; fill: currentColor; }
+/* What is being sung: it fills with light as it goes. */
+.fw .trip-line { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 5%); margin: 0; display: grid; justify-items: center; pointer-events: none; font-size: min(54px, calc((100vw - 48px) / var(--n, 5))); font-weight: 800; line-height: 1.6; white-space: nowrap; animation: trip-line 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.trip-line > span { grid-area: 1 / 1; color: #fff; text-shadow: 0 0 3px rgba(24, 10, 60, 0.95), 0 2px 10px rgba(24, 10, 60, 0.9), 0 0 26px rgba(24, 10, 60, 0.6); }
+.trip-line > span + span { color: #ffd45e; animation: trip-fill var(--s, 0.9s) linear both; }
+.fw .trip-line rt { color: inherit; }
+/* What the form has made of it is underlined. */
+.trip-line u { text-decoration: none; background: linear-gradient(#ff7a4d, #ff7a4d) 0 97% / 100% 5px no-repeat; }
+.trip-line.told { font-weight: 600; opacity: 0.75; }
+.trip-line.told > span + span { display: none; }
+@keyframes trip-line { from { transform: translateY(16px) scale(0.72); opacity: 0; } }
+@keyframes trip-fill { from { clip-path: inset(-10% 100% -10% -4%); } to { clip-path: inset(-10% -4% -10% -4%); } }
 @keyframes trip-new { from { transform: scale(2.4) rotate(-30deg); opacity: 0; } }
 @media (orientation: landscape) {
   .trip { left: 18px; right: auto; margin: 0; width: min(41vw, 420px); bottom: 18px; border-radius: 22px; padding-bottom: 6px; }
   .trip-end { left: 24px; right: auto; margin: 0; width: min(41vw, 400px); }
+  .trip-end ol .kg-ja { font-size: min(17px, calc((min(41vw, 400px) - 90px) / 4 / var(--n, 4))); }
+  .fw .trip-line { bottom: 6%; }
 }
 @media (orientation: landscape) and (max-height: 460px) {
   .trip-word { min-height: 44px; }

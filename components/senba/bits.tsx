@@ -60,6 +60,10 @@ export function Gap({ s }: { s: Shape }) {
   return <><Tiles src={s.src.slice(0, n)} /><i className="fw-gap" style={{ "--g": s.hit ? 1 : s.tail.length } as React.CSSProperties}>{!s.hit && s.tail !== "る" && <s className="fw-off">る</s>}</i><span>{s.hit ? s.tail : ""}</span></>;
 }
 
+// Where its ending begins, with the kana that changes: 飲|める, 食べ|ながら, 来{き}|ます.
+export const endsAt = (s: Shape) => s.src.length - s.tail.length - (s.src.startsWith("来") ? 0 : s.hit.length);
+export const Ending = ({ s }: { s: Shape }) => <><Tiles src={s.src.slice(0, endsAt(s))} /><u><Tiles src={s.src.slice(endsAt(s))} /></u></>;
+
 // The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; 遊[ん]だ,
 // waiting for its window, when it is shown; and the same once it is right, or is being judged. known, given: whether the
 // verb and its ending are told; a verb that has to be found stands there in Chinese. fresh: it is told only now. set: it

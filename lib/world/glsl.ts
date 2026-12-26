@@ -178,7 +178,7 @@ void main(){
   vec2 uv=skyUV(e);
   vec3 c=i==0?textureLod(uSkyA,uv,0.).rgb:textureLod(uSkyB,uv,0.).rgb;
   float lum=dot(c,vec3(.3,.5,.2));
-  c+=vec3(.86,.93,1.1)*stars(e,ZEN(i).a)*exp(-lum*7.)*(1.-uClip*.85*smoothstep(.25,.6,e.y)); // straight down into the water one sees none
+  c+=vec3(.86,.93,1.1)*stars(e,ZEN(i).a)*exp(-lum*7.)*(1.-uClip*(.62+.38*smoothstep(.15,.45,e.y))); // few of them in the water, where each is a streak, and straight down none
   // While towers stand, what shines behind them steps back: their windows are the brightest thing there is.
   vec3 was=c; disc(e,i,c); float by=max(dot(e,SUN(i).xyz),0.);
   c=was*(1.-uHush*.34*pow(by,9.))+(c-was)*(1.-uHush*.62);
@@ -272,6 +272,8 @@ void main(){
   // White paper is white by night too: it keeps what light there is.
   // And what has its colours is not to lose them again in the dark: it stands there as if by lamplight.
   if(uDye.w>.5) c=base*max(amb+KEY(i).rgb*wrap,mix(vec3(.98,.87,.88)*(.42+.58*wrap)*(.72+.28*up),vec3(.47,.51,.80)*(.5+.62*wrap)*(1.-.3*feast),raw))*(1.+.5*feast*(1.-raw));
+  // Below 1 the white ones wait in the dark for their turn.
+  c*=1.-raw*.66*(1.-smoothstep(.5,.96,uDye.w));
   // From below the lanterns along the way colour it, so that it is paper at night, not stone.
   c+=raw*base*vec3(1.,.52,.24)*AIR(i).y*.55*exp(-max(vW.y-.4,0.)*.42)*(1.15-.6*up)*(1.-feast);
   // The ring of lanterns round it lights its shore and what stands there from below.

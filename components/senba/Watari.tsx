@@ -4,22 +4,26 @@ import { useEffect, useRef, useState } from "react";
 import { jstToday, plain, type Src } from "@/lib/kintsugi-model";
 import { VERB_LIST, freely, type FormId, type Shape, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import { STANDS, hopsOf, inBits, plotsOf } from "@/lib/verbs-isles";
-import { FORM_IDS, hearAny, sayText, shapeOf, warmSay } from "@/lib/client/verbs";
+import { hearAny, sayText, shapeOf, soundOf, warmSay } from "@/lib/client/verbs";
 import { LEGS, passing, stopAt, threeOf, tripWay, type Stop } from "@/lib/client/verbs-trip";
 import { Ear } from "@/lib/client/verbs-ear";
 import { renewAudio } from "@/lib/client/audio";
 import { buzz } from "@/lib/client/fx";
+import { decode } from "@/lib/client/recorder";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
 import type { Flight } from "@/lib/world/flight";
 import type { Tabi } from "@/lib/world/tabi";
 import { Cross, Tick } from "@/components/kintsugi/Signs";
 import { Ticket } from "./Token";
-import { FormName, Gap, Mend, Mic, Tiles } from "./bits";
+import { Ending, FormName, Gap, Mend, Mic, Tiles, endsAt } from "./bits";
 
 // 出海. Two tickets for the way to the next island, each for one form of its verb; whichever is said is the one that is taken,
 // and gone for this trip. What is left lying comes again. The hard ones carry one over two islands at once.
 // The mic stays on from the first pier to the last. Who can't speak now touches a ticket and picks the word.
+// At the end all eight words are one song, sung by the voice that said them (which is kept only as long as the page is open, and
+// goes nowhere). What nobody has said is missing from it, and can be said afterwards.
 type Hearing = "off" | "opening" | "live" | "voice" | "none" | "shut";
+type Sung = { v: Verb; f: FormId; own: boolean };
 type Says = { k: "mend"; was: Src; f: FormId; done: boolean } | { k: "else"; src: Src } | { k: "show" } | { k: "gap" } | null;
 const SEEN = "nihongo-speak:senba-trip";
 const STUCK = 7000; // ms after which most of both is there to be read
@@ -36,13 +40,23 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
   const [says, setSays] = useState<Says>(null);
   const [took, setTook] = useState<FormId | null>(null); // the ticket that has just been used
   const [open, setOpen] = useState<{ f: FormId; of: Shape[]; no: string[] } | null>(null); // touched: three words to pick from
-  const [end, setEnd] = useState<{ ms: number; best: boolean; old?: number; by: FormId[]; ever: FormId[]; fresh: FormId[] } | null>(null);
+  const [end, setEnd] = useState<{ ms: number; best: boolean; old?: number; fresh: FormId[] } | null>(null);
   const [first, setFirst] = useState(false), [over, setOver] = useState(false);
+  const [song, setSong] = useState<Sung[]>([]); // what has been said at each of the eight
+  const [line, setLine] = useState<number | null>(null); // which of them is being sung
+  const [view, setView] = useState<"song" | "card" | "again">("song"); // once it is over; again: one that was missing is asked for once more
   const mic = useRef<Ear | null>(null), pill = useRef<HTMLButtonElement>(null), tabi = useRef<Tabi | null>(null);
-  const r = useRef({ at: now, next: [] as Stop[], from: 0, by: [] as FormId[], left: [] as FormId[], peeked: false, to: 0, over: false, card: false, gone: false, missed: new Set<string>() });
+  const r = useRef({ at: now, next: [] as Stop[], from: 0, by: [] as FormId[], left: [] as FormId[], peeked: false, to: 0, over: false, card: false, gone: false, missed: new Set<string>(), song: [] as Sung[], spoke: false, view: "song" as "song" | "card" | "again" });
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const later = (ms: number, f: () => void, of = "all") => (timers.current[of] ??= []).push(setTimeout(f, ms));
   const drop = (...of: string[]) => (of.length ? of : Object.keys(timers.current)).forEach((k) => (timers.current[k]?.forEach(clearTimeout), (timers.current[k] = [])));
+
+  // How much of the picture is free of what is laid over it.
+  const size = useRef(() => {});
+  size.current = () => {
+    const g = tabi.current?.gunto, w = r.current, wide = innerWidth > innerHeight;
+    if (g) (g.lift = wide ? 0.04 : !w.over || w.view === "again" ? 0.25 : w.view === "card" ? 0.24 : 0), (g.shift = wide && (!w.over || w.view !== "song") ? 0.16 : 0);
+  };
 
   useEffect(() => {
     try {
@@ -53,16 +67,13 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     w.gone = false;
     const home = all.filter((q) => q.known && !way.some((v) => v.id === q.id)).sort((a, b) => b.has.length - a.has.length)[0] ?? all[0];
     const plots = [home, ...way.map(plot)].map((q) => ({ ...q, known: true, fog: false, has: ["dic" as FormId, ...q.has.filter((f) => f !== "dic" && STANDS.has(f))] }));
-    const size = () => {
-      const g = tabi.current?.gunto, wide = innerWidth > innerHeight;
-      if (g) (g.lift = wide ? 0.04 : w.card ? 0.24 : w.over ? 0 : 0.25), (g.shift = wide && !w.over ? 0.16 : 0);
-    };
-    addEventListener("resize", size);
+    const resize = () => size.current();
+    addEventListener("resize", resize);
     flight.voyage(all, plots, (t) => {
       if (w.gone) return;
       tabi.current = t;
       t.gunto.signs = false;
-      size();
+      size.current();
       t.offer(0, now!.two);
       t.asked = 1;
       t.onLand = (n) => {
@@ -70,9 +81,13 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
         w.over = true;
         w.to = performance.now();
         setOver(true);
-        later(900, () => (size(), t.finish()));
-        later(11600, () => close.current());
+        const last = shapeOf(w.song[LEGS - 1].v, w.song[LEGS - 1].f);
+        t.last = { word: last.ja, ends: last.src.length - endsAt(last) };
+        void flight.sound();
+        later(700, () => (size.current(), t.finish()));
       };
+      t.onWord = (slot) => setLine(slot);
+      t.onSung = () => w.view === "song" && close.current();
       // Too late for that one: it is told, as if one had asked for it.
       t.onLate = () => late.current();
       setReady(true);
@@ -84,7 +99,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
       w.gone = true;
       drop();
       shut();
-      removeEventListener("resize", size);
+      removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", hid);
       tabi.current = null;
     };
@@ -109,11 +124,17 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     else go();
   };
   // ---- One of them is taken ----
-  const take = (f: FormId, clean: boolean) => {
+  // wav: how it was said; without one the voice that reads everything here sings it.
+  const take = (f: FormId, clean: boolean, wav?: Blob) => {
     const w = r.current, s = w.at, t = tabi.current;
     if (!s || !t) return;
-    const { n, v, air } = s, to = n + (air ? 1 : hopsOf(f));
+    const { n, v, air } = s, to = n + (air ? 1 : hopsOf(f)), own = f !== "dic", g = own ? f : s.two[0];
     w.from ||= performance.now();
+    w.song[n] = { v, f: g, own };
+    setSong([...w.song]);
+    t.uta.take(n, g, own, t.loud);
+    void (wav ? decode(wav) : soundOf(shapeOf(v, g).src)).then((x) => w.song[n]?.own === own && t.uta.hear(n, x, 16000)).catch(() => {});
+    if (w.card) return said(s, f);
     if (f !== "dic") {
       onSaid(v, f, clean && !w.missed.has(`${n}${f}`));
       w.by.push(f);
@@ -134,6 +155,31 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
       localStorage.setItem(SEEN, "1");
     } catch {}
     onward.current(520, f === "dic" ? undefined : n);
+  };
+  // ---- One that was missing, once more ----
+  const again = (slot: number) => {
+    const w = r.current, { v, f } = w.song[slot];
+    w.at = { n: slot, v, two: [f] };
+    w.peeked = false;
+    drop();
+    setTook(null);
+    setSays(null);
+    setOpen(null);
+    setNow(w.at);
+    turn("again");
+    tabi.current?.visit(slot);
+    if (w.spoke) listen();
+  };
+  const said = ({ n, v }: Stop, f: FormId) => {
+    if (f !== "dic") {
+      onSaid(v, f, false);
+      buzz(1);
+      flight?.beat("gold", 0.4, 1.2);
+      tabi.current?.mend(n, f);
+      setTook(f);
+    }
+    shut();
+    later(f === "dic" ? 0 : 1900, () => ((r.current.at = null), setNow(null), tabi.current?.visit(null), turn("card")));
   };
   const say = (x: Says, ms: number) => {
     drop("says");
@@ -186,6 +232,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     renewAudio();
     void flight.sound();
     setOpen(null);
+    r.current.spoke = true;
     setEar("opening");
     flight.hush(true);
     if (tabi.current) tabi.current.loud = 0.4;
@@ -211,7 +258,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
             return later(1300, () => setEar((k) => (k === "none" ? "live" : k)), "ear");
           }
           const f = x.forms.find((q) => s.two.includes(q)) ?? x.forms[0], src = freely(s.v).find((o) => o.kana === x.kana)?.src ?? x.ja ?? x.kana;
-          if (x.ok && s.two.includes(f)) return take(f, !r.current.peeked);
+          if (x.ok && s.two.includes(f)) return take(f, !r.current.peeked, wav);
           buzz(2);
           tabi.current?.shake();
           // Not one of the two: there is nothing to be put right about it, only not here.
@@ -251,16 +298,28 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     setOpen({ ...open, no: [...open.no, s.kana] });
   };
 
+  const turn = (x: typeof view) => {
+    r.current.view = x;
+    setView(x);
+    setLine(null);
+    size.current();
+  };
+  const encore = () => {
+    turn("song");
+    tabi.current?.encore();
+  };
   // What came of it; whoever has seen enough touches the picture.
-  const close = useRef(() => {});
-  close.current = () => {
-    const w = r.current;
+  const close = useRef<(cut?: boolean) => void>(() => {});
+  close.current = (cut) => {
+    const w = r.current, t = tabi.current;
+    drop();
+    t?.finish();
+    if (cut) t?.cut();
+    turn("card");
     if (w.card) return;
     w.card = true;
-    drop();
-    if (tabi.current) (tabi.current.gunto.lift = innerWidth > innerHeight ? 0.04 : 0.14), tabi.current.finish();
     const ms = Math.round(w.to - w.from), had = inBits(p.rides ?? 0), whole = w.by.length === LEGS, best = whole && !!p.sail && ms < p.sail;
-    setEnd({ ms, best, old: p.sail, by: w.by, ever: [...new Set([...had, ...w.by])], fresh: w.by.filter((f, k) => !had.includes(f) && w.by.indexOf(f) === k) });
+    setEnd({ ms, best, old: p.sail, fresh: w.by.filter((f, k) => !had.includes(f) && w.by.indexOf(f) === k) });
     onEnd(whole ? ms : null, w.by);
   };
   const live = ear !== "off" && ear !== "shut";
@@ -271,7 +330,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
         <button className="fw-back" aria-label="返回" onClick={onBack}>←</button>
         {!over && <ol className="trip-dots" aria-label={`第 ${(now?.n ?? LEGS - 1) + 1} 座，共 ${LEGS} 座`}>{way.map((v, k) => <li key={v.id} className={k === now?.n ? "now" : been.includes(k) ? "lit" : !now || k < now.n ? "over" : ""} />)}</ol>}
       </header>
-      {now && !end && (
+      {now && (!over || view === "again") && (
         <div className={`trip${ready ? " on" : ""}${open ? " picks" : ""}`}>
           <button ref={pill} data-new={!live && told ? "" : undefined} className={`fw-say ${live ? (ear === "voice" ? "voice" : "live") : ear}${out ? " judge" : ""}`} onClick={listen}>
             <span><i /><i /><Mic size={24} /></span>
@@ -308,12 +367,32 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
           <button className="fw-text trip-out" disabled={!!took || says?.k === "show"} onClick={giveUp}>想不出</button>
         </div>
       )}
-      {over && !end && <button className="trip-skip" aria-label="跳过" onClick={() => close.current()} />}
-      {end && (
+      {over && view === "song" && line !== null && song[line] && (
+        <p key={line} className={`trip-line kg-ja${song[line].own ? "" : " told"}`} lang="ja" style={{ "--n": plain(shapeOf(song[line].v, song[line].f).src).length, "--s": `${(tabi.current?.uta.spb ?? 0.5) * 1.8}s` } as React.CSSProperties}>
+          <span><Ending s={shapeOf(song[line].v, song[line].f)} /></span>
+          <span aria-hidden><Ending s={shapeOf(song[line].v, song[line].f)} /></span>
+        </p>
+      )}
+      {over && view === "song" && <button className="trip-skip" aria-label="跳过" onClick={() => close.current(true)}><svg viewBox="0 0 24 24" aria-hidden><path d="M4 5.5v13l8-6.5zM12.500 5.500v13l8-6.500z" /></svg></button>}
+      {end && view === "card" && (
         <div className="trip-end">
           <p><b>{(end.ms / 1000).toFixed(end.ms < 99500 ? 1 : 0)}</b> 秒{end.best ? <em>最快</em> : end.old ? <small>最快 {(end.old / 1000).toFixed(1)}</small> : null}</p>
-          <ul>{FORM_IDS.filter((f) => f !== "dic").map((f) => <li key={f} className={`${end.ever.includes(f) ? "had" : ""}${end.fresh.includes(f) ? " new" : end.by.includes(f) ? " by" : ""}`}><Ticket f={f} /></li>)}</ul>
-          <button className="fw-go" onClick={onAgain}>再出海</button>
+          <ol>{song.map((x, k) => {
+            const src = x.own ? shapeOf(x.v, x.f).src : x.v.src;
+            return (
+              <li key={k}>
+                <button className={x.own ? (end.fresh.includes(x.f) ? "new" : "") : "miss"} onClick={() => (x.own ? tabi.current?.uta.solo(k) : again(k))}>
+                  {x.own && <Ticket f={x.f} />}
+                  <span className="kg-ja" lang="ja" style={{ "--n": plain(src).length } as React.CSSProperties}><Tiles src={src} /></span>
+                  {!x.own && <b><Mic size={15} /><FormName f={x.f} v={x.v} /></b>}
+                </button>
+              </li>
+            );
+          })}</ol>
+          <div className="trip-do">
+            <button className="trip-play" onClick={encore}><svg viewBox="0 0 24 24" aria-hidden><path d="M7 4.5v15l12.5-7.5z" /></svg>听歌</button>
+            <button className="fw-go" onClick={onAgain}>再出海</button>
+          </div>
         </div>
       )}
     </>

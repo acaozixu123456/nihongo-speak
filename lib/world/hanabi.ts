@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { Engine } from "./engine";
 import { rgb, type P3, type RGB } from "./kit";
 
-const MAX = 2400;
+const MAX = 3200;
 const VERT = /* glsl */ `
 in vec4 a0; in vec4 a1; in vec4 a2; in vec4 a3; out vec2 vQ; out vec4 vC;
 // a0: from, born; a1: speed, how long it lives; a2: colour, size; a3: the colour it ends in, kind (0 round, 1 weeping, 2 a sign, 3 the one going up, 4 a falling star)
@@ -131,8 +131,8 @@ export class Hanabi {
     this.last = Math.max(this.last, born + life);
     this.dirty = true;
   }
-  // One going up to p, r metres round when it opens, `rise` seconds from now. yaw: which way a sign faces.
-  shoot(p: P3, r: number, o: { rise?: number; hue?: number; sign?: string; weep?: boolean; yaw?: number } = {}) {
+  // One going up to p, r metres round when it opens, `rise` seconds from now. yaw: which way a sign faces; bare: only what it writes.
+  shoot(p: P3, r: number, o: { rise?: number; hue?: number; sign?: string; bare?: boolean; weep?: boolean; yaw?: number } = {}) {
     const T = this.e.u.uT.value, rise = o.rise ?? 0.9, hue = FIRE[(o.hue ?? 0) % FIRE.length], c = lin(hue[0], 4.2), c2 = lin(hue[1], 3.0), gold = lin(GOLD, 3.6), s = r / 11;
     // The way up: it slows as it comes to the top.
     const up = (p[1] * 0.9) / (1 - Math.exp(-0.9 * rise));
@@ -140,8 +140,9 @@ export class Hanabi {
     const at = T + rise;
     if (o.sign) {
       const ca = Math.cos(o.yaw ?? 0), sa = Math.sin(o.yaw ?? 0);
-      const kanji = /[一-龯]/.test(o.sign), k = r * (kanji ? 1 : 0.86) * 2.7;
-      for (const [x, y] of (kanji ? strokes : dots)(o.sign)) this.one(p, [x * k * ca, y * k, x * k * -sa], at + Math.random() * 0.03, (kanji ? 3.3 : 2.5) + Math.random() * 0.5, c, c2, (kanji ? 0.42 : 0.62) * s, 2);
+      const kanji = !!o.bare || /[一-龯]/.test(o.sign), k = r * (kanji ? 1 : 0.86) * 2.7;
+      for (const [x, y] of (kanji ? strokes : dots)(o.sign)) this.one(p, [x * k * ca, y * k, x * k * -sa], at + Math.random() * 0.03, (kanji ? 3.3 : 2.5) + Math.random() * 0.5, c, lin(hue[0], 2.6), (o.bare ? 0.5 * Math.max(1.05, s) : kanji ? 0.42 * s : 0.62 * s), 2);
+      if (o.bare) return rise;
       // And a thin ring about it.
       for (let i = 0; i < 46; i++) {
         const a = (i / 46) * 6.283, k = r * 1.42 * 2;

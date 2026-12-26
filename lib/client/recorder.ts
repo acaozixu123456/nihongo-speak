@@ -159,7 +159,7 @@ export class Recorder {
 const blankInfo = (): RecInfo => ({ mime: "", segments: 0, chunks: 0, bytes: 0, ended: false, muted: false, decodedS: 0, decodeFailed: 0 });
 
 // Decodes the recording straight to 16kHz mono; decoding into a 16kHz context resamples it.
-async function decode(data: Blob): Promise<Float32Array> {
+export async function decode(data: Blob): Promise<Float32Array> {
   if (!data.size) return new Float32Array(0);
   const bytes = await data.arrayBuffer();
   try {
