@@ -5,14 +5,14 @@ import { Mesher, mix, rgb, type P3, type RGB } from "./kit";
 import type { Shapes } from "./kami";
 
 const WHITE = rgb(0xfffaf0), INK = rgb(0x33262a), RED = rgb(0xd8432c), GOLD = rgb(0xf2b440), WOOD = rgb(0xb8845a), DARK = rgb(0x7a5240), PALE = rgb(0xe8c89a), GREEN = rgb(0x5fa05a), BLUE = rgb(0x4a86d8), STEEL = rgb(0xb8c0cc), CARD = rgb(0xd8a870), SKY = rgb(0xb4dcf4), GREY = rgb(0x8c8494), NIGHT = rgb(0x3c4468);
-const own = (m: Mesher, on: 0 | 1) => {
+export const own = (m: Mesher, on: 0 | 1) => {
   m.obj(0, on, 0);
   m.foot = 0;
   m.jitter = 0.03;
   return m;
 };
-const dye = (m: Mesher) => own(m, 1).color(WHITE);
-const bare = (m: Mesher) => own(m, 0);
+export const dye = (m: Mesher) => own(m, 1).color(WHITE);
+export const bare = (m: Mesher) => own(m, 0);
 
 // ---- Cut out of card, with a white edge left round it ----
 export type Pt = [number, number];

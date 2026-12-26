@@ -389,6 +389,8 @@ const FLAT = 0.2; // risen so far they still lie flat on the water, and are not 
 const START = -46; // here the first of them lie low in the picture
 const ORDER: Climate[] = ["haru", "natsu", "aki", "fuyu", "kin"];
 // Where they all lie: five seas, one behind the other, four and five islands wide. The two odd verbs are in the midst of the first.
+// Where each of them lies, for whoever wants them somewhere else than in the sea of all of them.
+export type Place = { x: number; z: number; flip: number };
 function chart(plots: Plot[]): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [], R = rng(77), odd = plots.flatMap((p, i) => (p.climate === "fuji" ? [i] : []));
   let z = 0, row = 0;
@@ -428,6 +430,7 @@ export class Gunto {
   private sway = 0;
   tall = 27;
   lift = 0; // how far up the page the island one is at is moved, in heights of it
+  zoom = 1; // less than one draws everything near
   shift = 0; // and how far to the right, where the page about it lies on the left
   wide = 30; // how much is seen beside the island one is at
   private lifted = 0;
@@ -435,6 +438,9 @@ export class Gunto {
   private aim = 0; // how far to the side the glass turns, for what stands out there
   private aimed = 0;
   private next: number | null = null;
+  // Somebody else holds the glass.
+  glass: ((dt: number, P: THREE.Vector3, L: THREE.Vector3) => number) | null = null;
+  reach = 310; // how far off they come up
   // ---- the stage before the island one is at ----
   private butai: Butai | null = null;
   private wants = false; // to be near it
@@ -453,12 +459,12 @@ export class Gunto {
   private fogAt!: THREE.InstancedBufferAttribute;
   private fogHow!: THREE.InstancedBufferAttribute;
 
-  constructor(private e: Engine, plots: Plot[], own: THREE.Texture, private bits: Bits, private fx: (name: "unfold" | "gold" | "tear" | "splash" | "hyu" | "boomL" | "crackle", k: number, rate: number, wait?: number) => void) {
-    const where = chart(plots);
+  constructor(private e: Engine, plots: Plot[], own: THREE.Texture, private bits: Bits, private fx: (name: "unfold" | "gold" | "tear" | "splash" | "hyu" | "boomL" | "crackle", k: number, rate: number, wait?: number) => void, lane?: Place[]) {
+    const where = lane ?? chart(plots);
     plots.forEach((p, i) => {
       let h = 7;
       for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-      this.list.push({ p, x: where[i].x, z: where[i].z, flip: h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, model: null, haze: { value: 1 } });
+      this.list.push({ p, x: where[i].x, z: where[i].z, flip: lane ? lane[i].flip : h % 2 ? 1 : -1, all: [], geo: [], mats: [], rise: { value: -1e9 }, up: FLAT, made: false, seen: false, tops: 0, flag: [0, 0, 0], lit: 0, fog: p.fog ? 1 : 0, seed: h, extra: [], wood: null, model: null, haze: { value: 1 } });
     });
     this.end = Math.min(...where.map((w) => w.z)) + 10;
     // First of all over the finest of one's own.
@@ -796,7 +802,7 @@ export class Gunto {
     this.v.x = this.v.z = 0;
   }
   private get fov() {
-    return this.e.cam.aspect > 1 ? 44 : 55;
+    return (this.e.cam.aspect > 1 ? 44 : 55) * this.zoom;
   }
   private get deep() {
     return this.tall * 2.9;
@@ -885,14 +891,15 @@ export class Gunto {
   }
   // All of them burn: one is drawn back, over the water stands the moon, there are fireworks, and what is new comes up on the
   // island. How long that takes comes back.
-  gala(forms: FormId[], sign: string): number {
+  // brief: it has been seen before.
+  gala(forms: FormId[], sign: string, brief = false): number {
     const i = this.to?.i;
     if (i === undefined || !this.butai) return 0;
     this.ripe();
     if (!this.list[i].p.known) this.meet(i);
-    this.fete = { t: 0, i, left: [...forms], on: true, sign };
+    this.fete = { t: 0, i, left: [...forms], on: true, sign, brief };
     this.aim = 0;
-    return 6.4 + forms.length * 0.22;
+    return (brief ? 4.6 : 6.4) + forms.length * 0.22;
   }
   // Some new ones, not yet all: the stage is put away, and they come up on the island one after the other.
   raise(forms: FormId[]): number {
@@ -925,7 +932,7 @@ export class Gunto {
     if (this.list[f.i].p.has.includes("ta") && this.print?.of !== this.list[f.i].p.id) this.snap(f.i);
     this.sky?.douse();
   }
-  private fete: { t: number; i: number; left: FormId[]; on: boolean; sign: string } | null = null;
+  private fete: { t: number; i: number; left: FormId[]; on: boolean; sign: string; brief: boolean } | null = null;
   private by3 = 0;
   private sky: Hanabi | null = null;
   private feast(dt: number) {
@@ -943,13 +950,15 @@ export class Gunto {
       this.fx("crackle", 0.2, 1, rise + 0.7);
     };
     // The lanterns come off their lines and go up over the island; there they stay, for it to be seen by.
-    if (hit(LOOSE)) this.lamps?.release([0, 8.2, -STAGE + 0.5]), (this.wants = false), this.fx("unfold", 0.4, 0.8);
+    if (hit(LOOSE)) this.lamps?.release([0, 9.8, -STAGE + 0.5]), (this.wants = false), this.fx("unfold", 0.4, 0.8);
     if (hit(0.3)) shoot(-15, 39, -46, 11, { hue: 0, rise: 0.8 });
     if (hit(0.8)) shoot(16, 44, -52, 12, { hue: 2, rise: 0.85 });
-    if (hit(1.3)) shoot(0.5, 46, -50, 18, { sign: f.sign, hue: 5, rise: 0.95 });
-    if (hit(2.6)) shoot(-18, 46, -56, 11, { hue: 3, rise: 0.8 });
-    if (hit(3)) shoot(17, 37, -44, 10, { hue: 1, rise: 0.75 });
-    if (hit(3.5)) shoot(0, 51, -54, 19, { weep: true, rise: 0.95 });
+    if (hit(1.3)) shoot(0.5, 46, -50, 17, { sign: f.sign, hue: 5, rise: 0.95 });
+    if (!f.brief) {
+      if (hit(3.3)) shoot(-18, 46, -56, 11, { hue: 3, rise: 0.8 });
+      if (hit(3.7)) shoot(17, 37, -44, 10, { hue: 1, rise: 0.75 });
+      if (hit(4.1)) shoot(0, 51, -54, 19, { weep: true, rise: 0.95 });
+    }
     // One after the other, while the sky is bright.
     if (f.left.length && f.t > COME && Math.floor((f.t - COME) / 0.22) > Math.floor((was - COME) / 0.22)) {
       const q = f.left.shift()!;
@@ -985,11 +994,12 @@ export class Gunto {
   // The island that is seen best, to show a hand on it.
   nearest(): [number, number, number] | null {
     const q = new THREE.Vector3(), c = this.e.cam;
-    let best: [number, number, number] | null = null, d0 = 0.5;
+    let best: [number, number, number] | null = null, d0 = 1;
     for (const [i, l] of this.list.entries()) {
       if (!l.p.known || l.up < 1 || this.to) continue;
       q.set(l.x, 1.4, l.z + 4.2).project(c);
-      const d = Math.hypot(q.x, q.y + 0.1);
+      // Near ones first, as long as finger and bubble have room: not far out to a side, nor under the button.
+      const d = Math.abs(q.x) > 0.62 || q.y < -0.5 || q.y > 0.35 ? 9 : 0.6 * (q.y + 0.5) + 0.5 * Math.abs(q.x);
       if (q.z < 1 && d < d0) (d0 = d), (best = [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5, i]);
     }
     return best;
@@ -1138,14 +1148,16 @@ export class Gunto {
       L.lerpVectors(v.L, L, q);
       if (v.k >= 1) this.via = null;
     }
-    const M = new THREE.Matrix4().lookAt(P, L, new THREE.Vector3(clamp(this.v.x * 0.0008, -0.05, 0.05), 1, 0).normalize());
+    const roll = this.glass ? this.glass(dt, P, L) : clamp(this.v.x * 0.0008, -0.05, 0.05), held = this.glass ? 1 : k;
+    const M = new THREE.Matrix4().lookAt(P, L, new THREE.Vector3(roll, 1, 0).normalize());
     e.cam.matrixWorld.copy(M).setPosition(P);
     e.cam.fov = this.fov;
+    e.u.uZoom.value = this.zoom;
     e.cam.updateProjectionMatrix();
-    this.lifted = near(this.lifted, this.lift * k, 5, dt);
+    this.lifted = near(this.lifted, this.lift * held, 5, dt);
     const c = e.cam.projectionMatrix.elements;
     c[9] -= this.lifted;
-    this.shifted = near(this.shifted, this.shift * k, 5, dt);
+    this.shifted = near(this.shifted, this.shift * held, 5, dt);
     c[8] -= this.shifted;
     e.cam.projectionMatrixInverse.copy(e.cam.projectionMatrix).invert();
     e.cam.matrixWorldInverse.copy(e.cam.matrixWorld).invert();
@@ -1153,7 +1165,7 @@ export class Gunto {
     // They come up out of the water as one comes near.
     let work = 2;
     const dim: THREE.Object3D[] = [];
-    const far = 310, wide = Math.tan((this.fov * Math.PI) / 360) * e.cam.aspect;
+    const far = this.reach, wide = Math.tan((this.fov * Math.PI) / 360) * e.cam.aspect;
     const order = this.list.map((l, i) => [l, i, Math.hypot(l.x - P.x, l.z - P.z)] as const).sort((a, b) => a[2] - b[2]);
     for (const [l, i, d] of order) {
       const ahead = P.z - l.z, inside = ahead > -14 && ahead < far && Math.abs(l.x - P.x - ((L.x - P.x) * ahead) / Math.max(1, P.z - L.z)) < ahead * wide * 1.15 + 22;
@@ -1275,7 +1287,7 @@ export class Gunto {
     b.beat += dt * 6.4;
     Object.assign(b, { x, y, z });
     // It keeps out of the way while something is looked at from near by.
-    this.hero.draw([{ ...b, size: b.size * (1 - ease(Math.min(1, this.by2 * 2.5))) }]);
+    this.hero.draw([{ ...b, size: this.glass ? 0 : b.size * (1 - ease(Math.min(1, this.by2 * 2.5))) }]);
   }
   destroy() {
     this.butai?.destroy();

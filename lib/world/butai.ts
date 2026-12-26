@@ -99,7 +99,7 @@ export class Butai {
   // brisk: without what leads up to it, since the next is about to be said.
   play(verb: string, form: FormId | null, brisk = false) {
     this.gone = 0;
-    const from = brisk && form ? Math.max(0, lasts(verb, form) * moment(verb) - 0.9) : 0;
+    const from = brisk && form ? Math.max(0, lasts(verb, form) * moment(verb) - 0.6) : 0;
     if (this.now && this.up > STANDS) (this.next = { verb, form, from }), (this.fall = DROP);
     else (this.now = { verb, form, t: from, age: 0 }), (this.next = null);
   }
@@ -164,7 +164,9 @@ export class Butai {
     this.shadows(y);
   }
   private act(verb: string, form: FormId | null, t: number, y: number, h = 1) {
-    this.base.makeScale(SIZE, SIZE * h, SIZE).setPosition(this.at.x, y, this.at.z);
+    // Under the lanterns they are a little smaller: nothing is to stand before those.
+    const s = SIZE * (this.hung ? 0.86 : 1);
+    this.base.makeScale(s, s * h, s).setPosition(this.at.x, y, this.at.z);
     perform(this.show, this.base, verb, form, t);
     this.co.u.uPast.value = this.show.past;
   }

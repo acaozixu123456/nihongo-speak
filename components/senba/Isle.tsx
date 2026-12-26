@@ -64,7 +64,7 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
   const plots = useRef(plotsOf(p, jstToday()));
   const lay = useRef<(down?: boolean) => void>(() => {});
   // This round: how many are still being judged, what burns, what was looked at, what is new for the island, from when to when.
-  const r = useRef({ id: 0, round: 0, out: 0, lit: [] as FormId[], peeked: new Set<FormId>(), fresh: [] as FormId[], from: 0, to: 0, cast: [] as FormId[], ends: false });
+  const r = useRef({ id: 0, round: 0, right: -9e9, brief: false, out: 0, lit: [] as FormId[], peeked: new Set<FormId>(), fresh: [] as FormId[], from: 0, to: 0, cast: [] as FormId[], ends: false });
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const later = (ms: number, f: () => void, of = "all") => (timers.current[of] ??= []).push(setTimeout(f, ms));
   const drop = (...of: string[]) => (of.length ? of : Object.keys(timers.current)).forEach((k) => (timers.current[k]?.forEach(clearTimeout), (timers.current[k] = [])));
@@ -221,7 +221,8 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
     const w = r.current, sp = sparks.current, q = g();
     if (!x?.forms?.length) {
       sp?.fade(id);
-      if (mic.current) {
+      // Not while another is being celebrated: that was only a breath.
+      if (mic.current && t - w.right > 2600) {
         drop("note");
         setEar(!x || x.none ? "none" : "other");
         later(1200, () => setEar((s) => (s === "none" || s === "other" ? "live" : s)), "note");
@@ -235,6 +236,7 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
       sound(() => flight?.beat("fizz", 0.4, 0.8), 350);
       buzz(2);
       w.cast = [];
+      w.peeked.add(f); // the right one is to be read now
       drop("cast");
       face(f, false);
       setSlip({ was, f, done: false });
@@ -247,6 +249,7 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
     // Two of them can be the same word (見られる: can be seen, is seen): then both are lit, "can" first.
     const here = cells.filter((f) => x.forms!.includes(f)), of = here.length ? here : [x.forms[0]];
     w.to = Math.max(w.to, t);
+    w.right = performance.now();
     of.forEach((f, k) => {
       const i = cells.indexOf(f), me = k ? ++w.id : id, first = !w.lit.includes(f), clean = !w.peeked.has(f);
       if (k) sp?.split(id, me);
@@ -328,17 +331,24 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
     setTook({ ms, best: was === undefined || ms < was });
     onLit(ms, !w.peeked.size);
     setPhase("song");
-    let t = 650;
-    cells.forEach((_, i) => later(120 + i * 38, () => (g()?.lamps?.flare(i, 1.2), g()?.lamps?.nudge(i, 1.6))));
     flight?.beat("clang", 0.3, 0.8, 0.1);
-    cells.forEach((f, k) => {
+    // They come in the order in which they have been said. Whoever has heard that song before only gets its run of notes.
+    const said = w.lit.map((f) => [f, cells.indexOf(f)] as const);
+    w.brief = was !== undefined;
+    if (w.brief) {
+      said.forEach(([, i], k) => later(200 + k * 95, () => (g()?.lamps?.flare(i, 1.3), g()?.lamps?.nudge(i, 2.2), flight?.twang(UP[k] ?? 91, 0.6))));
+      return void later(700 + said.length * 95, feast);
+    }
+    let t = 650;
+    said.forEach(([, i], k) => later(120 + k * 38, () => (g()?.lamps?.flare(i, 1.2), g()?.lamps?.nudge(i, 1.6))));
+    said.forEach(([f, i], k) => {
       const long = Math.max(2, Math.ceil((morae(f === "dic" ? v.src : shapeOf(v, f).src) * 118 + 240) / BEAT));
       later(t, () => {
         face(f, true);
         g()?.act(f, true);
         say(f);
-        g()?.lamps?.flare(k, 1.3);
-        g()?.lamps?.nudge(k, 2.4);
+        g()?.lamps?.flare(i, 1.3);
+        g()?.lamps?.nudge(i, 2.4);
         flight?.twang(SONG[k % SONG.length], 0.6);
         flight?.beat("boom", 0.5);
       });
@@ -356,7 +366,7 @@ export function IslePage({ verb: v, p, flight, onBack, onStart, onSaid, onLit }:
     lay.current(true);
     face(null, null);
     q.act("vol");
-    const s = flight.gala(w.fresh.splice(0), /[一-龯々]/.exec(v.id)?.[0] ?? v.id[0]);
+    const s = flight.gala(w.fresh.splice(0), /[一-龯々]/.exec(v.id)?.[0] ?? v.id[0], w.brief);
     later(s * 1000, over);
   };
   const over = () => {

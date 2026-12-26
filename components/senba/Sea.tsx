@@ -15,7 +15,7 @@ const ONCE = 10; // so many get their water in one flight, and mostly a few more
 const at = (e: React.PointerEvent) => [e.clientX / innerWidth, e.clientY / innerHeight] as const;
 
 // 群岛: all of them from above. A finger moves the glass over the water, and a tap on an island lands there.
-export default function Sea({ p, flight, onBack, onList, onVerb, onStart }: { p: VerbsProgress; flight: Flight | null; onBack: () => void; onList: () => void; onVerb: (v: Verb) => void; onStart: () => void }) {
+export default function Sea({ p, flight, onBack, onList, onVerb, onStart, onTrip }: { onTrip: () => void; p: VerbsProgress; flight: Flight | null; onBack: () => void; onList: () => void; onVerb: (v: Verb) => void; onStart: () => void }) {
   const [front, setFront] = useState<number | null>(null); // the island in front says its own 〜て, or asks for it
   const [hand, setHand] = useState(false);
   const finger = useRef<HTMLDivElement>(null), tag = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export default function Sea({ p, flight, onBack, onList, onVerb, onStart }: { p:
       </header>
       <div className="fw-tags"><div ref={tag} hidden={front === null}>{front !== null && <span key={front} className="kg-ja" lang="ja">{thirsty.includes(VERB_LIST[front]) ? <Blank s={shapeOf(VERB_LIST[front], "te")} label="〜て" /> : <Form s={shapeOf(VERB_LIST[front], "te")} tone="ok" />}</span>}</div></div>
       {hand && <div ref={finger} className="fw-finger" aria-hidden><i /><span><FingerSign /></span></div>}
-      {dry > 0 && <div className="fw-foot"><button className="fw-go fw-water" onClick={onStart}><span>去浇水</span><small><Drop />{dry > ONCE ? `这次 ${ONCE} 棵` : `${dry} 棵渴了`}</small></button></div>}
+      <div className={`fw-foot sea${dry ? " two" : ""}`}><button className="fw-go fw-set" onClick={onTrip}>出海</button>{dry > 0 && <button className="fw-go fw-water" onClick={onStart}><span>去浇水</span><small><Drop />{dry > ONCE ? `这次 ${ONCE} 棵` : `${dry} 棵渴了`}</small></button>}</div>
     </>
   );
 }

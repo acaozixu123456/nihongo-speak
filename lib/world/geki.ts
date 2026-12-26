@@ -11,7 +11,7 @@ import { rgb, type P3, type RGB } from "./kit";
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 export const soft = (x: number) => x * x * (3 - 2 * x);
-const out = (x: number) => 1 - (1 - x) ** 3;
+export const out = (x: number) => 1 - (1 - x) ** 3;
 export const pop = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2);
 type Val = number | P3;
 // From one moment to the next, each with how it is then.
@@ -187,7 +187,11 @@ export class Show {
     this.lay(name, o);
     return this;
   }
-  rod(a: P3, b: P3, r: number, c: RGB) {
+  // A thing that is one long, from a to b.
+  beam(name: string, a: P3, b: P3, r: number, c?: RGB) {
+    return this.rod(a, b, r, c, name);
+  }
+  rod(a: P3, b: P3, r: number, c?: RGB, name = "rod") {
     const A = new THREE.Vector3(...a), y = new THREE.Vector3(...b).sub(A), l = y.length() || 1e-3;
     y.divideScalar(l);
     const x = new THREE.Vector3(y.y, -y.x, 0);
@@ -195,7 +199,7 @@ export class Show {
     x.normalize();
     const z = new THREE.Vector3().crossVectors(x, y), f = 1 - this.fold;
     this.m.makeBasis(x.multiplyScalar(r * f), y.multiplyScalar(l * f), z.multiplyScalar(r * f)).setPosition(A).premultiply(this.base);
-    this.lay("rod", { c });
+    this.lay(name, { c });
     return this;
   }
 }
@@ -203,11 +207,11 @@ export class Show {
 // ---- Ways of moving ----
 type Bit = Partial<Pose>;
 // ph counts double steps.
-const walk = (ph: number, big = 1): Bit => {
+export const walk = (ph: number, big = 1): Bit => {
   const a = ph * TAU, s = Math.sin(a), c = Math.cos(a), w = 0.24 * big;
   return { l: [0.11, Math.max(0, c) * 0.13 * big, s * w], r: [-0.11, Math.max(0, -c) * 0.13 * big, -s * w], lt: -0.4 * s * Math.max(0, c), rt: 0.4 * s * Math.max(0, -c), hip: 0.03 * Math.abs(s), y: 0.035 * Math.abs(c), L: [0.38, 0.06 + 0.05 * Math.abs(s), -s * w * 1.1], R: [-0.38, 0.06 + 0.05 * Math.abs(s), s * w * 1.1], tilt: 0.05 * c, hz: -0.04 * c };
 };
-const run = (ph: number): Bit => {
+export const run = (ph: number): Bit => {
   const a = ph * TAU, s = Math.sin(a), c = Math.cos(a);
   return { l: [0.1, 0.06 + Math.max(0, c) * 0.24, s * 0.36], r: [-0.1, 0.06 + Math.max(0, -c) * 0.24, -s * 0.36], lt: -0.7 * s, rt: 0.7 * s, y: 0.09 * Math.abs(c), lean: 0.3, hx: -0.18, L: [0.36, 0.3, -s * 0.4], R: [-0.36, 0.3, s * 0.4], tilt: 0.07 * c };
 };
@@ -219,10 +223,10 @@ const along = (k: number, ...p: [number, number][]): { x: number; z: number; ry:
   const q = d / l[i], [a, b] = [p[i], p[i + 1]];
   return { x: a[0] + (b[0] - a[0]) * q, z: a[1] + (b[1] - a[1]) * q, ry: Math.atan2(b[0] - a[0], b[1] - a[1]), far: clamp(k) * all };
 };
-const jump = (q: number, h: number): Bit => (q <= 0 || q >= 1 ? {} : { y: 4 * h * q * (1 - q), sq: 1 + 0.1 * Math.sin(q * Math.PI) });
-const seat = (z = 0.44): Bit => ({ y: 0.06, l: [0.13, -0.02, z], r: [-0.13, -0.02, z] });
+export const jump = (q: number, h: number): Bit => (q <= 0 || q >= 1 ? {} : { y: 4 * h * q * (1 - q), sq: 1 + 0.1 * Math.sin(q * Math.PI) });
+export const seat = (z = 0.44): Bit => ({ y: 0.06, l: [0.13, -0.02, z], r: [-0.13, -0.02, z] });
 const floor = (z = 0.5): Bit => ({ hip: 0.32, l: [0.17, 0, z], r: [-0.17, 0, z], lt: -0.5, rt: -0.5 });
-const face = (eye: Pose["eye"], mouth: Pose["mouth"]): Bit => ({ eye, mouth });
+export const face = (eye: Pose["eye"], mouth: Pose["mouth"]): Bit => ({ eye, mouth });
 const UP: Bit = { L: [0.42, 1.18, 0.1], R: [-0.42, 1.18, 0.1] };
 const RED = rgb(0xe8583c), BLUE = rgb(0x3f7fd0), GOLD = rgb(0xf2b040), GREEN = rgb(0x46a878), PINK = rgb(0xf07a9c), VIOLET = rgb(0x7a68c4), CREAM = rgb(0xfff0d0), INK = rgb(0x3a2c34), WHITE = rgb(0xfffaf0), ORANGE = rgb(0xf0902c), DYES = [RED, BLUE, GOLD, GREEN, PINK, VIOLET];
 

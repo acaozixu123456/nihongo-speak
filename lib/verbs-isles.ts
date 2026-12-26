@@ -39,3 +39,8 @@ export function plotsOf(p: VerbsProgress, day: string): Plot[] {
     return { id: v.id, climate: climateOf(v), has: inBits(g[v.id] ?? 0), days: s?.days ?? 0, fog: !!s?.due && s.due <= day && s.n > 0, known: !!v.known || !!s || !!g[v.id], feast: !!p.fire?.[v.id] };
   });
 }
+
+// ---- 出海 ----
+// The hard ones carry one farther: over the next island, to the one behind it.
+export const FAR: ReadonlySet<FormId> = new Set<FormId>(["pass", "caus"]);
+export const hopsOf = (f: FormId) => (FAR.has(f) ? 2 : 1);

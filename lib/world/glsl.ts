@@ -178,7 +178,7 @@ void main(){
   vec2 uv=skyUV(e);
   vec3 c=i==0?textureLod(uSkyA,uv,0.).rgb:textureLod(uSkyB,uv,0.).rgb;
   float lum=dot(c,vec3(.3,.5,.2));
-  c+=vec3(.86,.93,1.1)*stars(e,ZEN(i).a)*exp(-lum*7.);
+  c+=vec3(.86,.93,1.1)*stars(e,ZEN(i).a)*exp(-lum*7.)*(1.-uClip*.85*smoothstep(.25,.6,e.y)); // straight down into the water one sees none
   // While towers stand, what shines behind them steps back: their windows are the brightest thing there is.
   vec3 was=c; disc(e,i,c); float by=max(dot(e,SUN(i).xyz),0.);
   c=was*(1.-uHush*.34*pow(by,9.))+(c-was)*(1.-uHush*.62);
@@ -313,6 +313,7 @@ void main(){ if(uClip>.5&&vW.y<0.) discard; float r=length(vQ); if(r>1.) discard
 // ---- Water ----
 export const WATER_VERT = /* glsl */ `out vec3 vW; uniform vec3 uCam; void main(){ vec3 p=position; p.xz+=uCam.xz; p.y=0.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const WATER_FRAG = /* glsl */ `
+uniform float uZoom;
 ${SOUND}
 in vec3 vW; out vec4 o; uniform sampler2D uMirror, uWaves; uniform vec4 uRip[10], uLift[3]; uniform vec4 uStar, uStarC, uBurst, uBurstC; uniform vec4 uWake; uniform float uRiver, uFlood;
 // The river of heaven: threads of light drawn out along the way, and stars that lie at different depths below.
@@ -363,12 +364,12 @@ void main(){
   // shows the moon or the evening beside it goes by where that mirror looks. They are of one size on the screen, whatever their distance.
   if(SUN(i).a>0.&&bare>0.){
     float r=SUN(i).a, big=smoothstep(.05,.2,r), lo=asin(L.y), up=asin(clamp(v.y,-1.,1.)), ah=(atan(-v.x,v.z)-atan(L.x,-L.z))*cos(lo), near=length(vec2(ah,(up-lo)*mix(.26,.42,big)))/r;
-    if(near<3.2){ float ld=log2(max(dist,3.)/3.), l0=floor(ld), lf=ld-l0, s=0.;
-      for(int k=0;k<2;k++){ float l=l0+float(k), f=exp2(-l); vec2 q=p*vec2(3.2*f,20.*f*f)*mix(2.6,1.,big)*(uBend>0.?1.:3.4)+l*7.3; s+=(k==0?1.-lf:lf)*((vn(q+vec2(uT*.35,uT*1.6))-.5)+.7*(vn(q*vec2(2.3,2.9)+vec2(-uT*.6,uT*3.))-.5)); }
+    if(near<3.2){ float ld=log2(max(dist*uZoom*uZoom,3.)/3.), l0=floor(ld), lf=ld-l0, s=0.;
+      for(int k=0;k<2;k++){ float l=l0+float(k), f=exp2(-l); vec2 q=p*vec2(3.2*f,20.*f*f*max(1.,uCam.y/9.))*mix(2.6,1.,big)*(uBend>0.?1.:3.4)+l*7.3; s+=(k==0?1.-lf:lf)*((vn(q+vec2(uT*.35,uT*1.6))-.5)+.7*(vn(q*vec2(2.3,2.9)+vec2(-uT*.6,uT*3.))-.5)); }
       s/=sqrt(lf*lf+(1.-lf)*(1.-lf));
       // Further from its place only the steepest still show it: strokes that get shorter and fewer.
       float e=length(vec2((ah+n.x*.12)*mix(.8,1.,big),max(abs(up-lo)-s*mix(.55,.66,big),0.)))/r;
-      m=mix(m,mix(hazeOf(i,vec3(-v.x,v.y*.7+.1,-v.z))*mix(.8,.62,big),DISC(i).rgb*(.95+.5*s),1.-smoothstep(.6,1.2,e)),bare*(1.-smoothstep(2.2,3.2,near))); } }
+      m=mix(m,mix(hazeOf(i,vec3(-v.x,v.y*.7+.1,-v.z))*mix(.8,.62,big),DISC(i).rgb*(.95+.5*s)*mix(.4,1.,uZoom),1.-smoothstep(.6,1.2,e)),bare*(1.-smoothstep(2.2,3.2,near))); } }
   if(sky>0.) deep=mix(DEEP(0).rgb,starry(i,vec2(vW.x-w,vW.z),v,n,dist,sky),in1);
   vec3 c=mix(deep*(.55+.45*N.y),m,sky>0.?fres*mix(.8,1.,sky>.75?0.:1.):fres);
   // Glitter where the light comes from.

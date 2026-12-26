@@ -7,7 +7,7 @@ import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Ke
 import {
   anew, breathDeck, chainDeck, count, cranes, drilled, dueVerbs, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
-  countLit, countSaid,
+  countCell, countLit, countSaid, countTrip,
 } from "@/lib/client/verbs";
 import { renewAudio } from "@/lib/client/audio";
 import { stop as stopAudio, unlock } from "@/lib/client/player";
@@ -20,6 +20,7 @@ import { Cross } from "@/components/kintsugi/Signs";
 import Album, { FormPage, samples } from "./Album";
 import Sea, { Grew } from "./Sea";
 import { IslePage } from "./Isle";
+import Watari from "./Watari";
 import Breath from "./Breath";
 import Climb from "./Climb";
 import Fold from "./Fold";
@@ -40,6 +41,7 @@ type View =
   | { v: "done"; tally: Tally }
   | { v: "rush"; n: number }
   | { v: "sea" }
+  | { v: "trip"; n: number }
   | { v: "album" }
   | { v: "verb"; verb: Verb }
   | { v: "form"; form: FormId };
@@ -124,21 +126,26 @@ export default function Senba() {
     go({ v: "rush", n: Date.now() }, keep);
   };
 
+  const setOut = (keep = false) => {
+    wake();
+    go({ v: "trip", n: Date.now() }, keep);
+  };
+
   // At home the cranes of the verbs learned fly along.
   const flock = useRef<{ id: string; text: string }[]>([]);
   flock.current = pool(p).slice(-9).map((v) => ({ id: v.id, text: v.id }));
   const dragons = useRef(0);
   dragons.current = p.dragons ?? 0;
   // The pages that lie over the islands.
-  const sea = ["sea", "album", "form", "verb"].includes(view.v), quiet = sea || view.v === "home";
+  const trip = view.v === "trip", sea = ["sea", "album", "form", "verb"].includes(view.v), quiet = sea || trip || view.v === "home";
   const isles = useRef<Plot[]>([]);
   isles.current = plotsOf(p, jstToday());
   useEffect(() => {
     if (!flight || !quiet) return;
     flight.quietDown();
-    if (sea) flight.sail(isles.current);
-    else flight.home(flock.current, dragons.current);
-  }, [flight, quiet, sea, ready]);
+    if (sea) (flight.sail(isles.current), flight.recall());
+    else if (!trip) flight.home(flock.current, dragons.current);
+  }, [flight, quiet, sea, trip, ready]);
   // As it was when the flight began: what is new since then grows before one's eyes.
   const before = useRef<VerbsProgress>(p);
 
@@ -183,12 +190,13 @@ export default function Senba() {
     <main className={`fw at-${view.v}`}>
       <div ref={host} className={`fw-scene${flight ? " on" : ""}`} />
       <div className="fw-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-      {view.v === "home" && <Home p={p} ready={ready && !!flight} from={from} flight={flight} onStart={() => begin(sitting(p))} onRush={() => rush()} onSea={() => go({ v: "sea" })} />}
+      {view.v === "home" && <Home p={p} ready={ready && !!flight} from={from} flight={flight} onStart={() => begin(sitting(p))} onRush={() => rush()} onSea={() => go({ v: "sea" })} onTrip={() => setOut()} />}
+      {view.v === "trip" && flight && ready && <Watari key={view.n} p={p} flight={flight} onBack={back} onAgain={() => setOut(true)} onSaid={(v, f, clean) => void shop.update((q) => countSaid(q, v, f, clean))} onMiss={(v, f) => void shop.update((q) => countCell(q, f, v, null))} onEnd={(ms, by) => void shop.update((q) => countTrip(q, ms, by))} />}
       {fail && <p className="fw-err">画面没能打开，请刷新一次</p>}
       {view.v === "sit" && flight && <Sit key={view.song.id + view.cards.length} view={view} shop={shop} flight={flight} hand={hand} onClose={back} onDone={(tally) => setView({ v: "done", tally })} />}
       {view.v === "done" && flight && <Done tally={view.tally} p={p} before={before.current} flight={flight} onHome={back} onRush={() => rush(true)} />}
       {view.v === "rush" && flight && <Rush key={view.n} shop={shop} flight={flight} hand={hand} song={tune()} onClose={back} onAgain={() => rush(true)} />}
-      {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} />}
+      {view.v === "sea" && <Sea p={p} flight={flight} onBack={back} onList={() => go({ v: "album" })} onVerb={(verb) => go({ v: "verb", verb })} onStart={() => begin(sitting(p))} onTrip={() => setOut()} />}
       {view.v === "album" && <Album p={p} tab={tab} onTab={setTab} onBack={back} onVerb={(verb) => go({ v: "verb", verb })} onForm={(form) => go({ v: "form", form })} />}
       {view.v === "verb" && <IslePage verb={view.verb} p={p} flight={flight} onBack={back} onStart={() => begin(verbSitting(p, view.verb))} onSaid={(f, clean) => void shop.update((q) => countSaid(q, view.verb, f, clean))} onLit={(ms, clean) => void shop.update((q) => countLit(q, view.verb, ms, clean))} />}
       {view.v === "form" && <FormPage form={view.form} p={p} onBack={back} onStart={() => begin(formSitting(p, view.form))} />}
@@ -196,7 +204,7 @@ export default function Senba() {
   );
 }
 
-function Home({ p, ready, from, flight, onStart, onRush, onSea }: { p: VerbsProgress; ready: boolean; from: string; flight: Flight | null; onStart: () => void; onRush: () => void; onSea: () => void }) {
+function Home({ p, ready, from, flight, onStart, onRush, onSea, onTrip }: { onTrip: () => void; p: VerbsProgress; ready: boolean; from: string; flight: Flight | null; onStart: () => void; onRush: () => void; onSea: () => void }) {
   const [music, setMusic] = useState(true);
   const [how, setHow] = useState(false);
   useEffect(() => setMusic(musicOn()), []);
@@ -212,7 +220,8 @@ function Home({ p, ready, from, flight, onStart, onRush, onSea }: { p: VerbsProg
       <div className="fw-dock" hidden={how}>
         {n > 0 && <p className="fw-cranes"><Crane /><b>{n}</b> / {Math.max(1000, Math.ceil((n + 1) / 1000) * 1000)}{!!p.dragons && <span className="fw-dragons"><DragonSign /><b>{p.dragons}</b></span>}</p>}
         <button className="fw-go" disabled={!ready} onClick={onStart}>起飞</button>
-        <div className="fw-two">
+        <div className="fw-two three">
+          <button onClick={onTrip} disabled={!ready}><b>出海</b>{!!p.sail && <span>最快 {Math.round(p.sail / 1000)} 秒</span>}</button>
           <button onClick={onRush} disabled={!ready}><b>60 秒连发</b>{!!p.best && <span>最高 {p.best}</span>}</button>
           <button onClick={onSea} disabled={!ready}><b>我的群岛</b><span>{pool(p).length} / {VERB_LIST.length}{dry > 0 && <em><Drop />{dry}</em>}</span></button>
         </div>

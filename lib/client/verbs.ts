@@ -537,6 +537,8 @@ export function countLit(p: VerbsProgress, v: Verb, ms: number, clean: boolean):
   const was = p.fire?.[v.id], q = { ...p, fire: { ...p.fire, [v.id]: Math.min(was ?? ms, ms) } };
   return clean ? { ...q, v: { ...q.v, [v.id]: { ...playedVerb(p.v[v.id], true, jstToday(), Date.now()), story: true } } } : q;
 }
+// The whole way was gone, in so many ms, and by these.
+export const countTrip = (p: VerbsProgress, ms: number, by: FormId[]): VerbsProgress => ({ ...p, sail: Math.min(p.sail ?? ms, ms), rides: by.reduce((b, f) => b | (1 << FORM_IDS.indexOf(f)), p.rides ?? 0) });
 export const quickKey = (x: Quick) => rightKey(x.v, x.form);
 
 // ---- The ear ----
