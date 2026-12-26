@@ -53,6 +53,7 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-bar > * { pointer-events: auto; }
 .fw .fw-back, .fw .fw-x, .fw .fw-note-btn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; font-size: 21px; text-decoration: none; color: #fff; filter: drop-shadow(0 1px 4px var(--shade)); }
 .fw .fw-note-btn { position: relative; font-size: 23px; }
+.fw-bar > .fw-back, .fw-bar > .fw-x, .fw-bar > .fw-note-btn, .fw-page.half:not(.isle) > .fw-back { background: radial-gradient(circle, rgba(12, 24, 62, 0.42) 17px, rgba(12, 24, 62, 0) 17.6px); }
 .fw .fw-note-btn.off { opacity: 0.6; }
 .fw .fw-note-btn.off::after { content: ""; position: absolute; width: 27px; height: 2.5px; border-radius: 2px; background: #fff; transform: rotate(-45deg); }
 .fw-dots9 { flex: 1; min-width: 0; max-width: 340px; display: flex; align-items: center; justify-content: center; gap: 3px; height: 34px; }
@@ -238,6 +239,14 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw-how-tower { position: relative; padding: 2px 0 10px; }
 .fw .fw-how-tower .fw-mini { width: 118px; height: auto; margin: 0; }
 .fw-how-tower span { position: absolute; left: 60%; top: 45%; animation: fw-tap 1.15s ease-in-out infinite; }
+@media (orientation: landscape) and (max-height: 460px) {
+  .fw-how-page > * { max-width: 680px; width: 100%; }
+  .how ol { grid-template-columns: repeat(3, 1fr); align-items: center; }
+  .how li { padding: 4px 8px; }
+  .how li + li { border-top: 0; border-left: 1px solid var(--hair); }
+  .fw .how .kg-ja { font-size: 20px; }
+  .fw .fw-how-tower .fw-mini { width: 92px; }
+}
 /* Home */
 .fw .fw-title { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 9dvh); right: 8%; display: flex; flex-direction: row-reverse; gap: 2px; pointer-events: none; font-family: var(--min); font-weight: 700; font-size: clamp(46px, 15vw, 70px); line-height: 1.12; color: #fffaf0; text-shadow: 0 2px 26px rgba(18, 24, 66, 0.75), 0 0 3px rgba(18, 24, 66, 0.55); }
 .fw-title span { writing-mode: vertical-rl; }
@@ -681,6 +690,20 @@ body:has(.fw) { background: #2b3f78; overflow: hidden; overscroll-behavior: none
 .fw .isle .fw-grid.live .next { animation: fw-any 1.3s ease-in-out infinite; }
 .fw-blank { display: inline-block; font-style: normal; margin-left: 3px; padding: 0 9px; border-radius: 7px; border: 1.8px dashed #b59a6a; font-size: 0.72em; font-weight: 600; line-height: 1.5; color: #8a7660; vertical-align: 0.08em; }
 .isle .fw-sheet { padding-top: 34px; }
+.fw .fw-dock .fw-cranes { width: fit-content; margin: 0 auto 10px; padding: 3px 14px 3px 10px; border-radius: 17px; background: rgba(12, 24, 62, 0.42); }
+.fw-words { z-index: 2; }
+/* Said today: a slip without the gold edge. Asked in the morning: the verb, and what is to become of it. */
+.fw-words > .bud { box-shadow: 0 8px 20px -8px rgba(40, 20, 70, 0.75); }
+.fw-words > .bud::after { box-shadow: none; }
+.fw-words > .ask { display: flex; align-items: center; gap: 8px; padding-right: 9px; }
+.fw-words > .ask b { padding: 2px 9px; border-radius: 7px; background: #2d3c82; color: #fff; font-size: 14px; font-weight: 700; line-height: 1.5; }
+.fw-words > .ask small { font-size: 11px; }
+.fw-words .ask .fw-finger { left: 50%; top: calc(100% + 30px); }
+.fw-words .ask .fw-finger span { display: block; animation: fw-tap 1.15s ease-in-out infinite; }
+.fw .fw-title { transition: opacity 1.1s; }
+.fw.show .fw-title { opacity: 0; transition: none; }
+.fw-words > div { opacity: 0; transform-origin: 50% 100%; will-change: transform, opacity; }
+.fw-words p { margin: 0; }
 .fw-tags rt { font-size: 0.4em; letter-spacing: -0.05em; }
 /* On its side: the page to the left, the stage to the right of it. */
 @media (orientation: landscape) {

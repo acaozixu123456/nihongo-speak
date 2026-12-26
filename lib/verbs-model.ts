@@ -404,9 +404,9 @@ export type VerbState = { days: number; last: string; due: string; n: number; mi
 export type VerbsDay = { n: number; ok: number; fast: number; ms: number };
 // scale: the ending drilled last time, so the next sitting takes another; tune: how many tunes were played; g: which endings
 // each verb was said in, a bit for each in the order of FORM_IDS (see verbs-isles); fire: in how short a time (ms) all of them
-// were said in one go; sail: the shortest time (ms) from the first pier to the last; rides: which of the thirteen ways of
+// were said in one go; said: on each of the last days with any, what was right of which verb, as in g; sail: the shortest time (ms) from the first pier to the last; rides: which of the thirteen ways of
 // going on have been taken, a bit for each.
-export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; dragons?: number; tune?: number; scale?: { f: string; at: number }; g?: Record<string, number>; fire?: Record<string, number>; sail?: number; rides?: number };
+export type VerbsProgress = { v: Record<string, VerbState>; c: Record<string, Cell>; log: Record<string, VerbsDay>; best?: number; dragons?: number; tune?: number; scale?: { f: string; at: number }; g?: Record<string, number>; fire?: Record<string, number>; said?: Record<string, Record<string, number>>; sail?: number; rides?: number };
 export const emptyVerbs = (): VerbsProgress => ({ v: {}, c: {}, log: {} });
 export const cellKey = (form: FormId, fam: string) => `${form}:${fam}`;
 
@@ -438,6 +438,10 @@ export function addVerbDay(p: VerbsProgress, day: string, right: boolean, ms: nu
   return { ...p, log: { ...log, [day]: { n: t.n + 1, ok: t.ok + (right ? 1 : 0), fast: t.fast + (took && took <= GOAL_MS ? 1 : 0), ms: t.ms + took } } };
 }
 
+// The water at home holds what was said on a few days, not more.
+const SAID_DAYS = 4;
+export const lastDays = <T,>(said: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(said).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, SAID_DAYS));
+
 export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   const newer = <T extends { at: number }>(x: Record<string, T>, y: Record<string, T>) => {
     const out = { ...x };
@@ -450,7 +454,9 @@ export function mergeVerbs(a: VerbsProgress, b: VerbsProgress): VerbsProgress {
   if (g) for (const [k, n] of Object.entries(b.g ?? {})) g[k] = (g[k] ?? 0) | n;
   const fire = a.fire || b.fire ? { ...a.fire } : undefined;
   if (fire) for (const [k, ms] of Object.entries(b.fire ?? {})) fire[k] = Math.min(fire[k] ?? ms, ms);
-  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, dragons: Math.max(a.dragons ?? 0, b.dragons ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale, ...(g && { g }), ...(fire && { fire }), sail: Math.min(a.sail ?? 1e9, b.sail ?? 1e9) % 1e9 || undefined, rides: (a.rides ?? 0) | (b.rides ?? 0) || undefined };
+  const said = a.said || b.said ? { ...a.said } : undefined;
+  if (said) for (const [day, q] of Object.entries(b.said ?? {})) said[day] = Object.fromEntries([...new Set([...Object.keys(said[day] ?? {}), ...Object.keys(q)])].map((k) => [k, (said[day]?.[k] ?? 0) | (q[k] ?? 0)]));
+  return { v: newer(a.v, b.v), c: newer(a.c, b.c), log, said: said && lastDays(said), best: Math.max(a.best ?? 0, b.best ?? 0) || undefined, dragons: Math.max(a.dragons ?? 0, b.dragons ?? 0) || undefined, tune: Math.max(a.tune ?? 0, b.tune ?? 0) || undefined, scale: (b.scale?.at ?? 0) > (a.scale?.at ?? 0) ? b.scale : a.scale, ...(g && { g }), ...(fire && { fire }), sail: Math.min(a.sail ?? 1e9, b.sail ?? 1e9) % 1e9 || undefined, rides: (a.rides ?? 0) | (b.rides ?? 0) || undefined };
 }
 
 // The time it takes now, over everything played: the one number that should fall.

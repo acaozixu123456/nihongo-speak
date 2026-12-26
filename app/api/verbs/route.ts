@@ -16,6 +16,7 @@ const Body = z.object({
   scale: z.object({ f: z.string().max(6), at: z.number() }).optional(),
   g: z.record(z.string().max(12), z.number().int().min(0).max(65535)).optional(),
   fire: z.record(z.string().max(12), z.number().min(0)).optional(),
+  said: z.record(day, z.record(z.string().max(12), z.number().int().min(0).max(65535))).optional(),
   sail: z.number().min(0).optional(),
   rides: z.number().int().min(0).max(65535).optional(),
 });

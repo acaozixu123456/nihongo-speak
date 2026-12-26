@@ -4,12 +4,13 @@ import { VERBS } from "../content/verbs";
 import { plain, rich } from "../lib/kintsugi-model";
 import {
   FORMS, FORM_IDS, KEYS, OTHERS, VERB, VERB_LIST, accepted, cellKey, formOf, frameAsk, freely, fullSrc, hearings, hungBlind, isOther, lineAsk, parseVerbs, play, playedCell, playedVerb, mergeVerbs, emptyVerbs,
-  rightKey, rightShapes, shape, whyWrong,
+  rightKey, rightShapes, shape, whyWrong, type VerbsProgress,
 } from "../lib/verbs-model";
 import { breathDeck, chainDeck, foldDeck, openForms, plainTail, readFolded, quickKey, sitting, volleyDeck, writeFolded } from "../lib/client/verbs";
 import { DENIED, OMENS, omenOf, type Omen } from "../lib/verbs-omen";
 import { FLICKS, FOLDS, WAYS, cutsBack, cutsOf, endsOf, flickOf, foldsOf, grow, putIn, towersOf, verbsOf } from "../lib/verbs-chain";
 import { onStage } from "../lib/verbs-stage";
+import { bloomsOf, plant } from "../lib/verbs-isles";
 
 let bad = 0;
 const fail = (m: string) => {
@@ -277,6 +278,20 @@ for (const v of VERB_LIST) for (const f of FORM_IDS) {
   if (process.argv[2] === "stage") console.log(`${f}\t${plain(full)}\t${q.zh}`);
 }
 if (staged < 1000) fail(`stage: only ${staged} sentences`);
+
+// 庭: what was right on a day is a bud that day and open the next; nothing is lost where two phones meet, and nobody finds the water empty.
+{
+  const [a, b] = VERB_LIST, d = ["2026-12-20", "2026-12-21", "2026-12-26"], ages = (p: VerbsProgress, day: string) => bloomsOf(p, day).map((q) => `${q.id} ${q.form} ${q.age}`).sort().join();
+  const p1 = plant(plant(emptyVerbs(), a.id, "te", d[0]), a.id, "nai", d[0]), p2 = plant(emptyVerbs(), a.id, "te", d[1]), both = mergeVerbs(p1, plant(p2, b.id, "ta", d[1]));
+  is(ages(p1, d[0]), [`${a.id} nai 0`, `${a.id} te 0`].join(), "庭, the evening it was said");
+  is(ages(p1, d[2]), [`${a.id} nai 1`, `${a.id} te 1`].join(), "庭, after a week away");
+  is(ages(both, d[1]), [`${a.id} nai 1`, `${a.id} te 0`, `${a.id} te 1`, `${b.id} ta 0`].sort().join(), "庭, two phones");
+  is(String(Object.keys(["01", "02", "03", "04", "05", "06"].reduce((p, n) => plant(p, a.id, "te", `2026-12-${n}`), emptyVerbs()).said!).length), "4", "庭, days kept");
+  is(String(plant(both, a.id, "te", d[1]) === both), "true", "庭, nothing new");
+  const full = VERB_LIST.reduce((p, v) => FORM_IDS.reduce((q, f) => plant(q, v.id, f, d[1]), p), emptyVerbs()), much = bloomsOf(full, d[2]);
+  if (much.length !== 22 || new Set(much.map((q) => q.id)).size !== 22) fail(`庭: ${much.length} flowers of ${new Set(much.map((q) => q.id)).size} verbs`);
+  is(String(bloomsOf(emptyVerbs(), d[0]).length), "0", "庭, nobody yet");
+}
 
 const count = (f: (v: (typeof VERB_LIST)[number]) => string) => Object.entries(VERB_LIST.reduce<Record<string, number>>((o, v) => ({ ...o, [f(v)]: (o[f(v)] ?? 0) + 1 }), {})).map(([k, n]) => `${k}${n}`).join(" ");
 console.log(`${VERB_LIST.length} verbs (${count((v) => v.fam)}), ${VERB_LIST.reduce((n, v) => n + v.story.length + v.frames.length, 0)} sentences, ${Object.keys(FORMS).length} forms, ${grown} steps of 连变: ${bad ? `${bad} problems` : "all good"}`);

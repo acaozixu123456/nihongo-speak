@@ -14,6 +14,7 @@ import { Engine, wayD, wayX, type DriftKind } from "./engine";
 import { Clouds, Whale, fuji, ridges } from "./far";
 import { toGeo } from "./geo";
 import { Gunto, type Plot } from "./gunto";
+import { Niwa, type Bloom } from "./niwa";
 import { Tabi } from "./tabi";
 import { Hanabi } from "./hanabi";
 import { ORB_FRAG, ORB_VERT, way as winding } from "./glsl";
@@ -23,6 +24,7 @@ import { Koto } from "./koto";
 import { rgb, type P3, type RGB, type Raw } from "./kit";
 import { Isles, kept, type Made } from "./isles";
 import { KINDS, LONE, LONG, SPANS, lakeOf, lived, type Country } from "./land";
+import { lightAt } from "./hours";
 import { blend as between, LIGHTS, moonless, turnedTo, type Light, type Season } from "./light";
 import { CLOUD, LEVELS, NEEDLE, climbs, folded } from "./needle";
 import { Plumes } from "./plume";
@@ -66,6 +68,8 @@ const DAWN = (c: Country) => c === "asa" || c === "umi";
 
 type Kept = { geo: THREE.BufferGeometry; raw: Raw };
 type Leaf = { i: number; c: Country; all: THREE.Object3D[]; mats: THREE.Material[]; extra: THREE.BufferGeometry[] };
+// One's own water: the islands, what was said right, the hour; whether the flowers open now, and how many buds are new.
+export type Own = { shores: Plot[]; blooms: Bloom[]; hour: number; fresh: boolean; risen: number };
 type Back = { c: Country; g: THREE.Group; free: THREE.Vector4[]; mats: THREE.ShaderMaterial[] };
 // A view that is a sheet of paper: which piece of the way it is on, and how long it has been seen. Without a page it is the flight.
 type Spread = { c: Country; page: Page | null; i: number; s: number; t: number; back: Back; front?: [number, number] };
@@ -532,7 +536,16 @@ export class Flight {
   // ---- What the page asks for ----
   // The first page: gliding over the town at dusk.
   // dragons: how many were brought to life so far; the last of them flies there too.
-  home(known: { id: string; text: string }[], dragons = 0) {
+  // own: what is on the water there, for whoever has said anything yet.
+  home(known: { id: string; text: string }[], dragons = 0, own?: Own, then: (n: Niwa) => void = () => {}) {
+    if (own) {
+      const land = () => (this.disembark(), then(this.harbor(own, dragons)));
+      this.athome = true;
+      if (this.now < 0.5) return land(); // the very first thing one sees
+      this.cloud.go = 1;
+      this.cloud.then = land;
+      return;
+    }
     this.ashore();
     this.grounded();
     this.ungate();
@@ -2808,6 +2821,26 @@ export class Flight {
   }
   protected landfall(plots: Plot[]): Gunto {
     if (this.gunto) return this.gunto.keep(plots);
+    this.offshore();
+    this.toLight("shima", 0.01);
+    return (this.gunto = new Gunto(this.e, plots, this.heroTex, this.bits, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait })));
+  }
+  // One's own water, by the light of this hour; fresh: the flowers of the last time are still buds, and open now.
+  niwa: Niwa | null = null;
+  protected harbor({ shores, blooms, hour, fresh, risen }: Own, dragons: number): Niwa {
+    this.gunto?.destroy();
+    this.gunto = null;
+    this.niwa?.destroy();
+    this.offshore();
+    const light = lightAt(hour);
+    this.toLight(light, 0.01);
+    return (this.niwa = new Niwa(this.e, this.bits, shores, blooms, this.heroTex, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait }), (midi, vol) => this.band?.twang(midi, vol), { fresh, risen, light, dragons }));
+  }
+  // Whatever belongs to the way is put aside, and there is nothing but water.
+  protected offshore() {
+    this.niwa?.destroy();
+    this.niwa = null;
+    if (this.ashoreAs) return;
     const e = this.e, u = e.u, own = new Set(e.own), hid = e.scene.children.filter((o) => !own.has(o) && o.visible), back: (() => void)[] = [];
     hid.forEach((o) => (o.visible = false));
     // What bends the way, or folds away what stands on it, has nothing to do there.
@@ -2832,11 +2865,9 @@ export class Flight {
     }
     this.ashoreAs = { hid, bend: winding.bend, lit: this.lit, round: this.round, back, drift: this.place };
     winding.bend = u.uBend.value = 0;
-    this.toLight("shima", 0.01);
     e.setDrift("petal", 160, 0.8);
     this.shore = this.back("umi", 1, [560, 46, 900, 104]);
     e.lens.boost = e.lens.dull = e.lens.moon = 0;
-    return (this.gunto = new Gunto(e, plots, this.heroTex, this.bits, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait })));
   }
   // Every lantern of an island burns. How long the feast is comes back.
   gala(forms: Parameters<Gunto["gala"]>[0], sign: string, brief = false): number {
@@ -2860,11 +2891,13 @@ export class Flight {
     const a = this.ashoreAs;
     this.cloud.then = null;
     if (this.cloud.go > 0) this.cloud.go = -1;
-    if (!this.gunto || !a) return;
+    if (!a) return;
     // The cloud thins out again on this side.
     Object.assign(this.cloud, { k: 1, go: -1 });
     this.disembark();
-    this.gunto.destroy();
+    this.gunto?.destroy();
+    this.niwa?.destroy();
+    this.niwa = null;
     if (this.shore) this.dropBack(this.shore);
     this.gunto = this.ashoreAs = this.shore = null;
     winding.bend = this.e.u.uBend.value = a.bend;
@@ -2905,7 +2938,7 @@ export class Flight {
   }
   protected charting(dt: number) {
     if (this.tabi) this.tabi.step(dt);
-    else this.gunto!.step(dt);
+    else (this.niwa ?? this.gunto!).step(dt);
     // The water is too rough for Fuji: only its snow would be seen in it, as a fan of pale stripes.
     this.e.notMirrored.push(this.shore!.g.children[0]);
     // Fuji and the coast stay as far off as they are.
@@ -2944,7 +2977,7 @@ export class Flight {
       if (f.n++ % 5 === 0 || k >= 1) e.setLight((this.lightA = k >= 1 ? f.to : between(f.from, f.to, ease(k))));
       if (k >= 1) this.fade = null;
     }
-    if (this.gunto) return this.charting(dt);
+    if (this.ashoreAs) return this.charting(dt);
     this.keep();
     if (this.book?.now.page) return this.reading(dt);
 

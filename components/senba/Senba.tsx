@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { jstToday, plain } from "@/lib/kintsugi-model";
 import { FORMS, VERB_LIST, cellKey, rankOf, shape, speedOf, type FormId, type Key, type Pane, type Verb, type VerbsProgress } from "@/lib/verbs-model";
 import {
-  anew, breathDeck, chainDeck, count, cranes, drilled, dueVerbs, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
+  anew, breathDeck, chainDeck, count, cranes, drilled, dueVerbs, foldDeck, gateRun, formSitting, metVerb, openForms, plainTail, pool, quickDeck, readFolded, readTaught, sayText, scaleForm, shapeOf, sitting, useVerbs, warmSay, verbSitting, volleyDeck, warmDeck, writeFolded,
   type Card, type Chain, type GateRun, type Play, type Quick, type Result, type Verbs as Shop,
   countCell, countLit, countSaid, countTrip,
 } from "@/lib/client/verbs";
@@ -28,7 +28,8 @@ import Gates from "./Gates";
 import Ask, { gradeOf, type Hand } from "./Ask";
 import Volley, { DragonSign, Missed } from "./Volley";
 import HowTo from "./HowTo";
-import { plant, plotsOf } from "@/lib/verbs-isles";
+import { ashore, skyNow, touched, Words } from "./Niwa";
+import { plotsOf } from "@/lib/verbs-isles";
 import type { Plot } from "@/lib/world/gunto";
 import { Drop, Form, FormName, MiniTowers, RuleRows, Tiles, Washi, keysOf, secs } from "./bits";
 
@@ -67,6 +68,7 @@ export default function Senba() {
   const [tab, setTab] = useState<"verbs" | "forms">("verbs");
   const [flight, setFlight] = useState<Flight | null>(null);
   const [fail, setFail] = useState(false);
+  const [show, setShow] = useState(false); // the first flower of the day opens, and nothing is to stand before it
   const host = useRef<HTMLDivElement>(null);
   const hand: Hand = useRef<((k: Pane | null) => void) | null>(null);
   // Where the arrow leads: 错题本 when it was opened from there.
@@ -138,14 +140,29 @@ export default function Senba() {
   dragons.current = p.dragons ?? 0;
   // The pages that lie over the islands.
   const trip = view.v === "trip", sea = ["sea", "album", "form", "verb"].includes(view.v), quiet = sea || trip || view.v === "home";
+  const now = useRef(p);
+  now.current = p;
   const isles = useRef<Plot[]>([]);
   isles.current = plotsOf(p, jstToday());
   useEffect(() => {
     if (!flight || !quiet) return;
     flight.quietDown();
     if (sea) (flight.sail(isles.current), flight.recall());
-    else if (!trip) flight.home(flock.current, dragons.current);
+    else if (!trip) flight.home(flock.current, dragons.current, ready ? ashore(now.current) : undefined);
   }, [flight, quiet, sea, trip, ready]);
+  // Left open until the light is another one, or the next day has come: home is looked at anew.
+  useEffect(() => {
+    if (!flight || !ready || view.v !== "home") return;
+    let was = skyNow();
+    const look = () => {
+      if (document.hidden || skyNow() === was) return;
+      was = skyNow();
+      flight.home(flock.current, dragons.current, ashore(now.current));
+    };
+    const id = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => (clearInterval(id), document.removeEventListener("visibilitychange", look));
+  }, [flight, ready, view.v]);
   // As it was when the flight began: what is new since then grows before one's eyes.
   const before = useRef<VerbsProgress>(p);
 
@@ -155,7 +172,7 @@ export default function Senba() {
     const k = flight.pick(e.clientX, e.clientY);
     if (k && hand.current) return hand.current(k);
     last.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY, performance.now()] };
-    if (view.v === "home" || view.v === "done") {
+    if ((view.v === "home" && !flight.niwa) || view.v === "done") {
       const t = flight.open(e.clientX, e.clientY);
       if (t) {
         unlock();
@@ -173,7 +190,21 @@ export default function Senba() {
     const l = last.current;
     last.current = null;
     // A tap, not a pull at the crane.
-    if (l && Math.hypot(e.clientX - l.from[0], e.clientY - l.from[1]) < 9 && performance.now() - l.from[2] < 300) hand.current?.(null);
+    if (!l || Math.hypot(e.clientX - l.from[0], e.clientY - l.from[1]) > 9 || performance.now() - l.from[2] > 300) return;
+    const n = flight?.niwa;
+    if (view.v !== "home" || !n) return hand.current?.(null);
+    // At home a flower says its word, whoever sits there looks up, and an island is gone to.
+    const x = e.clientX / innerWidth, y = e.clientY / innerHeight, on = n.hit(x, y);
+    wake();
+    void flight.sound();
+    if (typeof on === "string") return n.pat(on);
+    if (on !== null) {
+      const b = n.touch(on);
+      touched();
+      return void sayText(shapeOf(VERB_LIST.find((v) => v.id === b.id)!, b.form).src);
+    }
+    const isle = n.done ? n.gunto.hit(x, y) : null, verb = isle === null ? null : VERB_LIST.find((v) => v.id === n.gunto.list[isle].p.id);
+    if (verb) go({ v: "verb", verb });
   };
   // From a keyboard: the vowels are themselves, t っ, n ん, y い, r る; or 1 to 9.
   useEffect(() => {
@@ -187,10 +218,11 @@ export default function Senba() {
   }, []);
 
   return (
-    <main className={`fw at-${view.v}`}>
+    <main className={`fw at-${view.v}${show ? " show" : ""}`}>
       <div ref={host} className={`fw-scene${flight ? " on" : ""}`} />
-      <div className="fw-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+      <div className="fw-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => void (last.current = null)} />
       {view.v === "home" && <Home p={p} ready={ready && !!flight} from={from} flight={flight} onStart={() => begin(sitting(p))} onRush={() => rush()} onSea={() => go({ v: "sea" })} onTrip={() => setOut()} />}
+      {view.v === "home" && flight && <Words flight={flight} onShow={setShow} />}
       {view.v === "trip" && flight && ready && <Watari key={view.n} p={p} flight={flight} onBack={back} onAgain={() => setOut(true)} onSaid={(v, f, clean) => void shop.update((q) => countSaid(q, v, f, clean))} onMiss={(v, f) => void shop.update((q) => countCell(q, f, v, null))} onEnd={(ms, by) => void shop.update((q) => countTrip(q, ms, by))} />}
       {fail && <p className="fw-err">画面没能打开，请刷新一次</p>}
       {view.v === "sit" && flight && <Sit key={view.song.id + view.cards.length} view={view} shop={shop} flight={flight} hand={hand} onClose={back} onDone={(tally) => setView({ v: "done", tally })} />}
