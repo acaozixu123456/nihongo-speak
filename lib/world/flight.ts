@@ -5,7 +5,8 @@ import { audioCtx, currentAudio } from "@/lib/client/audio";
 import { onSound } from "@/lib/client/player";
 import { setAudioSession } from "@/lib/client/recorder";
 import { rankOf, type Key, type Pane } from "@/lib/verbs-model";
-import { makeBank } from "./bank";
+import { instruments, makeBank } from "./bank";
+import { Air, type Scene } from "./air";
 import { Band, type Bank } from "./band";
 import { Chase } from "./chase";
 import { Peak } from "./climb";
@@ -25,7 +26,7 @@ import { Koto } from "./koto";
 import { rgb, type P3, type RGB, type Raw } from "./kit";
 import { Isles, kept, type Made } from "./isles";
 import { KINDS, LONE, LONG, SPANS, lakeOf, lived, type Country } from "./land";
-import { lightAt } from "./hours";
+import { lightAt, type When } from "./hours";
 import { blend as between, LIGHTS, moonless, turnedTo, type Light, type Season } from "./light";
 import { CLOUD, LEVELS, NEEDLE, climbs, folded } from "./needle";
 import { Plumes } from "./plume";
@@ -38,7 +39,7 @@ import { DYES, PAPERS, pageAfter, type Page } from "./pages";
 import { Near, VIEWS, type View } from "./near";
 import { Rack, STOREY, type High, type Labels, type StageId } from "./tower";
 import { Senmon, type Gate } from "./senmon";
-import { phrasesFor, type Song } from "./songs";
+import { phrasesFor, type Line, type Song } from "./songs";
 import { musicOn, setMusicOn } from "./music";
 import { Wonders, type Begin, type WonderName } from "./wonder";
 import { plumage, seedOf, tancho, washi } from "./washi";
@@ -70,7 +71,7 @@ const DAWN = (c: Country) => c === "asa" || c === "umi";
 type Kept = { geo: THREE.BufferGeometry; raw: Raw };
 type Leaf = { i: number; c: Country; all: THREE.Object3D[]; mats: THREE.Material[]; extra: THREE.BufferGeometry[] };
 // One's own water: the islands, what was said right, the hour; whether the flowers open now, and how many buds are new.
-export type Own = { shores: Plot[]; blooms: Bloom[]; hour: number; fresh: boolean; risen: number };
+export type Own = { shores: Plot[]; blooms: Bloom[]; when: When; fresh: boolean; risen: number };
 type Back = { c: Country; g: THREE.Group; free: THREE.Vector4[]; mats: THREE.ShaderMaterial[] };
 // A view that is a sheet of paper: which piece of the way it is on, and how long it has been seen. Without a page it is the flight.
 type Spread = { c: Country; page: Page | null; i: number; s: number; t: number; back: Back; front?: [number, number] };
@@ -79,6 +80,8 @@ type Fly = "glide" | "seek" | "hang" | "dash" | "bump";
 export class Flight {
   readonly e: Engine;
   band: Band | null = null;
+  protected nature: Air | null = null;
+  protected outdoors: Scene | null = null; // whose water one hears when nobody plays
   combo = 0;
   lights = 0; // orbs caught
   lightsAll = 0;
@@ -213,9 +216,11 @@ export class Flight {
     this.backs.push(this.back("haru", 1));
     this.fit();
     addEventListener("resize", this.fit);
-    this.off = onSound((on) => this.band?.duck(on));
+    this.off = onSound((on) => (this.band?.duck(on), this.nature?.duck(on)));
     document.addEventListener("visibilitychange", this.hide);
     document.addEventListener("pointerdown", this.touch);
+    // Built while one still looks around, so that the first tap is heard at once.
+    this.after(1.6, () => void instruments());
     if (!o.manual) this.raf = requestAnimationFrame(this.loop);
   }
   protected loop = (t: number) => {
@@ -322,6 +327,7 @@ export class Flight {
     this.off();
     this.worker?.terminate();
     this.band?.stop(0.2);
+    this.nature?.stop();
     this.folio?.destroy();
     this.e.destroy();
     this.e.canvas.remove();
@@ -336,15 +342,16 @@ export class Flight {
 
   // ---- Sound ----
   protected song: Song | null = null;
-  protected lines: ReturnType<typeof phrasesFor> = [];
+  protected lines: Line[] = [];
   protected at = 0;
   protected quiet = false;
   protected touch = () => {
-    if (this.band) setTimeout(() => this.band?.ctx !== currentAudio() && void this.sound(), 0);
+    if (this.band || this.outdoors) setTimeout(() => (!this.band || this.band.ctx !== currentAudio()) && void this.sound(), 0);
   };
   protected hide = () => {
     if (document.hidden) this.band?.music(false);
     else if (musicOn()) this.band?.music(true);
+    this.outside();
     this.last = 0;
   };
   // From a tap. The phone may have thrown the old audio away while the page was hidden: a new band is hired.
@@ -364,19 +371,30 @@ export class Flight {
         this.band.start(this.song);
         this.band.run();
       }
+      this.nature?.stop();
+      this.nature = new Air(this.band.ctx, this.band.mouth);
+      this.nature.hush(this.quiet);
+      this.nature.run();
+      this.outside();
       return this.band;
     } catch {
       return null;
     }
   }
+  // The water is heard where there is some, and as long as there is no music.
+  protected outside() {
+    this.nature?.go(this.song || document.hidden || !musicOn() ? null : this.outdoors);
+  }
   // The band holds its breath while somebody speaks.
   hush(on: boolean) {
     this.quiet = on;
     this.band?.hush(on);
+    this.nature?.hush(on);
   }
   setMusic(on: boolean) {
     setMusicOn(on);
     this.band?.music(on);
+    this.outside();
   }
   async play(song: Song, slots: number) {
     this.song = song;
@@ -384,16 +402,23 @@ export class Flight {
     this.at = 0;
     // Heard with the phone's side switch on silent too, like the voices are.
     if (!this.quiet) setAudioSession("playback");
+    this.outside();
     const b = await this.sound();
     if (!b || this.song !== song) return;
-    b.level = 0;
+    b.level = this.heat = 0;
     b.dull(false);
     b.start(song);
+    b.hint(this.lines[0]?.p ?? null);
     b.run();
   }
   quietDown() {
     this.song = null;
     this.band?.stop(0.8);
+    this.outside();
+  }
+  protected hears(scene: Scene | null) {
+    this.outdoors = scene;
+    this.outside();
   }
   protected get clock() {
     return this.band?.ctx.currentTime ?? performance.now() / 1000;
@@ -403,10 +428,16 @@ export class Flight {
     if (!this.band?.playing) return 0.42;
     const l = last ? this.lines[this.lines.length - 1] : this.lines[Math.min(this.at, this.lines.length - 2)];
     this.at++;
-    return Math.max(0.1, this.band.cue(l.p, l.lift, l.first, this.at, last ? 0.8 : undefined, last) - this.clock);
+    const tears = Math.max(0.1, this.band.cue(l, this.at, last ? 0.8 : undefined, last) - this.clock);
+    this.band.hint(last ? null : this.lines[Math.min(this.at, this.lines.length - 2)].p);
+    return tears;
   }
-  protected setLevel() {
-    if (this.band) this.band.level = this.combo >= 11 ? 4 : this.combo >= 7 ? 3 : this.combo >= 4 ? 2 : this.combo >= 2 ? 1 : 0;
+  // How far the band has warmed to it: the longer the run, the more of them play. A miss sends the last two home, not everybody.
+  private heat = 0;
+  protected setLevel(by: number) {
+    const FROM = [0, 2, 4, 7, 11], level = () => FROM.findLastIndex((n) => this.heat >= n);
+    this.heat = by < 0 ? FROM[Math.max(0, level() - 2)] : this.heat + by;
+    if (this.band) this.band.level = level();
   }
 
   // ---- Land ----
@@ -551,6 +582,7 @@ export class Flight {
     this.grounded();
     this.ungate();
     this.athome = true;
+    this.hears("pond");
     this.toLight("yoi", 1.2);
     this.mode = "glide";
     this.cruise = 11;
@@ -868,7 +900,7 @@ export class Flight {
   // Right: straight through the paper. Returns the seconds until it tears.
   right(key: Key, o: RightOpts): number {
     this.combo = o.fixed ? (this.safe ? this.combo : 0) : this.combo + 1;
-    this.setLevel();
+    this.setLevel(o.fixed ? 0 : 1);
     this.after(0.3, () => this.dress());
     this.band?.dull(false);
     this.dull = 0;
@@ -895,7 +927,7 @@ export class Flight {
   // Wrong: the paper of that drum doesn't give. other: it belongs to another verb, and all its tower goes down.
   wrong(key: Pane | null, good: Key[], other = false) {
     if (!this.safe) this.combo = 0;
-    this.setLevel();
+    this.setLevel(this.safe ? 0 : -1);
     this.dress();
     this.band?.dull(true);
     this.dull = 1;
@@ -2070,7 +2102,7 @@ export class Flight {
     if (k) r.mark(k, 2);
     if (!first) return this.after(0.3, () => r.live && k && r.mark(k, 0));
     this.combo = 0;
-    this.setLevel();
+    this.setLevel(-1);
     this.dress();
     this.band?.dull(true);
     this.dull = 1;
@@ -2080,7 +2112,7 @@ export class Flight {
   breathe(o: RightOpts, last: boolean): number[] {
     const g = this.ikki!, beat = clamp((this.band?.spb ?? 0.55) * 0.8, 0.4, 0.48);
     this.combo = o.fixed ? 0 : this.combo + 1;
-    this.setLevel();
+    this.setLevel(o.fixed ? 0 : 1);
     this.dress();
     this.worth = o;
     this.band?.fx("rush", 0.6);
@@ -2263,7 +2295,7 @@ export class Flight {
     if (!g) return;
     g.pass(k, clean);
     if (clean) this.combo++;
-    this.setLevel();
+    this.setLevel(clean ? 1 : 0);
     this.dress();
     this.band?.dull(false);
     this.dull = 0;
@@ -2280,7 +2312,7 @@ export class Flight {
     if (k) w.mark(k, 2);
     if (!first) return this.after(0.5, () => w.live && k && w.mark(k, 0));
     this.combo = 0;
-    this.setLevel();
+    this.setLevel(-1);
     this.dress();
     this.band?.dull(true);
     this.dull = 1;
@@ -2580,8 +2612,9 @@ export class Flight {
     if (!b || (!b.held && !this.grab())) return 0;
     const home = !b.now.page, T = how === "back" ? 0.24 : how === "no" ? 0.72 : home ? 1.05 : way === "tap" ? 0.56 : way === "cut" ? 0.52 : 0.54;
     if (how !== "back" && !home) {
-      this.combo = how === "over" && clean ? this.combo + 1 : how === "no" && !this.safe ? 0 : this.combo;
-      this.setLevel();
+      const by = how === "over" && clean ? 1 : how === "no" && !this.safe ? -1 : 0;
+      this.combo = by < 0 ? 0 : this.combo + by;
+      this.setLevel(by);
       this.dress(true);
     }
     const side = way !== "tap" && way !== "cut", d = side ? [Math.cos(angleOf(way)), Math.sin(angleOf(way))] : [0, -1];
@@ -2823,17 +2856,19 @@ export class Flight {
   protected landfall(plots: Plot[]): Gunto {
     if (this.gunto) return this.gunto.keep(plots);
     this.offshore();
+    this.hears("sea");
     this.toLight("shima", 0.01);
     return (this.gunto = new Gunto(this.e, plots, this.heroTex, this.bits, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait })));
   }
   // One's own water, by the light of this hour; fresh: the flowers of the last time are still buds, and open now.
   niwa: Niwa | null = null;
-  protected harbor({ shores, blooms, hour, fresh, risen }: Own, dragons: number): Niwa {
+  protected harbor({ shores, blooms, when, fresh, risen }: Own, dragons: number): Niwa {
     this.gunto?.destroy();
     this.gunto = null;
     this.niwa?.destroy();
     this.offshore();
-    const light = lightAt(hour);
+    this.hears("pond");
+    const light = lightAt(when);
     this.toLight(light, 0.01);
     return (this.niwa = new Niwa(this.e, this.bits, shores, blooms, this.heroTex, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait }), (midi, vol) => this.band?.twang(midi, vol), { fresh, risen, light, dragons }));
   }
@@ -2892,6 +2927,7 @@ export class Flight {
     const a = this.ashoreAs;
     this.cloud.then = null;
     if (this.cloud.go > 0) this.cloud.go = -1;
+    this.hears(null);
     if (!a) return;
     // The cloud thins out again on this side.
     Object.assign(this.cloud, { k: 1, go: -1 });
@@ -2943,6 +2979,7 @@ export class Flight {
     else (this.niwa ?? this.gunto!).step(dt);
     // The water is too rough for Fuji: only its snow would be seen in it, as a fan of pale stripes.
     this.e.notMirrored.push(this.shore!.g.children[0]);
+    this.windy(dt);
     // Fuji and the coast stay as far off as they are.
     const f = this.shore!.free, m = this.e.cam.matrixWorld.elements, x = m[12], z = m[14];
     f[0].set(x * 0.97 + 150, -16, z - 1980, 1);
@@ -2951,6 +2988,14 @@ export class Flight {
     this.bits.flush();
     this.clouding(dt);
     this.e.tick(dt);
+  }
+  // The faster one is carried along, the more wind in one's ears; what sings by itself is heard above the sea.
+  protected blown = { x: 0, y: 0, z: 0, k: 0, sung: false };
+  protected windy(dt: number) {
+    const b = this.blown, m = this.e.cam.matrixWorld.elements, v = Math.hypot(m[12] - b.x, m[13] - b.y, m[14] - b.z) / Math.max(dt, 1e-3), sung = (this.tabi?.uta.beat ?? null) !== null;
+    Object.assign(b, { x: m[12], y: m[13], z: m[14] });
+    if (v < 220) this.nature?.fly((b.k = near(b.k, this.tabi ? clamp((v - 5) / 45, 0, 1) : 0, 2.5, dt)));
+    if (sung !== b.sung) this.nature?.duck((b.sung = sung));
   }
   protected settle(b: Back) {
     b.g.children[0] && (b.g.children[0].visible = this.sacred > 0.01);

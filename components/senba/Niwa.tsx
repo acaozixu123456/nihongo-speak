@@ -6,7 +6,7 @@ import { VERB_LIST, type VerbsProgress } from "@/lib/verbs-model";
 import { bloomsOf, shoresOf } from "@/lib/verbs-isles";
 import { shapeOf } from "@/lib/client/verbs";
 import type { Flight } from "@/lib/world/flight";
-import { lightAt } from "@/lib/world/hours";
+import { lightAt, nowThere } from "@/lib/world/hours";
 import type { Bloom } from "@/lib/world/niwa";
 import { Form, FormName, Tiles } from "./bits";
 import { FingerSign } from "./Finger";
@@ -28,9 +28,8 @@ const keep = (s: Partial<Seen>) => {
   } catch {}
 };
 export const touched = () => keep({ hand: true });
-const hourThere = () => Number(new Date().toLocaleString("en-US", { hour: "2-digit", hourCycle: "h23", timeZone: "Asia/Tokyo" }));
 // Changes with the day, and with the light of the hour.
-export const skyNow = () => `${jstToday()} ${lightAt(hourThere())}`;
+export const skyNow = () => `${jstToday()} ${lightAt(nowThere())}`;
 const keyOf = (b: Bloom) => `${b.id}:${b.form}`;
 
 // What home looks like now; nothing yet for whoever has not said anything. Looking once makes it seen.
@@ -40,7 +39,7 @@ export function ashore(p: VerbsProgress) {
   const seen = seenSoFar(), old = new Set(seen.day === day ? seen.buds : []), buds = all.filter((b) => b.age === 0), risen = buds.filter((b) => !old.has(keyOf(b)));
   const last = all.find((b) => b.age === 1)?.day, fresh = !!last && seen.open !== last, blooms = [...buds.filter((b) => old.has(keyOf(b))), ...risen, ...all.filter((b) => b.age > 0)];
   keep({ day, buds: buds.map(keyOf), open: last ?? seen.open });
-  return { shores: shoresOf(p, day, all), blooms, hour: hourThere(), fresh, risen: risen.length };
+  return { shores: shoresOf(p, day, all), blooms, when: nowThere(), fresh, risen: risen.length };
 }
 
 // The word of a flower on a slip of paper over it. In the morning a slip asks first: 待つ and 〜て, and the flower opens with 待って.

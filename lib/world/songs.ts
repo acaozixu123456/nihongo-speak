@@ -1,7 +1,9 @@
 // The songs of the night, all written for it. A phrase is two bars: four chords, two beats each, and the melody over them. A right
-// answer plays the next phrase, so a sitting answered quickly is a song without gaps.
-//   m: "a4:.5 c5 r:2" note, octave, beats (1 when left out); r is a rest; written in C or A minor, moved by `key`.
-export type Phrase = { ch: string; m: string };
+// answer plays the next phrase, so a sitting answered quickly is a song without gaps. Written in C or A minor, moved by `key`.
+import { dress, type Dress } from "./arrange";
+import type { Phrase } from "./score";
+
+export type { Phrase };
 export type Song = {
   id: string;
   name: string;
@@ -10,8 +12,10 @@ export type Song = {
   groove: "pop" | "fest" | "slow";
   swing?: number; // how late the second eighth comes, in beats
   form: Phrase[]; // the whole song once
+  again?: Phrase[]; // and as it goes the second time
   lift: number[]; // phrases from here on are the refrain
   end: Phrase;
+  how?: Dress; // who plays it tonight
 };
 const p = (ch: string, m: string): Phrase => ({ ch, m });
 
@@ -109,19 +113,20 @@ export const SONGS: Song[] = [
 ];
 export const songById = (id: string) => SONGS.find((s) => s.id === id) ?? SONGS[0];
 
-// Tonight's song: the crane's own on the first night, another one each time after.
-export function songFor(played: number, day: string): Song {
-  if (day.slice(5) >= "09-10" && day.slice(5) <= "09-30" && played % 3 === 2) return songById("tsukiusagi");
-  return SONGS[played % SONGS.length];
+// Tonight's song, one after the other, and never twice by the same band in a row.
+export function songFor(played: number, day: string, salt = 0): Song {
+  const moon = day.slice(5) >= "09-10" && day.slice(5) <= "09-30" && played % 3 === 2;
+  return dress(moon ? songById("tsukiusagi") : SONGS[played % SONGS.length], played, day, salt);
 }
 
-// The song told in n phrases: whole times through, a first few phrases to make up the number, and the ending last.
-export function phrasesFor(s: Song, n: number): { p: Phrase; lift: boolean; first: boolean }[] {
-  const len = s.form.length;
-  const body = Math.max(0, n - 1);
-  const head = body % len;
-  const at = (i: number) => ({ p: s.form[i], lift: i >= s.lift[0] && i < s.lift[1], first: i % 4 === 0 });
-  const out = Array.from({ length: head }, (_, i) => at(i));
-  for (let i = head; i < body; i++) out.push(at((i - head) % len));
+// The song told in n phrases: whole times through, the ending last, and whatever is left over at the beginning. A few are the end of
+// the refrain, as if somebody whistled it on the way there; more are the first verse, which then finds a shorter way to the refrain.
+export type Line = { p: Phrase; lift: boolean; first: boolean; i?: number; round?: number };
+export function phrasesFor(s: Song, n: number): Line[] {
+  const len = s.form.length, body = Math.max(0, n - 1), head = body % len, whole = body >= len, tale = head >= 4;
+  const at = (i: number, round: number, soft = false): Line => ({ p: (round % 2 && s.again ? s.again : s.form)[i], lift: !soft && i >= s.lift[0] && i < s.lift[1], first: i % 4 === 0, i, round });
+  const from = s.lift[1] ?? len, out: Line[] = [];
+  for (let k = 0; k < head; k++) out.push(tale ? at(k < 4 ? k : from - head + k, 0) : whole ? at(from - head + k, 0, true) : at(k, 0));
+  for (let k = 0; k < body - head; k++) out.push(at(k % len, Math.floor(k / len) + (tale ? 1 : 0)));
   return n ? [...out, { p: s.end, lift: true, first: false }] : [];
 }
