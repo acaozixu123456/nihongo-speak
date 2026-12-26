@@ -15,6 +15,8 @@ void main(){
   vec2 d=h.xy/-h.z-b.xy/-b.z; float L=length(d); d=L>1e-5?d/L:vec2(0.,1.); vec2 s=vec2(-d.y,d.x);
   float w=a2.w*(1.-.45*l); vec4 p=position.y>0.?h:b; p.xy+=(s*position.x+d*position.y)*w;
   float f=pow(max(1.-l,0.),a3.w>.5&&a3.w<1.5?1.1:1.5)*(1.+2.6*exp(-t*9.)); float r=h11(a0.w*7.1+a1.x*3.3+a1.y*5.7);
+  // While they are all still in one place, each gives only a little, or that would be a white blot.
+  if(a3.w<2.5) { float q=smoothstep(.0,.42,t); f*=mix(.03,1.,q*q); }
   // Towards the end they glitter.
   f*=mix(1.,step(.45,fract(t*(7.+9.*r)+r))*1.9,smoothstep(.55,.8,l)*step(a3.w,2.5)); if(a3.w>2.5) f=1.2; if(a3.w>3.5) f=1.6*sin(3.1416*pow(l,.7));
   vC=vec4(mix(a2.rgb,a3.rgb,smoothstep(.12,.6,l))*f,1.); gl_Position=projectionMatrix*p; }`;
@@ -23,7 +25,7 @@ in vec2 vQ; in vec4 vC; out vec4 o; void main(){ float x=1.-abs(vQ.x); float y=.
 
 const lin = (c: number, k: number): RGB => rgb(c).map((x) => x ** 2.2 * k) as RGB;
 const GOLD = 0xffb648;
-export const FIRE: [number, number][] = [[0x59e0d0, GOLD], [0x4fc3ff, 0xffffff], [0xff6fb0, 0xffd27a], [0x6affa8, 0xffe08a], [0xb58cff, 0xff8ac8], [GOLD, 0xff7a2e]];
+export const FIRE: [number, number][] = [[0x59e0d0, GOLD], [0x4fc3ff, 0xffffff], [0xff6fb0, 0xffd27a], [0x6affa8, 0xffe08a], [0xb58cff, 0xff8ac8], [GOLD, 0xff7a2e], [0xff4a34, GOLD]];
 
 // Where the ink of a sign is, evenly picked, in a square of two about the middle.
 const signs = new Map<string, [number, number][]>();

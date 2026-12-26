@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { jstToday, plain, type Src } from "@/lib/kintsugi-model";
 import { VERB_LIST, freely, type FormId, type Shape, type Verb, type VerbsProgress } from "@/lib/verbs-model";
-import { hopsOf, inBits, plotsOf } from "@/lib/verbs-isles";
+import { STANDS, hopsOf, inBits, plotsOf } from "@/lib/verbs-isles";
 import { FORM_IDS, hearAny, sayText, shapeOf, warmSay } from "@/lib/client/verbs";
 import { LEGS, stopAt, threeOf, tripWay, type Stop } from "@/lib/client/verbs-trip";
 import { Ear } from "@/lib/client/verbs-ear";
@@ -21,7 +21,6 @@ import { FormName, Gap, Mend, Mic, Tiles } from "./bits";
 // The mic stays on from the first pier to the last. Who can't speak now touches a ticket and picks the word.
 type Hearing = "off" | "opening" | "live" | "voice" | "none" | "shut";
 type Says = { k: "mend"; was: Src; f: FormId; done: boolean } | { k: "else"; src: Src } | { k: "show" } | { k: "gap" } | null;
-const TRIP_HAS: FormId[] = ["dic", "ta", "tai", "ba", "vol", "ren"]; // what may stand on an island without being in the way
 const SEEN = "nihongo-speak:senba-trip";
 const STUCK = 7000; // ms after which most of both is there to be read
 
@@ -53,7 +52,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
     const w = r.current, all = plotsOf(p, jstToday()), plot = (v: Verb) => all[VERB_LIST.indexOf(v)];
     w.gone = false;
     const home = all.filter((q) => q.known && !way.some((v) => v.id === q.id)).sort((a, b) => b.has.length - a.has.length)[0] ?? all[0];
-    const plots = [home, ...way.map(plot)].map((q) => ({ ...q, known: true, fog: false, has: q.has.filter((f) => TRIP_HAS.includes(f)) }));
+    const plots = [home, ...way.map(plot)].map((q) => ({ ...q, known: true, fog: false, has: ["dic" as FormId, ...q.has.filter((f) => f !== "dic" && STANDS.has(f))] }));
     const size = () => {
       const g = tabi.current?.gunto, wide = innerWidth > innerHeight;
       if (g) (g.lift = wide ? 0.04 : w.card ? 0.24 : w.over ? 0 : 0.25), (g.shift = wide && !w.over ? 0.16 : 0);
@@ -260,7 +259,7 @@ export default function Watari({ p, flight, onBack, onSaid, onMiss, onEnd, onAga
             <div className="trip-three" key={open.f}>
               <button className="trip-of" aria-label="返回" onClick={() => setOpen(null)}><Ticket f={open.f} /><b><FormName f={open.f} v={now.v} /></b></button>
               {/* Of 来る only the reading differs, so that is what is written big. */}
-              {open.of.map((s) => <button key={s.kana} className={open.no.includes(s.kana) ? "no" : took ? (s.kana === shapeOf(now.v, open.f).kana ? "ok" : "") : ""} onClick={() => pick(s)}><span className="kg-ja" lang="ja"><Tiles src={now.v.cls === "k" ? s.kana : s.src} /></span>{open.no.includes(s.kana) && <Cross />}</button>)}
+              {open.of.map((s) => <button key={s.kana} className={open.no.includes(s.kana) ? "no" : took ? (s.kana === shapeOf(now.v, open.f).kana ? "ok" : "") : ""} onClick={() => pick(s)}><span className="kg-ja" lang="ja" style={{ "--n": Math.max(...open.of.map((x) => plain(now.v.cls === "k" ? x.kana : x.src).length)) } as React.CSSProperties}><Tiles src={now.v.cls === "k" ? s.kana : s.src} /></span>{open.no.includes(s.kana) && <Cross />}</button>)}
             </div>
           ) : (
             <div className="trip-two" key={now.n}>

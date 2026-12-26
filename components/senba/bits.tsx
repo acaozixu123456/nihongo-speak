@@ -52,10 +52,12 @@ export function Blank({ s, label }: { s: Shape; label: string }) {
   return <span className="fw-form"><Tiles src={s.src.slice(0, n)} /><i className="fw-blank">{label}</i></span>;
 }
 
-// All of it but the one kana that matters: 泳□で, 食べ□い.
+// All of it but the one kana that matters: 泳□で. Where る goes and the ending comes, that is what is shown: 食べ[る]□.
 export function Gap({ s }: { s: Shape }) {
   const kuru = s.src.startsWith("来"), n = s.src.length - s.tail.length - s.hit.length;
-  return kuru ? <><Tiles src="来" /><i className="fw-gap" /><span>{s.tail}</span></> : <><Tiles src={s.src.slice(0, n)} /><i className="fw-gap" /><span>{s.hit ? s.tail : s.tail.slice(1)}</span></>;
+  if (kuru) return <><Tiles src="来" /><i className="fw-gap" /><span>{s.tail}</span></>;
+  // Of an 一段 verb the る falls out of the box, over and over, and the box is as wide as what comes in its place.
+  return <><Tiles src={s.src.slice(0, n)} /><i className="fw-gap" style={{ "--g": s.hit ? 1 : s.tail.length } as React.CSSProperties}>{!s.hit && s.tail !== "る" && <s className="fw-off">る</s>}</i><span>{s.hit ? s.tail : ""}</span></>;
 }
 
 // The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; 遊[ん]だ,

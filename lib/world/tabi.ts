@@ -2,7 +2,7 @@
 // waiting, one for each of two forms; the one that is said is the one that is taken. Whoever answers before the pier is
 // reached never has to stop. What has carried them stays behind on the water as the way they came.
 import * as THREE from "three";
-import { FAR, hopsOf } from "../verbs-isles";
+import { FAR, STANDS, hopsOf } from "../verbs-isles";
 import type { FormId } from "../verbs-model";
 import { Cranes, newBird, type Bird, type Bits } from "./crane";
 import { DOGU, bare, dye } from "./dogu";
@@ -143,8 +143,9 @@ const SHAPES: Shapes = {
     m.color(S).quad(P(-0.9, 0.42, 1.2), P(0.9, 0.42, 1.2), P(0.9, 0.42, -1.2), P(-0.9, 0.42, -1.2));
     for (const q of [1, -1]) m.color(S).tri(P(-0.9, 0.42, q * 1.2), P(0.9, 0.42, q * 1.2), P(0, 1.6, q * 3.2));
     m.color(W).tri(P(-0.95, 0, 1.1), P(0.95, 0, 1.1), P(0, 0, 1.9)).tri(P(-0.95, 0, -1.1), P(0.95, 0, -1.1), P(0, 0, -1.9)).quad(P(-0.95, 0, 1.1), P(0.95, 0, 1.1), P(0.95, 0, -1.1), P(-0.95, 0, -1.1));
-    m.color(DARK).stick([0, 1.6, -3.3], [0, 3.5, -3.7], 0.05, 0.04, 6);
-    m.color(RED, 0.05).tri([0, 3.45, -3.69], [0, 2.7, -3.53], [0.1, 3.0, -4.9]);
+    // At the bow, where it stands before nobody.
+    m.color(DARK).stick([0, 1.6, 3.3], [0, 3.5, 3.7], 0.05, 0.04, 6);
+    m.color(RED, 0.05).tri([0, 3.45, 3.69], [0, 2.7, 3.53], [0.1, 3.0, 2.3]);
   },
   // A roofed boat, with lamps all along under its eaves.
   yakata: (m) => {
@@ -313,6 +314,7 @@ type Ctx = {
   sd: 1 | -1; // from which end of the pier: 1 is on the left as one goes
   dx: number; // how far to the left the next pier lies
   away: 1 | -1; // on that side of it there is no island
+  lead: number; // for so long it had been opening before anybody came aboard
   lane: (z: number) => [number, number]; // where its middle is after z, and how it is turned there
   bird: (b: Partial<Bird>) => void;
   wet: (x: number, z: number, k?: number, n?: number) => void; // rings on the water, and drops
@@ -331,7 +333,8 @@ type Ride = {
   eye?: (k: number) => Eye;
   sees?: (c: Ctx) => P3; // what the glass follows, where that isn't whoever goes
   wide?: number; // how far from the middle its lights lie
-  back?: [number, number]; // how far one looks round on the way: all of one, and the head besides
+  back?: [number, number, number?]; // how far one looks round on the way: all of one, and the head besides; and from when on
+  dyes?: number; // when the island beside it takes on its colours, as a share of the way
   hear: (c: Ctx) => void;
 };
 const NEAR: Eye = { back: 13, up: 5.4, high: 1.6, ahead: 7, track: 0 };
@@ -358,8 +361,8 @@ const te: Ride = {
     const q = seg(c.k, 0.4, 0.62), up = Math.sin(Math.PI * q);
     return { ...run(c.t * 2.1), x, y: arch(z) + 0.09 * Math.abs(osc(c.t, 2.1, 0.25)) + 1.1 * up, z, ry: ry + 6.283 * soft(q), ...(up > 0.05 ? { L: [0.6, 0.8 + 0.3 * up, 0.1] as P3, R: [-0.6, 0.8 + 0.3 * up, 0.1] as P3 } : {}), eye: "happy", mouth: "open" };
   },
-  draw: ({ s, k, t, lane }) => {
-    const front = k * LEAP + 13 * out(seg(t, 0, 0.7));
+  draw: ({ s, k, t, lane, lead }) => {
+    const front = k * LEAP + 13 * out(seg(t + lead, 0, 0.7));
     for (let i = 0; i < N_TE; i++) {
       const z = ((i + 0.5) * LEAP) / N_TE, q = seg(front - z, -3, 3);
       if (q <= 0) continue;
@@ -376,11 +379,11 @@ const te: Ride = {
     for (let i = 0; i < 3; i++) s.put("tread", 0, DECK + 0.32 * (i + 0.5) + 0.05 * osc(now, 0.4, i * 0.1), (i + 0.5) * 1.1, { rx: -0.28, c: BOARDS[i] });
     for (const e of [-1, 1]) s.put("giboshi", 1.78 * e, DECK + 0.3, 1, {}).put("pile", 1.78 * e, -1.4, 1, { sy: 2.8 });
   },
-  eye: () => ({ back: 12, up: 4.8, high: 1.4, ahead: 8, track: 0.7 }),
+  eye: (k) => ({ back: 12.5, up: 4.8, yaw: 0.52 * Math.sin(Math.PI * k ** 0.75), high: 1.4, ahead: 6.5, track: 0.7 }),
 };
 
 // Through gates that come up out of the sea.
-const N_NAI = 10, low = (z: number) => DECK - 0.45 * soft(seg(z, 0, 3)) + 0.45 * soft(seg(z, LEAP - 3, LEAP));
+const N_NAI = 7, low = (z: number) => DECK - 0.45 * soft(seg(z, 0, 3)) + 0.45 * soft(seg(z, LEAP - 3, LEAP));
 const nai: Ride = {
   secs: 3.1,
   hear: (c) => { const i = part(c, 11); if (i >= 0) c.fx("boom", 0.22, 0.75 + 0.05 * i); },
@@ -389,21 +392,21 @@ const nai: Ride = {
     return { ...run(c.t * 2.1), x, y: low(z) + 0.09 * Math.abs(osc(c.t, 2.1, 0.25)), z, ry, eye: "wide", mouth: "o" };
   },
   draw: (c) => {
-    const { s, k, t, lane } = c, front = k * LEAP + 12 * out(seg(t, 0, 0.6));
+    const { s, k, t, lane } = c, front = k * LEAP + 12 * out(seg(t + c.lead, 0, 0.6));
     for (let z = 0.35; z < LEAP; z += 0.72) {
       const q = soft(seg(front - z, -2, 1)), [x, ry] = lane(z);
       if (q > 0) s.put("walkway", x, low(z) - 1.6 * (1 - q), z, { ry, c: BOARDS[Math.round(z * 9) % BOARDS.length] });
     }
     for (let i = 0; i < N_NAI; i++) {
-      const z = 1.7 + (i * (LEAP - 14.5)) / (N_NAI - 1), q = seg(front - z, -1, 6), [x, ry] = lane(z);
+      const z = 1.7 + i * 1.3, q = seg(front - z, -1, 6), [x, ry] = lane(z);
       if (q <= 0) continue;
-      // The glass goes through them too. Whoever leaves the way before its end finds nothing overhead.
-      const sunk = z > k * LEAP - 2 ? Math.min(1, c.out * 3) : 0;
+      // The glass goes through them too. Whoever is thrown out of them finds nothing overhead: they fly open, as wide and as high as that takes, and are gone.
+      const wide = out(seg(c.out, 0, 0.012)), sunk = soft(seg(c.out, 0.12, 0.6));
       if (sunk >= 1) continue;
-      const y = -7.4 * (1 - pop(q)) - 0.2 - 8 * sunk, lit = c.fin ? 1 : 1 - soft(seg(k * LEAP - z, 0.5, 5));
-      s.put("gate", x, y, z, { ry });
+      const y = -7.4 * (1 - pop(q)) - 0.2 - 24 * sunk, lit = c.fin ? 1 : (1 - soft(seg(k * LEAP - z, 0.5, 4))) * (1 - wide);
+      s.put("gate", x, y, z, { ry, sx: 1 + 2.4 * wide, sy: 1 + 2 * wide });
       // They go out as one has passed, or they would hang before the glass.
-      if (lit > 0) for (const e of [1, -1]) s.put("lampion", x + 1.95 * e * Math.cos(ry), y + 5.36, z - 1.95 * e * Math.sin(ry), { ry, s: 1.45 * lit });
+      if (lit > 0.3) for (const e of [1, -1]) s.put("lampion", x + 1.95 * e * Math.cos(ry), y + 5.36, z - 1.95 * e * Math.sin(ry), { ry, s: 1.45 * lit });
       if (q < 0.3 && c.k !== c.was) c.wet(x + 2.7 * (i % 2 ? 1 : -1), z, 1, 5);
     }
   },
@@ -412,7 +415,9 @@ const nai: Ride = {
     for (let i = 0; i < 4; i++) s.put("walkway", 0, DECK - 0.1 * i, 0.35 + i * 0.72, { c: BOARDS[i] });
     void now;
   },
-  eye: () => ({ back: 9.5, up: 2.7, high: 2.3, ahead: 9, track: 1 }),
+  // Out of the last gate, and there lies the island.
+  eye: (k) => { const q = soft(seg(k, 0.55, 0.7)); return { back: 9.5 + 3.5 * q, up: 2.7 + 1.7 * q, yaw: 0.95 * q * (1 - 0.6 * soft(seg(k, 0.84, 1))), high: 2.3 - 0.6 * q, ahead: 9 - 3 * q, track: 1 - q }; },
+  dyes: 0.45,
   wide: 1.95,
 };
 
@@ -457,7 +462,7 @@ const pass: Ride = {
     // It goes on without him, and stays about, over the water between.
     if (c.after > 0 || c.off) {
       const [x, y, z] = gale(c, c.k), q = soft(seg(c.after, 0, 5)), a = c.now * 0.5;
-      s.put("brolly", x + 5 * c.away * c.out * (1 - q) + (c.lane(LEAP * 0.7)[0] + 2 * Math.sin(a) - x) * q, y + 2.3 + 2.6 * c.out + 4 * Math.min(1, c.after) * (1 - q) + 10 * q + 0.8 * Math.sin(a * 2.3), z + (LEAP * 0.7 + 2 * Math.cos(a) - z) * q, { s: 1.7 + 1.5 * q, c: RED, ry: c.after * 2 + a, rz: 0.4 * Math.sin(c.after + a), rx: 0.3 });
+      s.put("brolly", x - 9 * c.away * c.out * (1 - q) + (c.lane(LEAP * 0.7)[0] + 2 * Math.sin(a) - x) * q, y + 2.3 + 5 * c.out + 4 * Math.min(1, c.after) * (1 - q) + 10 * q + 0.8 * Math.sin(a * 2.3), z + (LEAP * 0.7 + 2 * Math.cos(a) - z) * q, { s: 1.7 + 1.5 * q, c: RED, ry: c.after * 2 + a, rz: 0.4 * Math.sin(c.after + a), rx: 0.3 });
       return;
     }
     for (let i = 0; i < 11; i++) {
@@ -467,7 +472,8 @@ const pass: Ride = {
   },
   // Open, on the planks, and the wind pulls at it already.
   wait: ({ s, now }) => void s.push(0, DECK + 0.02, -0.35, 1, 0.35 + 0.12 * osc(now, 0.23)).put("brolly", 0, 0, 0, { s: 1.7, c: RED, rx: -0.697 + 0.1 * Math.max(0, osc(now, 0.7)) }).pop(),
-  eye: (k) => ({ back: 14, up: 3.4, yaw: 0.95 * Math.sin(Math.PI * k), high: 0.8, ahead: 4 }),
+  // Two islands it comes by, one on each side: first the one is behind it, then the other.
+  eye: (k) => ({ back: 14, up: 3.4, yaw: 0.85 * Math.sin(2 * Math.PI * k), high: 0.8, ahead: 4 }),
 };
 
 // In a boat folded from a sheet of paper.
@@ -485,7 +491,7 @@ const dic: Ride = {
   draw: (c) => {
     const [x, z, ry] = afloat(c);
     // It stays by the pier it has come to, a little off.
-    const by = soft(seg(c.after, 0.2, 2));
+    const by = soft(seg(c.after, 0.05, 1.1));
     c.s.put("hull", x + 3.4 * by * c.away, -0.3 + bob(c), z - 1.2 * by, { ry: ry + 0.35 * by, rz: 0.05 * osc(c.now, 0.4), rx: 0.035 * osc(c.now, 0.55, 0.3) - 0.05 * Math.sin(Math.PI * c.k), s: 1.12 });
     if (c.k !== c.was && Math.floor(c.t * 9) !== Math.floor((c.t - (c.k - c.was) * 3.6) * 9)) c.wet(x, z - 2.6, 0.9, 0);
   },
@@ -500,19 +506,19 @@ const masu: Ride = {
   who: (c) => {
     const z = from(5.2, 5.4, soft(c.k)), [x, ry] = c.lane(z), cs = Math.cos(ry), sn = Math.sin(ry);
     // By the open window, looking out. There over the stern, and away over the bow: the roof is low.
-    const sd = c.away, on = soft(seg(c.k, 0.05, 0.12)) * (1 - soft(seg(c.k, 0.86, 0.91))), wave = seg(c.k, 0.3, 0.4) * (1 - seg(c.k, 0.7, 0.8)), sit = seg(c.k, 0.03, 0.06) * (1 - seg(c.k, 0.92, 0.94));
-    const along = c.k < 0.5 ? -2.7 + 2.2 * on : 3.1 - 3.6 * on, side = c.k < 0.5 ? -0.75 * sd + 1.25 * sd * on : 0.5 * sd;
-    return { ...hop(c, [x + side * cs + along * sn, 0.5 + 0.6 * bob(c), z - side * sn + along * cs], 0.05, 0.94), ry: ry + 1.5708 * sd * on, hip: 0.34 * sit, l: [0.13, -0.02, 0.42 * on], r: [-0.13, -0.02, 0.42 * on], L: [0.2 + 0.34 * wave, 0.18 + 0.86 * wave, 0.36 - 0.2 * wave], R: [-0.2, 0.2, 0.42], hz: 0.12 * wave * osc(c.t, 1.2), hy: 0.25 * osc(c.t, 0.3), eye: "happy", mouth: wave > 0.5 ? "open" : "smile" };
+    const sd = c.away, on = soft(seg(c.k, 0.055, 0.15)) * (1 - soft(seg(c.k, 0.86, 0.91))), wave = seg(c.k, 0.3, 0.4) * (1 - seg(c.k, 0.7, 0.8)), sit = seg(c.k, 0.03, 0.06) * (1 - seg(c.k, 0.92, 0.94));
+    const along = c.k < 0.5 ? -3.8 + 4.05 * on : 3.1 - 2.85 * on, side = c.k < 0.5 ? 0.25 * sd * on : (0.95 - 0.7 * on) * sd;
+    return { ...hop(c, [x + side * cs + along * sn, 0.5 + 0.6 * bob(c) + (c.k < 0.5 ? 0.35 * (1 - on) : 0.45 * (1 - on)), z - side * sn + along * cs], 0.05, 0.94), ry: ry + 1.5708 * sd * on, hip: 0.34 * sit, l: [0.13, -0.02, 0.42 * on], r: [-0.13, -0.02, 0.42 * on], L: [0.2 + 0.34 * wave, 0.18 + 0.86 * wave, 0.36 - 0.2 * wave], R: [-0.2, 0.2, 0.42], hz: 0.12 * wave * osc(c.t, 1.2), hy: 0.25 * osc(c.t, 0.3), eye: "happy", mouth: wave > 0.5 ? "open" : "smile" };
   },
   draw: (c) => {
-    const z = from(5.2, 5.4, soft(c.k)), [x, ry] = c.lane(z), by = soft(seg(c.after, 0, 1.7)); // off, before he is looked at from there
-    ferry(c, x + 7 * Math.max(by, c.out) * c.away, z - 6 * by, ry * (1 - by), c.after ? 0 : 1);
+    const z = from(5.2, 5.4, soft(c.k)), [x, ry] = c.lane(z), by = soft(seg(c.after, 0, 1.1)); // off, before he is looked at from there
+    ferry(c, x + 9 * Math.max(by, c.out) * c.away, z - 6 * by, ry * (1 - by), c.after ? 0 : 1);
     if (c.k !== c.was && Math.floor(c.t * 7) !== Math.floor((c.t - (c.k - c.was) * 4) * 7)) c.wet(x, z - 4.6, 1, 0);
   },
   wait: (c) => ferry(c, 0, 5.2, 0, 0),
   // Both of them; and from above when she goes ashore, over the roof.
   sees: (c) => { const w = masu.who(c), q = 1.3 * soft(seg(c.k, 0.1, 0.3)) * (1 - soft(seg(c.k, 0.76, 0.9))); return [w.x!, w.y!, w.z! + q]; },
-  eye: (k) => ({ back: 14, up: 2.7 + 4 * soft(seg(k, 0.7, 0.94)), yaw: 1.15 * soft(seg(k, 0, 0.3)) * (1 - soft(seg(k, 0.74, 1))), high: 1.5, ahead: 2.5 }),
+  eye: (k) => ({ back: 14 - 2 * soft(seg(k, 0.76, 0.96)), up: 2.7 + 1.6 * soft(seg(k, 0.76, 0.96)), yaw: 1.15 * soft(seg(k, 0, 0.3)) * (1 - 0.4 * soft(seg(k, 0.8, 1))), high: 1.5, ahead: 2.5 }),
 };
 function ferry(c: Ctx, x: number, z: number, ry: number, on: 0 | 1) {
   const { s } = c, y = -0.02 + 0.6 * bob(c), t = c.t, bow = on ? Math.sin(Math.PI * seg(t, 0.05, 0.9)) : c.after ? Math.sin(Math.PI * seg(c.after, 0.3, 1.5)) : 0.5 + 0.5 * osc(c.now, 0.25);
@@ -549,7 +555,7 @@ const ta: Ride = {
     return { ...run(c.t * 2.2), x, y: reel(c.now, z) + 0.12 * Math.abs(osc(c.t, 2.2, 0.25)), z, ry, eye: "happy", mouth: "open" };
   },
   draw: (c) => {
-    const { s, lane, now } = c, to = LEAP * out(seg(c.t, 0, 1.15)), z0 = c.k * LEAP, was = c.was * LEAP;
+    const { s, lane, now } = c, to = LEAP * out(seg(c.t + c.lead, 0, 1.15)), z0 = c.k * LEAP, was = c.was * LEAP;
     for (let i = 0; i < FRAMES; i++) {
       const g = clamp(to / FRAME - i, 0, 1);
       if (g <= 0) break;
@@ -558,9 +564,9 @@ const ta: Ride = {
       if (!past) continue;
       s.put(i % 2 ? "still1" : "still0", x, reel(now, z), z, { ry, rx });
       if (was <= mid + 0.4) (c.glow([x, 1.2, mid], 22, 6, [1, 0.94, 0.8], { kind: 1, size: 0.2, life: 0.6, k: 2, r: 1.2 }), c.flash(0.16));
-      // Beside the way, so that one still sees him who runs.
+      // Beside the way, on the side of the island, so that one still sees her who runs.
       if (i && i < FRAMES - 1) {
-        const e = i % 2 ? 1 : -1, p = SNAPS[(i * 5) % SNAPS.length], up = pop(seg(z0 + 9 * c.after - mid, 0.4, 2));
+        const e = -c.away, p = SNAPS[(i * 5) % SNAPS.length], up = pop(seg(z0 + 9 * c.after - mid, 0.4, 2)) * (1 - soft(seg(c.fin, 0.8, FLY)));
         if (up <= 0.05) continue;
         const me = s.cast;
         s.cast = [{ ...me[0], a: rgb(0xa8794c), b: rgb(0xf3dcae), hair: rgb(0x7d5236) }];
@@ -576,7 +582,7 @@ const ta: Ride = {
     s.put("roll", 0, DECK + 1.13, -0.9, { rx: 0.1 * osc(now, 0.3), sy: 1.13, sz: 1.13 });
     s.put("film", 0, DECK + 0.08, -0.42, { sz: 0.3 }).put("film", 0, DECK - 0.42, 0.24, { rx: 1.35, sz: 0.3 });
   },
-  eye: () => ({ back: 13.5, up: 6.6, high: 0.9, ahead: 7, track: 0.7 }),
+  eye: (k) => ({ back: 13.5, up: 6.2, yaw: 0.5 * Math.sin(Math.PI * k ** 0.75), high: 0.9, ahead: 6, track: 0.7 }),
   wide: 2.75,
 };
 
@@ -603,7 +609,7 @@ const ba: Ride = {
     for (const [x, z, k] of [[0, 1.8, 1], [1.1, 4.9, 0.85]] as const) s.put("pad", x, 0.16 + 0.03 * osc(now, 0.4, z), z, { s: k, ry: z });
     s.put("lotus", -0.9, 0.2, 2.3, { s: 1.3 + 0.06 * osc(now, 0.5) });
   },
-  eye: () => ({ back: 13, up: 5, high: 0.8, ahead: 6 }),
+  eye: (k) => ({ back: 13, up: 4.6, yaw: 0.52 * Math.sin(Math.PI * k ** 0.75), high: 0.8, ahead: 5.5 }),
   wide: 4.1,
 };
 
@@ -619,13 +625,15 @@ const tai: Ride = {
     const u = soft(c.k) * 0.6 + c.k * 0.4, p = bow(u), n = bow(Math.min(1, u + 0.03)), [x, ry] = c.lane(p[2]), rise = Math.atan2(n[1] - p[1], Math.max(0.01, n[2] - p[2]));
     const on = seg(c.k, 0, 0.06) * (1 - seg(c.k, 0.94, 1)), up = Math.sin(rise), to = Math.cos(rise);
     // Up it like a bear, along it as on a horse, and down it as on a slide.
-    const rx = (rise > 0.8 ? 1.571 - rise : 0.2 + (rise > 0 ? 0.71 : 0.5) * rise) * on, cs = Math.cos(rx), sn = Math.sin(rx), oy = p[1] + 0.42 * to * on - 0.3 * cs * on, oz = p[2] - 0.42 * up * on - 0.3 * sn * on;
+    const rx = (rise > 0.8 ? 1.571 - rise : 0.2 + (rise > 0 ? 0.71 : 0.5) * rise) * on, cs = Math.cos(rx), sn = Math.sin(rx), off = 0.42 * (1 - 0.75 * soft(seg(c.k, 0.52, 0.7))) * on, oy = p[1] + off * to - 0.3 * cs * on, oz = p[2] - off * up - 0.3 * sn * on;
+    // On the way down on that side of it on which one sees her.
+    const by = 0.8 * c.away * soft(seg(c.k, 0.52, 0.7)) * on;
     // So far along it from the hips, and so far off it, as the body counts.
-    const at = (a: number, b: number, side: number): P3 => { const y = p[1] + a * up + b * to - oy, z = p[2] + a * to - b * up - oz; return [side, (y * cs + z * sn) / SIZE, (z * cs - y * sn) / SIZE]; };
-    return { x, y: oy, z: oz, ry, rx, hip: 0.24 * on, l: at(0.3, -0.2, 0.25), r: at(0.05, -0.2, -0.25), L: at(0.95, 0.12, 0.13), R: at(1.25, 0.12, -0.13), hx: -0.3 * rx, eye: c.k < 0.5 ? "star" : "happy", mouth: "open" };
+    const at = (a: number, b: number, side: number): P3 => { const y = p[1] + a * up + b * to - oy, z = p[2] + a * to - b * up - oz; return [side - by / SIZE, (y * cs + z * sn) / SIZE, (z * cs - y * sn) / SIZE]; };
+    return { x: x + by, y: oy, z: oz, ry, rx, hip: 0.24 * on, l: at(0.3, -0.2, 0.25), r: at(0.05, -0.2, -0.25), L: at(0.95, 0.12, 0.13), R: at(1.25, 0.12, -0.13), hx: -0.3 * rx, eye: c.k < 0.5 ? "star" : "happy", mouth: "open" };
   },
   draw: (c) => {
-    const { s } = c, u = soft(c.k) * 0.6 + c.k * 0.4, end = tipOf(u), up = c.after ? 1 - Math.exp(-3.4 * c.after) * Math.cos(6 * c.after) : 0;
+    const { s } = c, u = soft(c.k) * 0.6 + c.k * 0.4, end = tipOf(u), up = c.off ? c.out : c.after ? 1 - Math.exp(-3.4 * c.after) * Math.cos(6 * c.after) : 0;
     // As soon as he is off it, it springs up again where it grew.
     const at = (v: number): P3 => { const p = bow(v), y = p[1] + (DECK - 0.4 + 17 * v - p[1]) * up, z = p[2] + (1.5 + 7 * v * v - p[2]) * up, [x] = c.lane(z); return [x, y, z]; };
     const root = at(0);
@@ -662,7 +670,7 @@ const vol: Ride = {
   draw: (c) => {
     if (c.after > 2) { const q = soft(seg(c.after, 2, 4)), a = c.now * 0.3; return flock(c, c.lane(LEAP / 2)[0] + 4 * Math.sin(a), 9 + 14 * (1 - q), LEAP / 2 + 3 * Math.cos(a), a + 1.5708, 2, q); }
     const k = c.k, z = from(1.4, 2.6, soft(k)), [x, ry] = c.lane(z), y = DECK + lift(k) + 7 * c.after ** 1.5;
-    flock(c, x + c.away * (9 * c.out + 3.4 * soft(seg(c.k, 0.92, 1))), y - 4 * c.out * Math.sin(Math.PI * k), z + 5 * c.after, ry, 1);
+    flock(c, x + c.away * (9 * c.out + 3.4 * soft(seg(c.k, 0.92, 1))), y - 4 * c.out * Math.sin(Math.PI * k), z + 5 * c.after - 5 * soft(seg(c.out, 0, 0.12)), ry, 1);
   },
   wait: (c) => flock(c, 0, DECK + 0.4 + 0.1 * osc(c.now, 0.4), 1.4, 0, 0),
   eye: (k) => ({ back: 15, up: 2.6, yaw: 0.75 * Math.sin(Math.PI * k), high: 2.4, ahead: 4 }),
@@ -698,7 +706,7 @@ const ren: Ride = {
   },
   held: ({ s }, h) => { const a = s.where(h, "L"), b = s.where(h, "R"), d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], l = Math.hypot(...d) || 1; s.rod([b[0] - (d[0] / l) * 0.25, b[1] - (d[1] / l) * 0.25, b[2] - (d[2] / l) * 0.25], [b[0] + (d[0] / l) * 1.5, b[1] + (d[1] / l) * 1.5, b[2] + (d[2] / l) * 1.5], 0.05, rgb(0x9a5a34)); },
   draw: (c) => {
-    const { s } = c, z = ballAt(c.k), [x, ry] = c.lane(z), by = soft(seg(c.after, 0.15, 1.6)), n = 26;
+    const { s } = c, z = ballAt(c.k), [x, ry] = c.lane(z), by = soft(seg(c.after, 0.05, 0.8)), n = 26;
     s.put("temari", x + 4.4 * by * c.away, BIG - 0.3 + 0.06 * osc(c.now, 0.5) + (c.off ? -1.1 * Math.sin(Math.min(c.out * 2, 1) * 6.283) * (1 - c.out) : 0), z - 1.4 * by, { ry, rx: z / BIG, s: BIG, c: RED });
     // Its thread runs out behind it.
     for (let i = 0; i < n; i++) {
@@ -727,13 +735,19 @@ const horn = (c: Ctx, x: number, big: number) => {
   c.s.put("stand", X, DECK, -1.1, { ry: a }).put("mega", X - 1.25 * Math.sin(a), DECK + 1.43 + 0.2, -1.1 - 1.25 * Math.cos(a), { s: 4.4, sx: big, sy: big, sz: 2 - big, c: RED, rx: -0.16, ry: a });
 };
 const imp: Ride = {
-  secs: 2.5,
-  back: [0.5, 1.2],
+  secs: 2.7,
   hear: (c) => { if (hit(c, 0.18)) (c.fx("boomL", 0.7, 1.25), c.fx("crackle", 0.3, 0.9)); if (hit(c, 0.29)) c.fx("hyu", 0.4, 1.4); },
   who: (c) => {
-    const [x, y, z] = bolt(c, c.k), n = bolt(c, Math.min(1, c.k + 0.03)), g = soft(seg(c.k, 0.25, 0.34)) * (1 - seg(c.k, 0.9, 1)), on = seg(c.k, 0, 0.1), flap = 0.16 * osc(c.t, 5), oh = seg(c.k, 0.17, 0.2) * (1 - seg(c.k, 0.25, 0.3)), back = Math.PI * soft(seg(c.k, 0.01, 0.09)) * (1 - soft(seg(c.k, 0.24, 0.31)));
-    // Both arms round it, and the rest of the body flies behind like a flag.
-    return { x, y: DECK + (y - DECK + 0.3 - 0.55 * g) * on * (1 - seg(c.k, 0.93, 1)) + 1.1 * Math.sin(Math.PI * seg(c.k, 0.175, 0.26)), z: z - (g > 0 ? 1.5 + 1.2 * g : 0.2 + 1.3 * soft(seg(c.k, 0.22, 0.25))), ry: Math.atan2(n[0] - x, Math.max(0.4, n[2] - z)) * 0.8 * g + back, rx: 1.28 * g, hx: -0.85 * g - 0.3 * oh, L: [0.3 + 0.35 * oh, 0.7 + 0.35 * Math.max(g, oh), 0.42 - 0.2 * g - 0.3 * oh], R: [-0.3 - 0.35 * oh, 0.7 + 0.35 * Math.max(g, oh), 0.42 - 0.2 * g - 0.3 * oh], l: [0.12, 0.02, flap * g], r: [-0.12, 0.02, -flap * g], eye: c.k < 0.17 ? "dot" : c.k < 0.3 ? "wide" : "tight", mouth: c.k < 0.17 ? "smile" : c.k < 0.3 ? "o" : "shout" };
+    // Told to go, she jumps out of her skin, is carried off backwards with her arms out to where she was, and only then turns round and flies.
+    const [x, y, z] = bolt(c, c.k), n = bolt(c, Math.min(1, c.k + 0.03)), done = 1 - seg(c.k, 0.9, 1), g = soft(seg(c.k, 0.6, 0.72)) * done, on = seg(c.k, 0, 0.1), flap = 0.16 * osc(c.t, 5);
+    const oh = seg(c.k, 0.16, 0.185) * (1 - seg(c.k, 0.24, 0.29)), sit = soft(seg(c.k, 0.23, 0.29)) * (1 - soft(seg(c.k, 0.57, 0.64))), back = Math.PI * soft(seg(c.k, 0.01, 0.09)) * (1 - soft(seg(c.k, 0.55, 0.69)));
+    const arm = (e: number): P3 => [e * (0.3 + 0.35 * oh + 0.12 * sit), 0.7 + 0.35 * Math.max(g, oh) + 0.1 * sit + 0.5 * flap * sit * e, 0.42 - 0.2 * g - 0.3 * oh + 0.16 * sit];
+    return {
+      x, y: DECK + (y - DECK + 0.3 - 0.55 * g) * on * (1 - seg(c.k, 0.93, 1)) + 1.0 * Math.sin(Math.PI * seg(c.k, 0.165, 0.25)), z: z - (0.2 + 2.5 * g) + 0.35 * sit,
+      ry: Math.atan2(n[0] - x, Math.max(0.4, n[2] - z)) * 0.8 * g + back, rx: 1.28 * g - 0.26 * sit, hx: -0.85 * g - 0.25 * oh + 0.16 * sit, hip: 0.36 * sit, L: arm(1), R: arm(-1),
+      l: [0.12 + 0.06 * sit, 0.02 + 0.2 * sit + flap * sit, flap * g + 0.5 * sit], r: [-0.12 - 0.06 * sit, 0.02 + 0.2 * sit - flap * sit, -flap * g + 0.5 * sit],
+      eye: c.k < 0.06 ? "dot" : c.k < 0.62 ? "wide" : "tight", mouth: c.k < 0.06 ? "flat" : c.k < 0.23 ? "o" : "shout",
+    };
   },
   draw: (c) => {
     const { s } = c, p = bolt(c, c.k), x0 = c.sd * BERTH, t = c.t, on = seg(c.k, 0.27, 0.36), n = bolt(c, Math.min(1, c.k + 0.03));
@@ -744,14 +758,16 @@ const imp: Ride = {
     const said = t - SHOUT;
     if (said > 0 && said < 1.6) {
       { const q = seg(said, 0, 0.26); if (q > 0 && q < 1) s.put("blast", x0, DECK + 1.9 + 0.3 * q, 1.6 + 5 * q, { rx: 1.45, s: 0.6 + 0.9 * out(q), sy: 2.4 * (1 - q) }); }
-      s.put("bang", x0 + 0.9 * c.sd, DECK + 3.1 + 1.5 * out(seg(said, 0, 0.3)), 1.2 + 3 * out(seg(said, 0, 0.5)), { ry: Math.PI, s: 2.3 * pop(seg(said, 0, 0.14)) * (1 - soft(seg(said, 0.3, 0.42))), rz: 0.12 * osc(said, 4) * (1 - seg(said, 0, 0.5)) });
+      // Beside her head, as high as that, for as long as she gapes.
+      s.put("bang", p[0] + 1.75 * c.sd, p[1] + 2.0 + 0.5 * out(seg(said, 0, 0.3)), p[2], { ry: Math.PI, s: 1.5 * pop(seg(said, 0, 0.14)) * (1 - soft(seg(said, 0.62, 0.78))), rz: -0.18 * c.sd + 0.12 * osc(said, 4) * (1 - seg(said, 0, 0.5)) });
     }
     // It has done what it was told, and goes up in gold.
     if (c.after > 0 && c.after < 0.05) c.glow([p[0], p[1], p[2]], 40, 6, [1, 0.8, 0.36], { kind: 1, size: 0.24, life: 0.8, k: 2, r: 0.9, v: [0, 3, 0] });
-    if (c.after < 0.3) s.put("nimbus", p[0], p[1], p[2], { s: 1.15 * (1 - soft(seg(c.after, 0, 0.24))) + 0.001, sz: 1 + 0.5 * on * (1 - seg(c.k, 0.7, 1)), ry: Math.atan2(n[0] - p[0], Math.max(0.4, n[2] - p[2])) * on });
+    const fade = 1 - soft(seg(c.out, 0, 0.3));
+    if (c.after < 0.3 && fade > 0) s.put("nimbus", p[0], p[1], p[2], { s: 1.15 * fade * (1 - soft(seg(c.after, 0, 0.24))) + 0.001, sz: 1 + 0.5 * on * (1 - seg(c.k, 0.7, 1)), ry: Math.atan2(n[0] - p[0], Math.max(0.4, n[2] - p[2])) * on });
     // Little ones of it hang where it has been.
-    for (let i = 0; i < 9; i++) { const k = 0.34 + i * 0.06, q = seg(c.k + c.after * 0.4, k + 0.02, k + 0.12); if (q > 0) { const a = bolt(c, k); s.put("nimbus", a[0] + 0.5 * Math.sin(i * 2.6), a[1] - 0.3 + 0.12 * osc(c.now, 0.3, i * 0.2), a[2], { s: (0.2 + 0.09 * ((i * 5) % 3)) * pop(q), ry: i * 1.7 }); } }
-    if (on > 0 && !c.after) for (let i = 0; i < 8; i++) { const q = (c.t * 3.2 + i * 0.29) % 1; s.put("dash", p[0] + 3.4 * osc(i * 0.41, 1), p[1] + 1.2 + 2.6 * osc(i * 0.67, 1), p[2] + 5 - 14 * q, { ry: 1.5708, sx: 5, s: 1.4 }); }
+    if (fade > 0) for (let i = 0; i < 9; i++) { const k = 0.34 + i * 0.06, q = seg(c.k + c.after * 0.4, k + 0.02, k + 0.12) * (1 - seg(c.k + c.after * 0.4, k + 0.22, k + 0.32)); if (q > 0) { const a = bolt(c, k); s.put("nimbus", a[0] + 0.5 * Math.sin(i * 2.6), a[1] - 0.3 + 0.12 * osc(c.now, 0.3, i * 0.2), a[2], { s: (0.2 + 0.09 * ((i * 5) % 3)) * pop(q) * fade, ry: i * 1.7 }); } }
+    if (on > 0 && !c.after && !c.off) for (let i = 0; i < 8; i++) { const q = (c.t * 3.2 + i * 0.29) % 1; s.put("dash", p[0] + 3.4 * osc(i * 0.41, 1), p[1] + 1.2 + 2.6 * osc(i * 0.67, 1), p[2] + 5 - 14 * q, { ry: 1.5708, sx: 5, s: 1.4 }); }
   },
   wait: (c) => {
     const n = Math.floor(c.now * 9), b = 1 - 0.07 * Math.max(0, osc(c.now, 0.8));
@@ -770,11 +786,14 @@ const leapAt = (u: number): [number, number] => { const q = clamp(u, 0, 1 - 1e-6
 // Where on the way, how high there, and how steeply up; the third leap is the great one.
 const vault = (z: number) => { const [i, q] = leapAt(z / LEAP), H = i === 2 ? 11.5 : 4.4; return { y: H * Math.sin(Math.PI * q), up: Math.atan((Math.PI * H * Math.cos(Math.PI * q)) / ((LEAPS[i + 1] - LEAPS[i]) * LEAP)) }; };
 const TOW = 6.4;
+// It never swims right before the tub, but to the side of it that one sees, and changes over in the great leap.
+const beside = (k: number) => -3 * soft(seg(k, 0.02, 0.16)) + 6 * soft(seg(k, 0.48, 0.66));
 const fishAt = (c: Ctx, k: number) => {
   const z = tubAt(k) + TOW, v = vault(Math.min(z, LEAP)), [x, ry] = c.lane(Math.min(z, LEAP)), by = soft(seg(z, LEAP - 9, LEAP + TOW)); // before the pier it turns aside
   // At the top of the great one it looks round at her: must I?
   const [i, e] = leapAt(Math.min(z, LEAP) / LEAP), ask = i === 2 ? soft(seg(e, 0.14, 0.4)) * (1 - soft(seg(e, 0.6, 0.84))) : 0;
-  return { x: x + 8 * by * c.away, y: v.y - 1.15, z: z - 5 * by, ry: ry + 1.3 * by * c.away + 2.6 * ask * -c.away, up: v.up * (1 - by) * (1 - ask) };
+  const off = beside(k), lean = Math.atan((beside(k + 0.02) - off) / (0.02 * LEAP));
+  return { x: x + (off + 8 * by) * c.away, y: v.y - 1.15, z: z - 5 * by, ry: ry + (1.3 * by + lean * (1 - by)) * c.away + 2.6 * ask * -c.away, up: v.up * (1 - by) * (1 - ask) };
 };
 const tubAt = (k: number) => 3.3 + (LEAP - 5.5) * (0.3 * soft(k) + 0.7 * k);
 const rope = (c: Ctx, a: P3, b: P3, sag: number) => { const n = 7, p = (q: number): P3 => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q - sag * 4 * q * (1 - q), a[2] + (b[2] - a[2]) * q]; for (let i = 0; i < n; i++) c.s.beam("thread", p(i / n), p((i + 1) / n), 0.85); };
@@ -789,7 +808,7 @@ const team = (c: Ctx, tub: [P3, number, number], f: { x: number; y: number; z: n
 };
 const tubOf = (c: Ctx, k: number): [P3, number, number] => {
   const z = tubAt(k), v = vault(z), [x, ry] = c.lane(z), fly = seg(v.y, 0.7, 1.6);
-  return [[x, Math.max(0.12 + bob(c), v.y - 0.5), z], ry, -v.up * 0.6 * fly];
+  return [[x, Math.max(0.12 + bob(c), v.y - 0.5), z], ry + 0.7 * Math.atan(beside(k) / TOW) * c.away, -v.up * 0.6 * fly];
 };
 const caus: Ride = {
   secs: 5.2,
@@ -826,7 +845,7 @@ const caus: Ride = {
   wait: (c) => team(c, [[0, 0.12 + bob(c), 3.3], 0, 0], { x: 0.5, y: -1.0 + 0.12 * osc(c.now, 0.5), z: 3.3 + TOW - 0.6, ry: 0.5 + 0.16 * osc(c.now, 0.35), up: 0.05 * osc(c.now, 0.5, 0.2) }, 1),
   // Between the two of them.
   sees: (c) => { const [p] = tubOf(c, c.k), f = fishAt(c, c.k), q = 0.42 * soft(seg(c.k, 0.02, 0.14)) * (1 - soft(seg(c.k, 0.8, 0.96))); return [p[0] + (f.x - p[0]) * q, p[1] + (f.y - p[1]) * q, p[2] + (f.z - p[2]) * q]; },
-  eye: (k) => ({ back: 19, up: 3.2, yaw: 0.95 * Math.sin(Math.PI * Math.min(1, k * 1.15)), high: 1.8, ahead: 4 }),
+  eye: (k) => ({ back: 19, up: 3.2, yaw: 0.85 * Math.sin(2 * Math.PI * k), high: 1.8, ahead: 4 }),
 };
 const s_crown = (c: Ctx, z: number, q: number, i: number) => void c.s.put("crown", c.lane(z)[0], -0.1, z, { s: 0.8 + 1.5 * out(q), sy: (2.1 * Math.sin(Math.PI * q ** 0.8)) / (0.8 + 1.5 * out(q)), ry: i });
 
@@ -837,15 +856,16 @@ export const RIDES: Record<FormId, Ride> = { dic, masu, te, ta, nai, tai, pot, v
 
 // ---- The whole way ----
 export type Sounds = { fx: (name: string, k: number, rate?: number, wait?: number) => void; twang: (midi: number, k: number) => void; light: (to: "shima" | "yoi" | "hanabi", T: number) => void };
+const EARLY = 0.45, UNDER = new Set<FormId>(["te", "nai", "ta", "masu", "vol", "pass"]); // under a beam, a roof, wings: one has to come in low and from behind
 const ON = 0.06; // so much of the way is behind one as soon as one sits
 const FLY = 2.3; // so long he is glad to be there, before the glass goes up
 // When, how far to the right of the market, how high, how far along the way (of 1), how big, which colour. All go up before the
-// dark side of the mountain: there one sees all of each, and none stands before the moon.
-const SHOW: [number, number, number, number, number, number][] = [[2.6, 24, 70, 1.02, 22, 2], [3.1, 44, 82, 1.04, 19, 5], [3.8, 4, 80, 1.03, 26, 4], [4.5, 36, 58, 0.98, 18, 3], [4.8, 14, 88, 1.05, 21, 2], [5.5, 46, 66, 1, 20, 5], [6.1, 24, 78, 1.04, 27, 4], [6.6, 0, 62, 1, 19, 2]];
+// dark side of the mountain: there one sees all of each, and none stands before the moon. Before the snow only gold and red burn.
+const SHOW: [number, number, number, number, number, number][] = [[2.6, 24, 60, 1.02, 21, 6], [3.1, 42, 66, 1.04, 17, 2], [3.8, 6, 64, 1.03, 24, 5], [4.5, 36, 50, 0.98, 17, 4], [4.8, 14, 68, 1.05, 19, 6], [5.5, 42, 58, 1, 18, 3], [6.1, 22, 62, 1.04, 25, 5], [6.6, 2, 54, 1, 18, 6]];
 const HOME = 5.2; // and so long the way back over everything takes
 const RUN = HOME + 0.3, RUNS = 2.6; // a light runs along all of the way: when, and for how long
 const THROWN: Record<FormId, "roll" | "glide" | "twirl" | "stride"> = { ren: "roll", tai: "roll", caus: "roll", pot: "glide", pass: "glide", imp: "glide", masu: "twirl", dic: "twirl", vol: "twirl", te: "stride", ta: "stride", nai: "stride", ba: "stride" };
-type Leg = { two: [FormId, FormId] | null; went: FormId | null; sd: 1 | -1; k: number; was: number; t: number; after: number; open: number; since: number; left: boolean; gone: number }; // left: it goes on by itself, and has for so long
+type Leg = { two: [FormId, FormId] | null; went: FormId | null; sd: 1 | -1; k: number; was: number; t: number; after: number; open: number; since: number; left: boolean; gone: number; dyed: number; lead: number }; // lead: for so long it had been opening before anybody came aboard; dyed: how many of the islands it passes have their colours; left: it goes on by itself, and has for so long
 export class Tabi {
   readonly gunto: Gunto;
   private co: Company;
@@ -878,9 +898,12 @@ export class Tabi {
     const lane: Place[] = plots.map((_, i) => ({ x: mid(i) + sideOf(i) * OUT, z: -i * GAP, flip: -sideOf(i) }));
     this.gunto = new Gunto(e, plots, paper, bits, (name, k, rate, wait) => snd.fx(name, k * this.loud, rate, wait), lane);
     this.gunto.reach = 150;
+    // Nothing has been said yet; only the one that one sets out from has its colours, and shows them by night like the rest.
+    for (let i = 0; i < plots.length; i++) this.gunto.blank(i);
+    this.gunto.list[0].dye.z = 99;
     this.gunto.glass = (dt, P, L) => this.glass(dt, P, L);
     this.pier = lane.map((p, i) => ({ x: mid(i) + sideOf(i) * SIDE, z: p.z - AHEAD }));
-    this.legs = plots.slice(1).map(() => ({ two: null, went: null, sd: 1, k: 0, was: 0, t: 0, after: 0, open: 0, since: 0, left: false, gone: 0 }));
+    this.legs = plots.slice(1).map(() => ({ two: null, went: null, sd: 1, k: 0, was: 0, t: 0, after: 0, open: 0, since: 0, left: false, gone: 0, dyed: 0, lead: 0 }));
     this.co = new Company(e, SHAPES, 22);
     this.s = new Show(this.co);
     this.look = castOf("行く")[0];
@@ -928,7 +951,7 @@ export class Tabi {
     const bend = (q: number, a: number, b: number, u: number, v: number) => (2 * q ** 3 - 3 * q * q + 1) * a + (q ** 3 - 2 * q * q + q) * u + (3 * q * q - 2 * q ** 3) * b + (q ** 3 - q * q) * v;
     const aside = (z: number) => sd * BERTH * (1 - soft(seg(z, 0.5, REACH * 0.62))) + (far ? (z < half ? bend(seg(z, 0, half), 0, via, 0, dx / 2) : bend(seg(z, half, LEAP - 1), via, dx, dx / 2, 0)) : dx * soft(seg(z, LEAP * 0.2, LEAP - 1)));
     return {
-      s: this.s, k: l.k, was: l.was, t: l.t, after: l.after, now: this.now, fin: this.fin?.t ?? 0, off: l.left, out: soft(seg(l.gone, 0, 0.8)), away: sideOf(this.next(i)), sd, dx,
+      s: this.s, k: l.k, was: l.was, t: l.t, after: l.after, now: this.now, fin: this.fin?.t ?? 0, off: l.left, out: soft(seg(l.gone, 0, 0.8)), away: sideOf(this.next(i)), sd, dx, lead: l.lead,
       lane: (z) => [aside(z), Math.atan((aside(z + 0.3) - aside(z - 0.3)) / 0.6)],
       bird: (b) => {
         const [x, y, z] = go([b.x ?? 0, b.y ?? 0, b.z ?? 0]);
@@ -968,7 +991,10 @@ export class Tabi {
       this.snd.fx("crackle", 0.18, 1, rise + 0.7);
     };
     SHOW.forEach(([at, x, y, z, r, hue], i) => hit(FLY + HOME - 2.4 + at) && shoot(side(x), y, -len * z, r, { hue, rise: 0.9, weep: i % 4 === 3 }));
-    if (f.t > FLY + HOME + 4.6 && Math.floor(f.t / 1.7) !== Math.floor(was / 1.7)) shoot(side(48 * Math.random()), 56 + Math.random() * 32, -len * (0.98 + 0.06 * Math.random()), 17 + Math.random() * 9, { hue: 2 + Math.floor(Math.random() * 4), rise: 0.9 });
+    if (f.t > FLY + HOME + 4.6 && Math.floor(f.t / 1.7) !== Math.floor(was / 1.7)) {
+      const x = 48 * Math.random();
+      shoot(side(x), 50 + Math.random() * 18, -len * (0.98 + 0.06 * Math.random()), 16 + Math.random() * 7, { hue: x < 32 ? 5 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 5), rise: 0.9 });
+    }
     if (run(f.t) > run(was) && run(f.t) >= 0 && run(f.t) < n) this.snd.twang(TUNE[2 + (run(f.t) % 9)], 0.55);
     this.sky!.flush();
   }
@@ -987,7 +1013,13 @@ export class Tabi {
     this.gunto.step(dt);
   }
   private going(dt: number) {
-    for (const l of this.legs) {
+    for (const [i, l] of this.legs.entries()) {
+      const far = l.went ? hopsOf(l.went) : 0;
+      if (l.dyed < far && (l.left || (this.riding && i === this.i && l.k * far > (RIDES[l.went!].dyes ?? 0.2) + l.dyed))) {
+        // The word has been said: its island takes on its colours as one comes by, and what was said stands there too. Whoever goes far wakes the next one as well.
+        this.gunto.dye(i + ++l.dyed);
+        if (l.dyed < 2 && STANDS.has(l.went!)) this.gunto.grow(i + 1, [l.went!], true);
+      }
       l.was = l.k;
       if (l.left) l.gone += dt;
       if (l.left && l.k < 1) (l.t += dt), (l.k = Math.min(1, l.k + dt / RIDES[l.went!].secs));
@@ -1067,6 +1099,8 @@ export class Tabi {
   private flight(dt: number) {
     const f = this.fly!, l = this.legs[this.i];
     f.t += dt;
+    // Where something has to open first, it does so in time.
+    if (f.T - f.t < EARLY) (l.lead = EARLY - Math.max(0, f.T - f.t)), (l.t = 1e-4);
     const q = this.aloft();
     this.x = q.x!;
     this.z = q.z!;
@@ -1084,15 +1118,16 @@ export class Tabi {
   // Each throws one off in its own way: over and over, flat on the air like a bird, round like a top, or in one long stride.
   private aloft(): Partial<Pose> {
     const f = this.fly!, q = clamp(f.t / f.T, 0, 1), to = this.aboard(this.i), b: P3 = [to.x!, to.y!, to.z!], a = f.from, e = 0.5 * q + 0.5 * soft(q), how = THROWN[f.off];
-    const x = a[0] + (b[0] - a[0]) * e, z = a[2] + (b[2] - a[2]) * e, y = a[1] + (b[1] - a[1]) * e + ((how === "roll" ? 4.4 : how === "stride" ? 2.4 : 3.4) + 0.12 * Math.hypot(a[0] - b[0], a[2] - b[2])) * 4 * q * (1 - q);
-    const way = Math.atan2(b[0] - a[0], b[2] - a[2]), open = seg(q, 0.74, 0.95), up = Math.sin(Math.PI * q), arms = 0.3 + 0.35 * open;
+    const v = UNDER.has(this.legs[this.i].went!) ? Math.min(1, q / 0.8) : q;
+    const x = a[0] + (b[0] - a[0]) * e, z = a[2] + (b[2] - a[2]) * e, y = a[1] + (b[1] - a[1]) * (0.5 * v + 0.5 * soft(v)) + ((how === "roll" ? 4.4 : how === "stride" ? 2.4 : 3.4) + 0.12 * Math.hypot(a[0] - b[0], a[2] - b[2])) * 4 * v * (1 - v);
+    const way = Math.atan2(b[0] - a[0], b[2] - a[2]), open = seg(q, 0.74, 0.95), up = Math.sin(Math.PI * q), us = sideOf(this.i + 1) * soft(seg(q, 0.02, 0.22)) * (1 - soft(seg(q, 0.72, 0.98))), arms = 0.3 + 0.35 * open;
     if (how === "glide") {
       // Head first, arms wide, and upright again just before.
       const flat = soft(seg(q, 0.04, 0.26)) * (1 - soft(seg(q, 0.62, 0.92))), c = 0.72 * SIZE, rx = 1.25 * flat;
-      return { x: x - c * Math.sin(rx) * Math.sin(way), y: y + c * (1 - Math.cos(rx)), z: z - c * Math.sin(rx) * Math.cos(way), ry: way, rx, hx: -0.75 * flat, rz: 0.25 * Math.sin(q * 9) * flat, l: [0.12, 0, -0.1 * flat], r: [-0.12, 0, -0.1 * flat], L: [0.72, 0.86, 0.05], R: [-0.72, 0.86, 0.05], eye: "happy", mouth: "open" };
+      return { x: x - c * Math.sin(rx) * Math.sin(way), y: y + c * (1 - Math.cos(rx)), z: z - c * Math.sin(rx) * Math.cos(way), ry: way + 0.7 * us, hy: 0.9 * us, rx, hx: -0.6 * flat, rz: 0.25 * Math.sin(q * 9) * flat, l: [0.12, 0, -0.1 * flat], r: [-0.12, 0, -0.1 * flat], L: [0.72, 0.86, 0.05], R: [-0.72, 0.86, 0.05], eye: "happy", mouth: "open" };
     }
     if (how === "twirl") return { x, y, z, ry: way + 6.283 * soft(seg(q, 0.05, 0.85)), l: [0.14 + 0.26 * up, 0.12 * up, 0], r: [-0.14 - 0.26 * up, 0.12 * up, 0], L: [0.5, 0.95 + 0.1 * up, 0.05], R: [-0.5, 0.95 + 0.1 * up, 0.05], eye: "happy", mouth: "open" };
-    if (how === "stride") return { x, y, z, ry: way, lean: 0.16 * up, l: [0.12, 0.2 * up, 0.62 * up], r: [-0.12, 0.26 * up, -0.6 * up], L: [0.36, 0.72, -0.46 * up], R: [-0.36, 0.82, 0.5 * up], eye: "wide", mouth: "open" };
+    if (how === "stride") return { x, y, z, ry: way + 0.95 * us, hy: 0.95 * us, lean: 0.16 * up, l: [0.12, 0.2 * up, 0.62 * up], r: [-0.12, 0.26 * up, -0.6 * up], L: [0.36, 0.72, -0.46 * up], R: [-0.36, 0.82, 0.5 * up], eye: "wide", mouth: "open" };
     const turn = 6.283 * soft(seg(q, 0.12, 0.8)), tuck = Math.sin(Math.PI * seg(q, 0.08, 0.84)), c = 0.72 * SIZE;
     // It is the middle of the body that it turns about, not the feet.
     return { x: x - c * Math.sin(turn) * Math.sin(way), y: y + c * (1 - Math.cos(turn)), z: z - c * Math.sin(turn) * Math.cos(way), ry: way, rx: turn, hip: 0.26 * tuck, l: [0.13, 0.2 * tuck, 0.3 * tuck], r: [-0.13, 0.2 * tuck, 0.3 * tuck], L: [arms, 0.3 + 0.6 * open, 0.4 * (1 - open)], R: [-arms, 0.3 + 0.6 * open, 0.4 * (1 - open)], eye: open > 0.3 ? "happy" : "tight", mouth: "open" };
@@ -1169,7 +1204,7 @@ export class Tabi {
     s.start(this.base(this.i));
     if (this.fly) s.one({ ...this.aloft(), s: SIZE });
     else if (this.riding) {
-      const c = this.ctx(this.i), r = RIDES[this.legs[this.i].went!], p = r.who(c), g = r.back ? soft(seg(c.k, 0.1, 0.2)) * (1 - soft(seg(c.k, 0.6, 0.76))) * sideOf(this.i + 1) : 0;
+      const c = this.ctx(this.i), r = RIDES[this.legs[this.i].went!], p = r.who(c), g = r.back ? soft(seg(c.k, r.back[2] ?? 0.1, (r.back[2] ?? 0.1) + 0.1)) * (1 - soft(seg(c.k, 0.6, 0.76))) * sideOf(this.i + 1) : 0;
       // On the way one looks round, to where one is seen from.
       const h = s.one({ ...p, s: SIZE, ry: (p.ry ?? 0) + g * (r.back?.[0] ?? 0), hy: (p.hy ?? 0) + g * (r.back?.[1] ?? 0) });
       r.held?.(c, h);
@@ -1222,15 +1257,17 @@ export class Tabi {
       p = [this.x, this.aloft().y!, this.z];
       // From the side while one turns over: from behind that is only a ball of hair. From the open side, with the island that has just been reached behind it.
       const f = this.fly.t / this.fly.T, side = -sideOf(this.i + 1);
-      want = { back: 14 + 2.5 * Math.sin(Math.PI * f), up: 4.4 + (next.up - 4.4) * q, high: 0.6 + (next.high! - 0.6) * q, ahead: 7, yaw: (next.yaw ?? 0) * q * side - 0.6 * Math.sin(Math.PI * clamp(f * 1.15, 0, 1)) * side };
+      want = { back: 12.5 + 2 * Math.sin(Math.PI * f), up: 1.6 + (next.up - 1.6) * q, high: 0.9 + (next.high! - 0.9) * q, ahead: 7, yaw: (next.yaw ?? 0) * q * side - 0.8 * Math.sin(Math.PI * clamp(f * 1.15, 0, 1)) * side };
     } else if (this.v < 2) want = { back: 16, up: 6.2, high: 1.5, ahead: 5 };
     const e = this.eye;
     for (const k of ["back", "up", "yaw", "high", "ahead", "track"] as const) e[k] = near(e[k], want[k] ?? 0, this.fly ? 7 : 3, dt);
     // It looks along the way as it winds.
-    const w = this.world(this.i, p), yaw = e.yaw - Math.atan(veer((-w[2] - AHEAD) / GAP)) * 0.8, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const w = this.world(this.i, p), bent = Math.atan(veer((-w[2] - AHEAD) / GAP)) * 0.8, yaw = e.yaw - bent, sn = Math.sin(yaw), cs = Math.cos(yaw);
     // Between what stands on both sides of a narrow way it has to keep to it too.
     const l = this.legs[this.i], u = (z: number) => (-z - AHEAD) / GAP, m = mid(u(w[2])), rear = p[2] - e.back * cs, on = l?.went ? this.world(this.i, [this.ctx(this.i).lane(Math.max(0, rear))[0], 0, 0])[0] : w[0], body = m + (w[0] - m) * (this.riding || this.fly ? 1 : 0.8), side = body + (on - body) * e.track;
-    const at = new THREE.Vector3(side + sn * e.back, w[1] + e.up, w[2] + cs * e.back), to = new THREE.Vector3(body - sn * e.ahead, w[1] + e.high, w[2] - cs * e.ahead);
+    const at = new THREE.Vector3(side + (sn + e.track * Math.sin(bent)) * e.back, w[1] + e.up, w[2] + cs * e.back), to = new THREE.Vector3(body - sn * e.ahead, w[1] + e.high, w[2] - cs * e.ahead);
+    // In the air one wants to see as well where one will come down.
+    if (this.fly) { const b = this.aboard(this.i), g = this.world(this.i, [b.x!, b.y!, b.z!]); const d = Math.sin(Math.PI * clamp(this.fly.t / this.fly.T, 0, 1)); to.lerp(new THREE.Vector3(g[0], to.y, g[2]), 0.3 * d); to.y += 0.16 * (g[1] - w[1]) * d; }
     if (!this.set) (this.P.copy(at), this.L.copy(to), (this.set = true));
     const q = 1 - Math.exp(-(this.fly || (this.riding && (FAR.has(l.went!) || l.went === "imp")) ? 10 : 6.5) * dt);
     this.P.lerp(at, q);

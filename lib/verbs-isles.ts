@@ -43,4 +43,6 @@ export function plotsOf(p: VerbsProgress, day: string): Plot[] {
 // ---- 出海 ----
 // The hard ones carry one farther: over the next island, to the one behind it.
 export const FAR: ReadonlySet<FormId> = new Set<FormId>(["pass", "caus"]);
+// What may stand on an island that one comes by without being in the way.
+export const STANDS: ReadonlySet<FormId> = new Set<FormId>(["dic", "ta", "tai", "ba", "vol", "ren"]);
 export const hopsOf = (f: FormId) => (FAR.has(f) ? 2 : 1);
