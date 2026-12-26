@@ -16,6 +16,7 @@ import { toGeo } from "./geo";
 import { Gunto, type Plot } from "./gunto";
 import { Niwa, type Bloom } from "./niwa";
 import { Tabi } from "./tabi";
+import { Uta } from "./uta";
 import { Hanabi } from "./hanabi";
 import { ORB_FRAG, ORB_VERT, way as winding } from "./glsl";
 import { Kites, type Kana } from "./kites";
@@ -2910,14 +2911,15 @@ export class Flight {
   }
   // Away from the sea of all of them, along a way of a few.
   tabi: Tabi | null = null;
-  embark(plots: Plot[]): Tabi {
+  embark(plots: Plot[], seed = Math.floor(Math.random() * 60)): Tabi {
     this.disembark();
     this.gunto!.group.visible = false;
+    const uta = new Uta(() => this.band, seed);
     return (this.tabi = new Tabi(this.e, this.bits, plots, this.heroTex, {
       fx: (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait }),
-      twang: (midi, vol) => this.band?.twang(midi, vol),
+      twang: (midi, vol) => uta.pluck(midi, vol),
       light: (to, T) => this.toLight(to, T),
-    }));
+    }, uta));
   }
   // Through a cloud, wherever one is, and out to its first pier; and back over the sea of all of them.
   voyage(all: Plot[], way: Plot[], then: (t: Tabi) => void) {

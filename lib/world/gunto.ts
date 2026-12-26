@@ -76,7 +76,7 @@ function land(o: On, l: Land): (x: number, z: number) => number {
   m.jitter = 0.035;
   const col = Array.from({ length: n }, (_, i) => ({ a: ((i + (R() - 0.5) * 0.5) / n) * 6.283, k: (i % 2 ? 0.965 : 1.03) + (R() - 0.5) * 0.05, c: sides[(i * 3 + Math.floor(R() * 2)) % sides.length] })), jag = Array.from({ length: n * 8 }, () => (R() - 0.5) * 0.12);
   // Its sides, from under the water to the grass: how far out, and how high of the way up to the rim.
-  const steep = h > 5, rows: [number, number][] = steep ? [[1.1, -1], [0.98, 0.01], [1.1, 0.1], [0.92, 0.25], [0.8, 0.43], [0.84, 0.6], [0.98, 0.78], [1, 0.95]] : [[1, -1], [0.885, 0.03], [0.93, 0.2], [0.985, 0.56], [0.99, 0.88]], up = rows.length - 1;
+  const steep = h > 5, rows: [number, number][] = steep ? [[1.1, -1], [0.98, 0.01], [1.1, 0.1], [0.92, 0.25], [0.8, 0.43], [0.84, 0.6], [0.98, 0.78], [1, 0.95]] : [[1.16, -1], [1.03, 0.03], [0.96, 0.2], [0.985, 0.56], [0.99, 0.88]], up = rows.length - 1;
   const side = (i: number, j: number): P3 => {
     const { a, k } = col[i % n], g = j > 1 && j < up ? jag[(i % n) * 8 + j] : 0, w = wide(a) * k * rows[j][0] * (steep ? 1 + g * 1.5 : 1), e = lie(a, 1), y = j ? e * clamp(rows[j][1] + g * (steep ? 0.7 : 1), 0, 1) : -1.5;
     return [Math.cos(a) * rx * w, y, Math.sin(a) * rz * w];
@@ -93,10 +93,19 @@ function land(o: On, l: Land): (x: number, z: number) => number {
     }
     // The turf hangs over the edge a little.
     m.color(beach ? SAND[0] : mix(top[i % top.length], [0, 0, 0], 0.22)).quad(side(i + 1, up), side(i, up), rim(i), rim(i + 1), [0.72, 0.72, 1, 1]);
+    // Here and there a tongue of it reaches down the side, and what has broken off lies at the foot.
+    if (n > 12 && !steep && !beach) {
+      const p = rim(i), q = rim(i + 1), f = side(i, 2), g = side(i + 1, 2), long = 0.18 + 0.62 * R() ** 1.6, u = 0.3 + 0.4 * R(), tip = (k: 0 | 1 | 2, out: number) => ((p[k] + (q[k] - p[k]) * u) * (1 - long) + (f[k] + (g[k] - f[k]) * u) * long) * out;
+      m.color(mix(top[(i + 1) % top.length], [0, 0, 0], 0.12 + 0.12 * R())).tri(p, [tip(0, 1.035), tip(1, 1), tip(2, 1.035)], q, [1, 0.8, 1]);
+      if (R() < 0.42) {
+        const s = side(i, 1), r = 0.3 + 0.55 * R() ** 2;
+        m.color(mix(mix(WET, c, 0.45), sides[(i + 1) % sides.length], 0.4 * R()), 0.02).lump(s[0] * 1.03, 0.04, s[2] * 1.03, r, r * (0.6 + 0.4 * R()), 0.24, 0);
+      }
+    }
     // Where the water breaks on it.
     if (R() < 0.72) {
-      const p = side(i, 1), q = side(i + 1, 1), e = 1.05 + R() * 0.06, u = 1.012;
-      m.color(FOAM, 0.22).quad([p[0] * e, 0.05, p[2] * e], [p[0] * u, 0.06, p[2] * u], [q[0] * u, 0.06, q[2] * u], [q[0] * (1.03 + R() * 0.05), 0.05, q[2] * (1.03 + R() * 0.05)]);
+      const p = side(i, 1), q = side(i + 1, 1), e = 1.026 + R() * 0.03, u = 1.01;
+      m.color(FOAM, 0.22).quad([p[0] * e, 0.05, p[2] * e], [p[0] * u, 0.06, p[2] * u], [q[0] * u, 0.06, q[2] * u], [q[0] * (1.018 + R() * 0.02), 0.05, q[2] * (1.018 + R() * 0.02)]);
     }
   }
   m.plain = true;

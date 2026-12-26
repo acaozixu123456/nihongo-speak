@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { plant } from "@/lib/verbs-isles";
-import { jstToday, plain } from "@/lib/kintsugi-model";
+import { jstToday, plain, type Src } from "@/lib/kintsugi-model";
 import { BLACK, PLAIN,
   FORMS, FORM_IDS, FRAMES, GOAL_MS, VERB, VERB_LIST, addVerbDay, cellKey, cellLevel, emptyVerbs, formOf, frameAsk, lineAsk, mergeVerbs, play as playKey, playedCell, playedVerb, rightKey, spoken,
   type Ask, type FormId, type Key, type Verb, type VerbsProgress,
 } from "@/lib/verbs-model";
 import { FOLDS, WAYS, flickOf, grow, verbsOf, type Link } from "@/lib/verbs-chain";
 import { shuffle } from "./kintsugi";
-import { play, preload, ttsUrl } from "./player";
+import { play, preload, recording, ttsUrl } from "./player";
+import { decode } from "./recorder";
 import type { HeardVerb } from "@/app/api/verbs/hear/route";
 
 // ---- What the phone keeps ----
@@ -85,7 +86,9 @@ const VOICE = "ja-JP-Nanami:DragonHDLatestNeural|ja-JP-NanamiNeural";
 const url = (text: string) => ttsUrl(text, VOICE);
 export const sayAsk = (a: Ask) => play(url(spoken(a))).catch(() => {});
 export const sayText = (src: string) => play(url(plain(src))).catch(() => {});
-export const warmSay = (words: string[]) => preload(words.map(url));
+export const warmSay = (words: Src[]) => preload(words.map((w) => url(plain(w))));
+// The same as bare sound, 16000 samples a second.
+export const soundOf = (src: Src) => recording(url(plain(src))).then(decode);
 export const warmDeck = (cards: Card[]) => preload(cards.flatMap((c) => (c.k === "play" ? [url(spoken(c.ask))] : c.k === "meet" ? [url(c.v.id)] : [])));
 
 // ---- A sitting ----

@@ -79,6 +79,9 @@ async function fetchBlob(src: string): Promise<{ blob: Blob; keep: boolean }> {
   return { blob, keep };
 }
 
+// The recording itself, for whoever wants to do something else with it than play it.
+export const recording = (src: string) => fetchBlob(src).then((r) => r.blob);
+
 // A blob: URL holding the recording, fetched once.
 function load(src: string): Promise<string> {
   if (!cacheable(src)) return Promise.resolve(src);

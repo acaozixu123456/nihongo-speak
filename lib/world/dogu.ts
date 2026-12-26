@@ -49,7 +49,7 @@ const NAI: Pt[][] = [
 // あ, to be written stroke by stroke.
 export const AH: Pt[][] = ([[[0.16, 0.76], [0.48, 0.76], [0.84, 0.83]], [[0.46, 0.98], [0.43, 0.62], [0.46, 0.3], [0.53, 0.09]], [[0.74, 0.62], [0.64, 0.36], [0.42, 0.12], [0.2, 0.09], [0.13, 0.25], [0.28, 0.45], [0.58, 0.53], [0.82, 0.44], [0.9, 0.26], [0.8, 0.09], [0.6, 0.0]]] as Pt[][]).map((l) => drawn(l));
 // The same from both sides, and white behind.
-const mark = (lines: { p: Pt[]; close?: boolean }[], w: number, c: number, glow = 0.35, solid: Pt[] | null = null) => (m: Mesher) => {
+export const mark = (lines: { p: Pt[]; close?: boolean }[], w: number, c: number, glow = 0.35, solid: Pt[] | null = null) => (m: Mesher) => {
   for (const l of lines) ribbon(m, l.p, w + 0.055, 0, WHITE, 0.3, l.close);
   if (solid) fill(m, solid, 0.002, WHITE, 0.3);
   for (const z of [0.03, -0.03]) {

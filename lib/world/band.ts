@@ -49,7 +49,7 @@ const GROOVE: Record<Song["groove"], Beat> = {
 const HOW: Record<string, { vol: number; pan: number; wet: number; hold?: number }> = {
   koto: { vol: 1.12, pan: -0.28, wet: 0.24 }, shaku: { vol: 1.12, pan: 0.08, wet: 0.42 }, str: { vol: 0.62, pan: 0.2, wet: 0.5 }, pno: { vol: 0.72, pan: -0.08, wet: 0.26 },
   bass: { vol: 0.6, pan: 0, wet: 0.03 }, sham: { vol: 0.6, pan: 0.36, wet: 0.2 }, bell: { vol: 0.5, pan: 0.24, wet: 0.5 }, pizz: { vol: 0.6, pan: -0.36, wet: 0.35 }, choir: { vol: 0.6, pan: 0, wet: 0.55 },
-  drum: { vol: 0.74, pan: 0, wet: 0.14 }, fx: { vol: 1, pan: 0, wet: 0.3 },
+  drum: { vol: 0.74, pan: 0, wet: 0.14 }, voice: { vol: 1.5, pan: 0, wet: 0.34 }, fx: { vol: 1, pan: 0, wet: 0.3 },
 };
 const NOTES = Object.fromEntries(Object.entries(SPEC).filter(([k]) => k !== "drum" && k !== "fx").map(([k, v]) => [k, Object.keys(v).map(Number)]));
 const PENTA = [0, 2, 4, 7, 9];
@@ -165,7 +165,7 @@ export class Band {
       g.disconnect();
     };
   }
-  private note(inst: string, midi: number, at: number, len: number, vol: number, o: { soft?: number; fade?: number } = {}) {
+  private note(inst: string, midi: number, at: number, len: number, vol: number, o: { soft?: number; fade?: number; bus?: string } = {}) {
     let best = NOTES[inst][0];
     for (const n of NOTES[inst]) if (Math.abs(n - midi) < Math.abs(best - midi)) best = n;
     this.sound(inst, String(best), at, { vol, len, rate: 2 ** ((midi - best) / 12), ...o });
@@ -178,6 +178,26 @@ export class Band {
     let best = NOTES.koto[0];
     for (const n of NOTES.koto) if (Math.abs(n - midi) < Math.abs(best - midi)) best = n;
     this.sound("koto", String(best), at, { vol, len: 1.6, rate: 2 ** ((midi - best) / 12), bus: "fx" });
+  }
+  // Any note of any of them, at any time; bus "fx": heard also while the music holds its breath.
+  play(inst: string, midi: number, at: number, len: number, vol: number, bus?: string) {
+    this.note(inst, midi, at, len, vol, bus ? { bus } : {});
+  }
+  // Somebody sings.
+  voice(x: Float32Array<ArrayBuffer>, at: number, vol: number, pan = 0, rate = 16000) {
+    const buf = this.ctx.createBuffer(1, x.length, rate), src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    buf.copyToChannel(x, 0);
+    src.buffer = buf;
+    g.gain.value = vol;
+    src.connect(g);
+    if (pan && "createStereoPanner" in this.ctx) {
+      const p = this.ctx.createStereoPanner();
+      p.pan.value = pan;
+      g.connect(p).connect(this.bus.voice);
+    } else g.connect(this.bus.voice);
+    src.start(Math.max(at, this.ctx.currentTime));
+    this.live.add(src);
+    src.onended = () => (this.live.delete(src), g.disconnect());
   }
   drum(name: string, vol = 0.5, at = this.ctx.currentTime, rate = 1) {
     this.sound("drum", name, at, { vol, rate });
