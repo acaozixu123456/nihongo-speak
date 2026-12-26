@@ -346,7 +346,7 @@ const grounds = (p: Plot, R: Rnd) => (p.known ? { rx: 7.6 + Math.min(4, p.days) 
 type Made = { all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[] };
 type Isle = {
   p: Plot; x: number; z: number; flip: number; all: THREE.Object3D[]; geo: THREE.BufferGeometry[]; mats: THREE.Material[]; rise: { value: number }; up: number; made: boolean; seen: boolean;
-  tops: number; flag: [number, number, number]; lit: number; fog: number; seed: number; flown?: number; turn?: number; leap?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; model: Made | null; haze: { value: number }; dye: THREE.Vector4;
+  tops: number; flag: [number, number, number]; hang?: number; lit: number; fog: number; seed: number; flown?: number; turn?: number; leap?: number; extra: { rise: { value: number }; t: number }[]; wood: Made | null; model: Made | null; haze: { value: number }; dye: THREE.Vector4;
 };
 
 const CELL: [number, number] = [100, 256], GRID: [number, number] = [20, 5], WIDE = 2.5;
@@ -430,6 +430,7 @@ export class Gunto {
   private sway = 0;
   tall = 27;
   lift = 0; // how far up the page the island one is at is moved, in heights of it
+  shown = 99; // up to which one they show their flags
   zoom = 1; // less than one draws everything near
   shift = 0; // and how far to the right, where the page about it lies on the left
   wide = 30; // how much is seen beside the island one is at
@@ -1199,7 +1200,8 @@ export class Gunto {
       const here = this.to?.i === i;
       l.haze.value = (here ? 1 : 1 + 1.3 * k) + (here ? 3.2 : 1.6) * ease(this.by);
       // Others hang low while one is at an island; those not met yet are only named from near by.
-      const hung = here ? 1 : (1 - k) * (l.p.known ? 1 : clamp((112 - d) / 18, 0, 1));
+      l.hang = l.hang === undefined ? +(i <= this.shown) : near(l.hang, i <= this.shown ? 1 : 0, 5, dt);
+      const hung = (here ? 1 : (1 - k) * (l.p.known ? 1 : clamp((112 - d) / 18, 0, 1))) * l.hang;
       this.live.setXYZW(i, inside ? clamp(l.up * 1.6 - 0.6, 0, 1) * hung : 0, l.lit, l.p.known ? 0 : 0.75, (l.seed % 97) / 97);
       for (let j = 0; j < 9; j++) this.fogHow.setX(i * 9 + j, inside ? l.fog * l.up * 0.3 * (this.to?.i === i ? 1 - 0.84 * k : 1) : 0);
     }

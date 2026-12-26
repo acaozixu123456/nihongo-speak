@@ -259,8 +259,9 @@ void main(){
   // Not yet opened: a blank sheet in the dusk.
   float open=uFree.y>.5?1.:smoothstep(.2,.9,vK);
   float grey=dot(base,vec3(.3,.55,.15)); base=mix(vec3(.34,.37,.46)*(.35+grey*1.1),base,open);
-  // Not yet dyed: all in white paper, but for what lies within the ring that spreads. uDye: its middle, how far it has come, whether there is any.
-  float raw=0., ring=0.;
+  // Not yet dyed: all in white paper, but for what lies within the ring that spreads. uDye: its middle, how far it has come, whether there is any;
+  // above 1 it is the feast at the end, where those with colours are lit and the white ones go back into the night.
+  float raw=0., ring=0., feast=clamp(uDye.w-1.,0.,1.); vec3 own=base;
   if(uDye.w>.5){ float q=length(vW.xz-uDye.xy)+(fib-.5)*2.6+1.1*sin(vW.x*1.7+vW.y*2.1)*sin(vW.z*1.9-vW.y*1.3)-uDye.z; raw=smoothstep(-.35,.35,q); ring=uDye.z>0.?exp(-abs(q)*1.5):0.;
     base=mix(base,vec3(.80,.77,.76)*(.68+.34*sqrt(dot(base/(leaf?1.:1.+edge*.42),vec3(.3,.55,.15))))*(.9+.2*fib+edge*.08),raw); }
   float up=n.y*.5+.5;
@@ -270,12 +271,16 @@ void main(){
   vec3 c=base*(amb+KEY(i).rgb*wrap);
   // White paper is white by night too: it keeps what light there is.
   // And what has its colours is not to lose them again in the dark: it stands there as if by lamplight.
-  if(uDye.w>.5) c=base*max(amb+KEY(i).rgb*wrap,mix(vec3(.98,.87,.88)*(.42+.58*wrap)*(.72+.28*up),vec3(.46,.48,.64)*(.55+.45*wrap),raw));
+  if(uDye.w>.5) c=base*max(amb+KEY(i).rgb*wrap,mix(vec3(.98,.87,.88)*(.42+.58*wrap)*(.72+.28*up),vec3(.47,.51,.80)*(.5+.62*wrap)*(1.-.3*feast),raw))*(1.+.5*feast*(1.-raw));
+  // From below the lanterns along the way colour it, so that it is paper at night, not stone.
+  c+=raw*base*vec3(1.,.52,.24)*AIR(i).y*.55*exp(-max(vW.y-.4,0.)*.42)*(1.15-.6*up)*(1.-feast);
+  // The ring of lanterns round it lights its shore and what stands there from below.
+  c+=feast*(1.-raw)*base*vec3(1.,.56,.24)*exp(-max(vW.y-.4,0.)*.3)*(1.3-.7*up);
   // Light through thin paper.
   if(leaf) c+=base*KEY(i).rgb*pow(max(dot(-v,L),0.),3.)*.9;
   float lamp=vA.w*vA.w*open, off=uStill<.5?1.-dark(-vW.z):1.; lamp*=off;
   c+=base*LAMP(i).rgb*lamp*3.4;
-  c+=vec3(1.,.62,.24)*ring*1.5;
+  c+=(own*2.1+vec3(.34,.2,.07))*ring*1.25;
   float em=vC.a*off*(1.-raw); float fl=uStill>.5?1.:.93+.07*sin(uT*7.+vL.x*3.)*sin(uT*4.3+vL.z);
   c+=vC.rgb*vC.rgb*em*em*AIR(i).y*fl*smoothstep(.6,1.,vK);
   // Fuji by night: the moon hangs behind it, but it is painted as if it came round the side, one flank silver, the other gone into the blue.
@@ -286,12 +291,12 @@ void main(){
   vec3 e=uStar.xyz-vW; float d2=dot(e,e); float sd=sqrt(d2);
   c+=base*uStarC.rgb*uStar.w/(1.+d2*.055)*(leaf?.75:.35+.65*max(dot(n,e/sd),0.));
   e=uBurst.xyz-vW; d2=dot(e,e); sd=sqrt(d2);
-  c+=base*uBurstC.rgb*uBurst.w/(1.+d2*.008)*(leaf?.75:.3+.7*max(dot(n,e/sd),0.));
+  c+=base*uBurstC.rgb*uBurst.w/(1.+d2*.008)*(leaf?.75:.3+.7*max(dot(n,e/sd),0.))*(1.-.8*raw);
   float fr=pow(max(1.-abs(dot(n,v)),0.),4.); 
   if(!leaf) c+=hazeOf(i,reflect(-v,n))*fr*KEY(i).a*(.35+.65*up)*.6;
   // The wave of light that opens the world runs along the ground.
   float wv=exp(-abs(vS-9.)*.14)*step(uStill,.5); c+=uWave*wv*(.25+base*2.2+edge*.9);
-  float a=airOf(i,vW,dist*uThin);
+  float a=airOf(i,vW,dist*uThin*(1.-.3*raw));
   c=mix(c,hazeOf(i,-v),max(a,uVeil*uHush));
   o=vec4(c,blurry(dist));
 }`;
