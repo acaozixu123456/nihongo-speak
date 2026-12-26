@@ -14,6 +14,7 @@ import { Engine, wayD, wayX, type DriftKind } from "./engine";
 import { Clouds, Whale, fuji, ridges } from "./far";
 import { toGeo } from "./geo";
 import { Gunto, type Plot } from "./gunto";
+import { Tabi } from "./tabi";
 import { Hanabi } from "./hanabi";
 import { ORB_FRAG, ORB_VERT, way as winding } from "./glsl";
 import { Kites, type Kana } from "./kites";
@@ -2838,10 +2839,10 @@ export class Flight {
     return (this.gunto = new Gunto(e, plots, this.heroTex, this.bits, (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait })));
   }
   // Every lantern of an island burns. How long the feast is comes back.
-  gala(forms: Parameters<Gunto["gala"]>[0], sign: string): number {
+  gala(forms: Parameters<Gunto["gala"]>[0], sign: string, brief = false): number {
     if (!this.gunto) return 0;
     this.toLight("hanabi", 1.5);
-    return this.gunto.gala(forms, sign);
+    return this.gunto.gala(forms, sign, brief);
   }
   // For the lanterns: a string, or a drum.
   twang(midi: number, vol = 0.5) {
@@ -2862,6 +2863,7 @@ export class Flight {
     if (!this.gunto || !a) return;
     // The cloud thins out again on this side.
     Object.assign(this.cloud, { k: 1, go: -1 });
+    this.disembark();
     this.gunto.destroy();
     if (this.shore) this.dropBack(this.shore);
     this.gunto = this.ashoreAs = this.shore = null;
@@ -2873,8 +2875,37 @@ export class Flight {
     this.e.setDrift(k, n, m);
     this.steered = this.now;
   }
+  // Away from the sea of all of them, along a way of a few.
+  tabi: Tabi | null = null;
+  embark(plots: Plot[]): Tabi {
+    this.disembark();
+    this.gunto!.group.visible = false;
+    return (this.tabi = new Tabi(this.e, this.bits, plots, this.heroTex, {
+      fx: (name, k, rate, wait = 0) => this.band?.fx(name, k, { rate, at: this.clock + wait }),
+      twang: (midi, vol) => this.band?.twang(midi, vol),
+      light: (to, T) => this.toLight(to, T),
+    }));
+  }
+  // Through a cloud, wherever one is, and out to its first pier; and back over the sea of all of them.
+  voyage(all: Plot[], way: Plot[], then: (t: Tabi) => void) {
+    this.cloud.go = 1;
+    this.cloud.then = () => (this.landfall(all), then(this.embark(way)));
+  }
+  recall() {
+    if (!this.tabi) return;
+    this.cloud.go = 1;
+    this.cloud.then = () => this.disembark();
+  }
+  disembark() {
+    if (!this.tabi) return;
+    this.tabi.destroy();
+    this.tabi = null;
+    this.e.lens.fade = 0;
+    if (this.gunto) (this.gunto.group.visible = true), this.toLight("shima", 0.01);
+  }
   protected charting(dt: number) {
-    this.gunto!.step(dt);
+    if (this.tabi) this.tabi.step(dt);
+    else this.gunto!.step(dt);
     // The water is too rough for Fuji: only its snow would be seen in it, as a fan of pale stripes.
     this.e.notMirrored.push(this.shore!.g.children[0]);
     // Fuji and the coast stay as far off as they are.

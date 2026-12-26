@@ -54,6 +54,49 @@ function dots(sign: string): [number, number][] {
   return r;
 }
 
+// A kanji has more strokes than a burst has room for ink: only the middle line of each is lit, one spark after the other.
+const bones = new Map<string, [number, number][]>();
+function strokes(sign: string): [number, number][] {
+  const was = bones.get(sign);
+  if (was) return was;
+  const S = 88, c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  g.fillStyle = "#fff";
+  g.font = `400 ${S * 0.9}px "Hiragino Sans","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(sign, S / 2, S * 0.53);
+  const d = g.getImageData(0, 0, S, S).data, on = new Uint8Array(S * S);
+  for (let i = 0; i < S * S; i++) on[i] = d[i * 4 + 3] > 120 ? 1 : 0;
+  // Zhang and Suen: worn away from both sides until one line is left.
+  const round = [-S, 1 - S, 1, 1 + S, S, S - 1, -1, -1 - S];
+  for (let more = true; more; ) {
+    more = false;
+    for (const half of [0, 1]) {
+      const off: number[] = [];
+      for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+        const i = y * S + x;
+        if (!on[i]) continue;
+        const n = round.map((k) => on[i + k]), sum = n.reduce((a, b) => a + b, 0), turns = n.filter((v, k) => !v && n[(k + 1) % 8]).length;
+        if (sum < 2 || sum > 6 || turns !== 1) continue;
+        if (half ? n[0] * n[2] * n[6] || n[0] * n[4] * n[6] : n[0] * n[2] * n[4] || n[2] * n[4] * n[6]) continue;
+        off.push(i);
+      }
+      off.forEach((i) => (on[i] = 0));
+      if (off.length) more = true;
+    }
+  }
+  const line: [number, number][] = [], gap = 1.9;
+  for (let i = 0; i < S * S; i++) {
+    const x = i % S, y = Math.floor(i / S);
+    if (on[i] && line.every(([a, b]) => Math.hypot(a - x, b - y) >= gap)) line.push([x, y]);
+  }
+  const r = line.map(([x, y]): [number, number] => [(x / S - 0.5) * 2, (0.5 - y / S) * 2]);
+  bones.set(sign, r);
+  return r;
+}
+
 export class Hanabi {
   readonly mesh: THREE.Mesh;
   private a: THREE.InstancedBufferAttribute[];
@@ -95,7 +138,8 @@ export class Hanabi {
     const at = T + rise;
     if (o.sign) {
       const ca = Math.cos(o.yaw ?? 0), sa = Math.sin(o.yaw ?? 0);
-      for (const [x, y] of dots(o.sign)) this.one(p, [x * r * 0.86 * 2.7 * ca, y * r * 0.86 * 2.7, x * r * 0.86 * 2.7 * -sa], at + Math.random() * 0.03, 2.5 + Math.random() * 0.5, c, c2, (dots(o.sign).length > 180 ? 0.46 : 0.62) * s, 2);
+      const kanji = /[一-龯]/.test(o.sign), k = r * (kanji ? 1 : 0.86) * 2.7;
+      for (const [x, y] of (kanji ? strokes : dots)(o.sign)) this.one(p, [x * k * ca, y * k, x * k * -sa], at + Math.random() * 0.03, (kanji ? 3.3 : 2.5) + Math.random() * 0.5, c, c2, (kanji ? 0.42 : 0.62) * s, 2);
       // And a thin ring about it.
       for (let i = 0; i < 46; i++) {
         const a = (i / 46) * 6.283, k = r * 1.42 * 2;

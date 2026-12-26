@@ -19,7 +19,7 @@ export class Engine {
   readonly mirrorCam = new THREE.PerspectiveCamera();
   // Shared by every material.
   readonly u = {
-    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uFlood: { value: 0 }, uT: { value: 0 }, uBend: { value: 1 }, uCam: { value: new THREE.Vector3() },
+    P: { value: new Float32Array(PAL_N * 2 * 4) }, uDoor: { value: 1e9 }, uFlood: { value: 0 }, uT: { value: 0 }, uBend: { value: 1 }, uCam: { value: new THREE.Vector3() }, uZoom: { value: 1 },
     uSkyA: { value: null as THREE.Texture | null }, uSkyB: { value: null as THREE.Texture | null }, uPaper: { value: null as THREE.Texture | null }, uWaves: { value: null as THREE.Texture | null },
     uClip: { value: 0 }, uFront: { value: 1e9 }, uSpan: { value: 46 }, uWind: { value: 1 }, uWave: { value: new THREE.Vector3() },
     uStar: { value: new THREE.Vector4(0, -99, 0, 0) }, uStarC: { value: new THREE.Vector4(1, 0.8, 0.5, 0) },

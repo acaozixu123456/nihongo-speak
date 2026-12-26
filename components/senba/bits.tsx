@@ -52,6 +52,12 @@ export function Blank({ s, label }: { s: Shape; label: string }) {
   return <span className="fw-form"><Tiles src={s.src.slice(0, n)} /><i className="fw-blank">{label}</i></span>;
 }
 
+// All of it but the one kana that matters: 泳□で, 食べ□い.
+export function Gap({ s }: { s: Shape }) {
+  const kuru = s.src.startsWith("来"), n = s.src.length - s.tail.length - s.hit.length;
+  return kuru ? <><Tiles src="来" /><i className="fw-gap" /><span>{s.tail}</span></> : <><Tiles src={s.src.slice(0, n)} /><i className="fw-gap" /><span>{s.hit ? s.tail : s.tail.slice(1)}</span></>;
+}
+
 // The verb with the one kana that has to change in a box. 遊[ぶ]た while it is asked; 遊[び✕]た when that was put in; 遊[ん]だ,
 // waiting for its window, when it is shown; and the same once it is right, or is being judged. known, given: whether the
 // verb and its ending are told; a verb that has to be found stands there in Chinese. fresh: it is told only now. set: it

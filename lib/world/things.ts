@@ -241,8 +241,8 @@ export function pagoda(m: Mesher, s: number, floors: number, o: { body?: RGB; ti
 }
 
 // ---- Gates, bridges, boats ----
-export function torii(m: Mesher, w: number, h: number, r: number, o: { snow?: number; plaque?: boolean } = {}) {
-  const red = rgb(0xe8401f), black = rgb(0x221a1e);
+export function torii(m: Mesher, w: number, h: number, r: number, o: { snow?: number; plaque?: boolean; red?: RGB } = {}) {
+  const red = o.red ?? rgb(0xe8401f), black = rgb(0x221a1e);
   for (const s of [1, -1]) {
     const b = (s * w) / 2;
     m.color(red).lathe([[r * 1.06, 0], [r, h * 0.5], [r * 0.92, h * 0.93]], 9, { x: b });
